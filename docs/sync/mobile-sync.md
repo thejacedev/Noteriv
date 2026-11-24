@@ -68,7 +68,19 @@ Fine-grained tokens are also supported as long as they have read and write acces
 2. Add a new token and select the **`api`** scope.
 3. Create the token and copy it.
 
-The phone app reads and writes notes through the GitLab REST API, and only the `api` scope allows both. The scopes the [desktop app](./git-sync.md#https-with-an-access-token) uses, `read_repository` and `write_repository`, are for git over HTTPS; the API refuses a token that has only those with `403`. A `read_api` token can download notes but never upload them. The token's account also has to be allowed to push to the default branch: on a protected branch that means the Maintainer role unless the project says otherwise.
+The phone app reads and writes notes through the GitLab REST API, and only the `api` scope allows both. The scopes the [desktop app](./git-sync.md#https-with-an-access-token) uses, `read_repository` and `write_repository`, are for git over HTTPS; the API refuses a token that has only those with `403`. A `read_api` token can download notes but never upload them.
+
+**The role matters as much as the scope.** The token also has to be allowed to push to the repository's default branch, and GitLab protects that branch in a new project:
+
+| Token | Role | Private repository, protected branch |
+|-------|------|--------------------------------------|
+| Personal access token | your own role in the project (Owner for your own repository) | syncs |
+| Project or group access token | Maintainer or Owner | syncs |
+| Project or group access token | Developer | reads, cannot write (it can once Developers are allowed to push, under **Settings > Repository > Protected branches**) |
+| Project or group access token | Reporter | reads, cannot write |
+| Project or group access token | Guest | cannot read a private repository at all |
+
+A project or group access token gets its role in the form that creates it, next to the scopes. Choose **Maintainer** there. A token with the `api` scope and a lower role is the usual reason a GitLab repository "does not sync": versions 1.1.0 and 1.2.0 accept such a token when you connect and then report a `403` on every sync. Version 1.3.0 and later check the role when you connect and say which one the token has.
 
 **Gitea / Forgejo**
 
@@ -204,6 +216,19 @@ Before anything is saved the app asks the server. If the address, the username o
 
 The address has to start with `https://`. The Android app does not make plain `http://` connections. A certificate from a private authority has to be trusted by the phone first: see [Your Own Server and Certificates](#your-own-server-and-certificates).
 
+### Client Certificates (Android)
+
+> **Which builds have this.** Client certificates are in the Android app since version 1.3.0. Version 1.2.0 and earlier cannot show one, and neither can the iOS app.
+
+Some people put their server behind a second lock: besides the password, the server (or the proxy in front of it) only talks to a device that shows a certificate it knows. This is often called a client certificate or mutual TLS. Most servers do not ask for one, and then there is nothing to set up here.
+
+1. Install the certificate on the phone, if it is not there yet: **Settings > Security > Encryption & credentials > Install a certificate > VPN & app user certificate** (the path differs a little between manufacturers), then pick the `.p12` or `.pfx` file and enter its password. This is the same certificate a web browser on the phone offers for the server.
+2. In Noteriv, open Settings and scroll to **WebDAV Sync**.
+3. Tap **Choose** next to **Client certificate** in the form, or the **Client certificate** row of a vault that is already connected. Android shows its own list of installed certificates. Picking one there is also what allows Noteriv to use it.
+4. Tap **Save & Sync**. A vault that is already connected syncs at once, and the line under the address says whether the server accepted the certificate.
+
+The certificate is remembered for the vault and shown only to the server of that vault's WebDAV address. It is never shown to another server, and Git sync never shows it. Noteriv does not copy the certificate or its key: both stay in Android's store, and removing the certificate there, or tapping the row and choosing **Remove**, ends its use.
+
 ### What Syncs
 
 Notes, images and PDFs: the file types the desktop app syncs when nothing else is chosen ([What Syncs](./what-syncs.md)). The choice of what syncs that the desktop app offers is not on the phone yet. Files of other kinds are left alone on both sides: they are never uploaded, downloaded or deleted.
@@ -236,6 +261,7 @@ The rules are the desktop app's, described in full on the [WebDAV Sync](./webdav
 - **Plain `http://`** on Android, as above.
 - **Redirects.** If the server answers with a redirect, the app stops and shows the address the server pointed to. Enter that address instead.
 - **Two vaults in one folder.** A second vault on the phone is not allowed the remote folder another vault already syncs with, or a folder inside it: their notes would be mixed.
+- **Client certificates on iOS.** A server that asks for a client certificate can be used from the Android app only (since 1.3.0, see [Client Certificates](#client-certificates-android)).
 
 ### Troubleshooting WebDAV
 
@@ -244,6 +270,9 @@ The rules are the desktop app's, described in full on the [WebDAV Sync](./webdav
 | "The server rejected the username or password (HTTP 401)" | Check both. On Nextcloud with two-factor sign-in, an app password is required. |
 | "Could not reach the server" | The phone is offline, the address is wrong, it starts with `http://`, or the certificate is not trusted by the phone. |
 | "The remote folder was not found on the server (HTTP 404)" | The folder was removed on the server and could not be created again. Check the remote folder in Settings. |
+| "The server asks for a client certificate, and none is chosen for this vault" (Android, since 1.3.0) | The server only talks to devices that show a certificate. Install it on the phone and choose it under **Client certificate**: see [Client Certificates](#client-certificates-android). |
+| "The client certificate ... is no longer on this phone" | The certificate was removed in Android's settings, or the app's permission for it was taken back. Tap the **Client certificate** row and choose it again. |
+| "The server did not accept the client certificate" | The server does not know this certificate, or it has expired. Choose the right one, or install a new one. |
 | "This remote folder is encrypted" | The folder was encrypted from the desktop app. Use a remote folder that is not encrypted for the phone. |
 | "The server listed a different folder than the one asked for" | The server address is not the WebDAV address itself, or a proxy in front of the server rewrites it. |
 | "1 file could not be synced" | The message names the file and the reason. The other files were synced, and this one is tried again at the next sync. |
@@ -273,7 +302,9 @@ These are the limits of Git sync on mobile. The limits of WebDAV sync are listed
 | "Failed to put file" | The token may lack write permission. Ensure the `repo` scope is granted. |
 | "the token is not allowed to do this (403)" on GitLab | The token lacks the `api` scope. `read_repository` and `write_repository` are not enough on the phone. Create a new token with `api`. |
 | "the server rejected the token (401)" | The token is mistyped, expired or revoked. |
-| "You are not allowed to push into this branch" | The token works, but its account may not push to the protected default branch. Change the branch protection or the account's role in the project. |
+| "You are not allowed to push into this branch", or "the token may not write to this branch (403)" | The token works, but its role may not push to the default branch. Use a token with the Maintainer role, or allow its role to push under **Settings > Repository > Protected branches** on GitLab. See the [role table](#generating-a-token). |
+| "the server refused this (403: 403 Forbidden)" on GitLab | A project or group access token with the Guest role, which cannot read a private repository. Create one with the Maintainer role. |
+| "This token may not read the files in this repository" or "This token may read this repository but not write to..." when connecting (since 1.3.0) | The same two cases, caught before anything is saved. The message names the role the token has. |
 | "repository not found (404)" | Check the clone URL, and that the token's account can see the repository. |
 | "Could not reach https://..." | The server did not answer, the address is not `https://`, or its certificate is not trusted by the phone. See [Your Own Server and Certificates](#your-own-server-and-certificates). |
 | "the repository has no branch ..." | The vault was connected while the repository had a different default branch. Tap **Disconnect Remote**, then connect it again; the app reads the default branch when it connects. |
