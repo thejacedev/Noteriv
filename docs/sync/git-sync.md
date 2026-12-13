@@ -75,6 +75,10 @@ git stash pop
 
 This prevents pull failures due to a dirty working tree and ensures that your in-progress edits are not lost during sync.
 
+Only a stash that this sync made is popped. Git makes none when the only change is a new note (a file it does not track yet), and an older stash on the list is left alone: Noteriv neither applies nor deletes it. Up to 3.0.7 the pop took such an older stash. When its changes no longer fitted, the file stayed marked as in conflict and every later sync failed; see [Troubleshooting](#troubleshooting).
+
+If the changes cannot be put back after the pull, the sync stops and says so. They stay in git's stash.
+
 ### 4. Stage All Changes
 
 ```
@@ -180,11 +184,11 @@ Automatic commits use the format `Sync notes YYYY-MM-DD`. The setup wizard's ini
 If the same file was modified both locally and on the remote, and the changes overlap, git will insert conflict markers:
 
 ```
-<<<<<<< HEAD
-Your local version of the line
+<<<<<<< Updated upstream
+The version of the line that was pulled
 =======
-The remote version of the line
->>>>>>> origin/main
+Your version of the line
+>>>>>>> Stashed changes
 ```
 
 Noteriv does not have a visual merge conflict resolver. To fix a conflict:
@@ -211,6 +215,8 @@ Tokens are never stored in the git config or credential helper -- only in the te
 | "Authentication failed" | Regenerate your token with `repo` scope. Check that the remote URL uses HTTPS. |
 | "Permission denied" | Ensure your token has write access to the repository. |
 | "Merge conflict" | Open the file, resolve the conflict markers, save, and sync again. |
+| "sync failed" on every sync, in a vault that used to sync | Update to 3.0.8 or later. Up to 3.0.7 a pull could apply an old stash and leave a file marked as in conflict (`git status` in the vault's folder lists it under "Unmerged paths"), and no later sync got past that. 3.0.8 syncs such a vault again as it is on disk. If the file still holds conflict markers, resolve them as under [Merge Conflicts](#merge-conflicts). |
+| "Sync paused: your changes from before the pull could not be put back" | The changes are kept in git's stash. In the vault's folder, `git stash list` shows them and `git stash pop` puts them back; git names the file that is in the way. |
 | "Sync timeout" | Check your network connection. Increase the timeout if needed. |
 | "Nothing to push" | This is normal -- it means your local and remote are already in sync. |
 
