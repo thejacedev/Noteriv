@@ -257,15 +257,116 @@ fn ok_or_err(r: GitRunResult) -> Result<String, String> {
 /// auto-sync used to silently wedge a repo (local "Sync" commits pile up forever
 /// while every push fails), so sync must detect and recover from it.
 fn rebase_in_progress(dir: &Path) -> bool {
-    let git_dir = {
-        let r = run_git(&["rev-parse", "--git-dir"], dir, None);
-        if r.success && !r.stdout.is_empty() {
-            dir.join(r.stdout)
-        } else {
-            dir.join(".git")
-        }
-    };
+    let git_dir = git_dir(dir);
     git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists()
+}
+
+fn git_dir(dir: &Path) -> PathBuf {
+    let r = run_git(&["rev-parse", "--git-dir"], dir, None);
+    if r.success && !r.stdout.is_empty() {
+        dir.join(r.stdout)
+    } else {
+        dir.join(".git")
+    }
+}
+
+/// True while a merge, cherry-pick or revert that somebody started by hand is
+/// unfinished. Its conflicts are theirs to settle.
+fn merge_in_progress(dir: &Path) -> bool {
+    let git_dir = git_dir(dir);
+    ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
+        .iter()
+        .any(|name| git_dir.join(name).exists())
+}
+
+/// The files git still lists as being in a conflict.
+fn unmerged_paths(dir: &Path) -> Vec<String> {
+    let r = run_git(&["diff", "--name-only", "--diff-filter=U", "-z"], dir, None);
+    if !r.success {
+        return Vec::new();
+    }
+    r.stdout
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Up to 3.0.7 a pull could apply an old stash that was never its own (see
+/// `stash_local_changes`). When that stash no longer fitted, git listed the
+/// file as in conflict and kept it listed, although no merge was running, and
+/// from then on every pull and every sync was refused: "Pulling is not
+/// possible because you have unmerged files".
+///
+/// Such a vault is taken as it is on disk: the files are what the person has
+/// been reading and writing since. The other side of the old conflict stays
+/// where it was, in the stash and in the history.
+fn settle_leftover_conflict(dir: &Path) {
+    if merge_in_progress(dir) || rebase_in_progress(dir) {
+        return;
+    }
+    let paths = unmerged_paths(dir);
+    if paths.is_empty() {
+        return;
+    }
+    let mut args = vec!["add", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    let _ = run_git(&args, dir, None);
+}
+
+/// The stash on top of the list, or nothing when the list is empty.
+fn top_stash(dir: &Path) -> Option<String> {
+    let r = run_git(&["rev-parse", "--quiet", "--verify", "refs/stash"], dir, None);
+    (r.success && !r.stdout.is_empty()).then_some(r.stdout)
+}
+
+/// Sets uncommitted changes aside so that a pull can run. Returns the stash
+/// only when this call made one.
+///
+/// Git makes none when the only change is a new file it does not track yet,
+/// which is what a new note is. Popping after that takes whatever older stash
+/// is on the list, one this run never made, and puts changes from months ago
+/// over the notes of today.
+fn stash_local_changes(dir: &Path, label: &str) -> Result<Option<String>, String> {
+    // A vault that was only just made has no commit to stash against, and git
+    // refuses ("You do not have the initial commit yet"). Its first sync has
+    // nothing to pull over either.
+    if !run_git(&["rev-parse", "--quiet", "--verify", "HEAD"], dir, None).success {
+        return Ok(None);
+    }
+    let before = top_stash(dir);
+    let push = run_git(&["stash", "push", "-m", label], dir, None);
+    if !push.success {
+        return Err(git_error(&push));
+    }
+    let after = top_stash(dir);
+    Ok(if after != before { after } else { None })
+}
+
+/// Puts back what `stash_local_changes` set aside.
+fn restore_local_changes(dir: &Path, stash: &str) -> Result<(), String> {
+    // Only ever our own: if something else put a stash on top meanwhile, a
+    // plain pop would take that one.
+    if top_stash(dir).as_deref() != Some(stash) {
+        return Err(not_restored());
+    }
+    if run_git(&["stash", "pop"], dir, None).success {
+        return Ok(());
+    }
+    // A change that no longer fits is written into the file with git's
+    // conflict markers, so it is in the vault, and git keeps the stash too.
+    if !unmerged_paths(dir).is_empty() {
+        return Ok(());
+    }
+    // Otherwise nothing was applied: the changes exist only in the stash.
+    // Committing now would record the vault without them.
+    Err(not_restored())
+}
+
+fn not_restored() -> String {
+    "your changes from before the pull could not be put back into the vault. \
+     They are safe in git's stash: run \"git stash list\" in the vault's folder."
+        .into()
 }
 
 /// True when HEAD is attached to a branch (not detached / mid-rebase).
@@ -432,6 +533,7 @@ pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
     if rebase_in_progress(p) {
         let _ = run_git(&["rebase", "--abort"], p, None);
     }
+    settle_leftover_conflict(p);
 
     if let Some(r) = remote.as_deref() {
         let pull_url = match &creds {
@@ -439,26 +541,29 @@ pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
             None => "origin".into(),
         };
         let has_changes = run_git(&["status", "--porcelain"], p, None);
-        let needs_stash = has_changes.success && !has_changes.stdout.is_empty();
-        if needs_stash {
-            let _ = run_git(&["stash", "push", "-m", "noteriv-sync-stash"], p, None);
-        }
+        let stash = if has_changes.success && !has_changes.stdout.is_empty() {
+            stash_local_changes(p, "noteriv-sync-stash").map_err(|e| {
+                format!("Sync failed: local changes could not be set aside for the pull. {e}")
+            })?
+        } else {
+            None
+        };
         let pull = run_git(&["pull", "--rebase", &pull_url, &branch], p, token_ref);
         // A conflicting rebase stops mid-way and leaves HEAD detached. Don't
         // commit on top of it: abort, restore the stash, and surface the
         // conflict so the user knows sync needs manual attention.
         if !pull.success && rebase_in_progress(p) {
             let _ = run_git(&["rebase", "--abort"], p, None);
-            if needs_stash {
-                let _ = run_git(&["stash", "pop"], p, None);
+            if let Some(stash) = stash.as_deref() {
+                let _ = restore_local_changes(p, stash);
             }
             return Err(format!(
                 "Sync paused: remote changes conflict with local edits and need manual resolution. {}",
                 git_error(&pull)
             ));
         }
-        if needs_stash {
-            let _ = run_git(&["stash", "pop"], p, None);
+        if let Some(stash) = stash.as_deref() {
+            restore_local_changes(p, stash).map_err(|e| format!("Sync paused: {e}"))?;
         }
         // Authentication, network and "repository not found" failures used to
         // be dropped here, so a misconfigured remote looked like a successful
@@ -511,24 +616,46 @@ pub async fn git_pull(args: GitDirVaultInput) -> Result<bool, String> {
     let creds = credentials_for_vault(args.vault_id.as_deref());
     let branch = current_branch(p);
     repair_upstream(p, &branch);
+    settle_leftover_conflict(p);
     let has_changes = run_git(&["status", "--porcelain"], p, None);
-    let needs_stash = has_changes.success && !has_changes.stdout.is_empty();
-    if needs_stash {
-        ok_or_err(run_git(&["stash", "push", "-m", "noteriv-pull-stash"], p, None))?;
-    }
+    let stash = if has_changes.success && !has_changes.stdout.is_empty() {
+        stash_local_changes(p, "noteriv-pull-stash")?
+    } else {
+        None
+    };
     let result = if let Some(c) = creds.as_ref() {
-        let remote = ok_or_err(run_git(&["remote", "get-url", "origin"], p, None))?;
+        let remote = match run_git(&["remote", "get-url", "origin"], p, None) {
+            r if r.success => r.stdout,
+            r => {
+                // Nothing was pulled, so the changes go straight back.
+                if let Some(stash) = stash.as_deref() {
+                    let _ = restore_local_changes(p, stash);
+                }
+                return Err(git_error(&r));
+            }
+        };
         let auth = c.auth_url(&remote);
         run_git(&["pull", &auth, &branch, "--rebase"], p, Some(&c.token))
     } else {
         run_git(&["pull", "origin", &branch, "--rebase"], p, None)
     };
-    if needs_stash {
-        let _ = run_git(&["stash", "pop"], p, None);
+    // A rebase that stopped on a conflict is undone first, as in `git_sync`:
+    // the changes that were set aside only fit on the commit they came from.
+    if !result.success && rebase_in_progress(p) {
+        let _ = run_git(&["rebase", "--abort"], p, None);
     }
+    let restored = match stash.as_deref() {
+        Some(stash) => restore_local_changes(p, stash),
+        None => Ok(()),
+    };
     if !result.success && !remote_branch_missing(&result) {
         return Err(git_error(&result));
     }
+    restored.map_err(|e| format!("Pull paused: {e}"))?;
+    // Where a change did not fit on what was pulled, the file now holds both
+    // versions between git's conflict markers. Do not leave it listed as in
+    // conflict as well: that is the state no later pull gets past.
+    settle_leftover_conflict(p);
     Ok(true)
 }
 
@@ -830,6 +957,266 @@ mod tests {
         git(&dir, &["config", "branch.main.remote", "https://oauth2:SECRET@gitlab.example.com/a/b.git"]);
         assert_eq!(sync(&dir), Ok(true));
         assert_eq!(git(&dir, &["config", "--get", "branch.main.remote"]).stdout, "origin");
+    }
+
+    fn pull(dir: &Path) -> Result<bool, String> {
+        tauri::async_runtime::block_on(git_pull(GitDirVaultInput {
+            dir: dir.to_string_lossy().into_owned(),
+            vault_id: None,
+        }))
+    }
+
+    const STATE: &str = ".noteriv/workspace.json";
+    const CURRENT_STATE: &str = "{\"tabs\":[\"current\"]}\n";
+
+    /// A vault with a remote that is up to date, and on its stash list an
+    /// entry some earlier run left behind. That entry changes the same line of
+    /// the app's state file as a later commit, so it no longer fits.
+    /// Returns the vault, the remote and the id of the old stash.
+    fn vault_with_an_old_stash(name: &str) -> (Scratch, Scratch, String) {
+        let dir = vault(name);
+        let remote = scratch(&format!("{name}-bare"));
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        fs::create_dir_all(dir.join(".noteriv")).unwrap();
+        fs::write(dir.join(STATE), "{\"tabs\":[\"first\"]}\n").unwrap();
+        git(&dir, &["add", "-A"]);
+        assert!(git(&dir, &["commit", "-m", "state"]).success);
+        fs::write(dir.join(STATE), "{\"tabs\":[\"left in a stash\"]}\n").unwrap();
+        assert!(git(&dir, &["stash", "push", "-m", "noteriv-sync-stash"]).success);
+        fs::write(dir.join(STATE), CURRENT_STATE).unwrap();
+        git(&dir, &["add", "-A"]);
+        assert!(git(&dir, &["commit", "-m", "newer state"]).success);
+        assert!(git(&dir, &["push", "origin", "main"]).success);
+        let stash = git(&dir, &["rev-parse", "refs/stash"]).stdout;
+        assert_eq!(stash.len(), 40, "{stash}");
+        (dir, remote, stash)
+    }
+
+    fn unmerged(dir: &Path) -> String {
+        git(dir, &["ls-files", "--unmerged"]).stdout
+    }
+
+    fn on_remote(remote: &Path, path: &str) -> String {
+        let r = git(remote, &["show", &format!("main:{path}")]);
+        assert!(r.success, "{path} is not on the remote: {}", r.stderr);
+        r.stdout
+    }
+
+    // Up to 3.0.7 a run asked "is anything changed?", stashed, pulled and then
+    // popped. A new note alone is a change, but git stashes nothing for it, so
+    // the pop took whatever older stash was on the list. When that one did not
+    // fit, the vault was left in a conflict and no later sync got past its pull.
+    #[test]
+    fn pull_leaves_an_older_stash_alone() {
+        let (dir, _remote, stash) = vault_with_an_old_stash("pull-old-stash");
+        fs::write(dir.join("new note.md"), "written today").unwrap();
+
+        assert_eq!(pull(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        assert_eq!(git(&dir, &["rev-parse", "refs/stash"]).stdout, stash);
+        assert_eq!(fs::read_to_string(dir.join(STATE)).unwrap(), CURRENT_STATE);
+        assert_eq!(fs::read_to_string(dir.join("new note.md")).unwrap(), "written today");
+    }
+
+    #[test]
+    fn sync_leaves_an_older_stash_alone() {
+        let (dir, remote, stash) = vault_with_an_old_stash("sync-old-stash");
+        fs::write(dir.join("new note.md"), "written today").unwrap();
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        assert_eq!(git(&dir, &["rev-parse", "refs/stash"]).stdout, stash);
+        assert_eq!(on_remote(&remote, "new note.md"), "written today");
+        // Not the old stash's text, and no conflict markers.
+        assert_eq!(on_remote(&remote, STATE), CURRENT_STATE.trim());
+    }
+
+    /// The state the old pull left a vault in: the old stash applied over a
+    /// file it no longer fits, and the app has since written the file again.
+    fn leave_in_conflict(dir: &Path) {
+        assert!(!git(dir, &["stash", "pop"]).success);
+        assert!(!unmerged(dir).is_empty());
+        fs::write(dir.join(STATE), "{\"tabs\":[\"written by the app since\"]}\n").unwrap();
+        fs::write(dir.join("new note.md"), "written while stuck").unwrap();
+    }
+
+    #[test]
+    fn sync_recovers_a_vault_an_old_stash_left_in_conflict() {
+        let (dir, remote, stash) = vault_with_an_old_stash("sync-stuck");
+        leave_in_conflict(&dir);
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        assert_eq!(git(&dir, &["status", "--porcelain"]).stdout, "");
+        assert_eq!(on_remote(&remote, "new note.md"), "written while stuck");
+        assert_eq!(on_remote(&remote, STATE), "{\"tabs\":[\"written by the app since\"]}");
+        // The old stash is not ours to drop.
+        assert_eq!(git(&dir, &["rev-parse", "refs/stash"]).stdout, stash);
+    }
+
+    #[test]
+    fn pull_recovers_a_vault_an_old_stash_left_in_conflict() {
+        let (dir, _remote, stash) = vault_with_an_old_stash("pull-stuck");
+        leave_in_conflict(&dir);
+
+        assert_eq!(pull(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        assert_eq!(
+            fs::read_to_string(dir.join(STATE)).unwrap(),
+            "{\"tabs\":[\"written by the app since\"]}\n"
+        );
+        assert_eq!(fs::read_to_string(dir.join("new note.md")).unwrap(), "written while stuck");
+        assert_eq!(git(&dir, &["rev-parse", "refs/stash"]).stdout, stash);
+    }
+
+    #[test]
+    fn first_sync_of_a_vault_with_no_commit_yet() {
+        // What `git_init` leaves: a repository and files, nothing committed.
+        let dir = scratch("first-sync");
+        assert!(git(&dir, &["init", "-b", "main"]).success);
+        git(&dir, &["config", "user.email", "test@example.com"]);
+        git(&dir, &["config", "user.name", "Test"]);
+        let remote = scratch("first-sync-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        fs::write(dir.join("first note.md"), "hello").unwrap();
+
+        assert_eq!(stash_local_changes(&dir, "test"), Ok(None));
+        assert_eq!(sync(&dir), Ok(true));
+        assert_eq!(on_remote(&remote, "first note.md"), "hello");
+        assert_eq!(pull(&dir), Ok(true));
+    }
+
+    // A vault that was stuck and whose file still holds git's conflict markers
+    // is synced with them in it: the markers are the only place both versions
+    // can be seen, and no screen of the app offers to choose between them.
+    #[test]
+    fn a_stuck_vault_is_synced_as_it_is_on_disk_markers_included() {
+        let (dir, remote, _stash) = vault_with_an_old_stash("stuck-markers");
+        assert!(!git(&dir, &["stash", "pop"]).success);
+        let on_disk = fs::read_to_string(dir.join(STATE)).unwrap();
+        assert!(on_disk.contains("<<<<<<<") && on_disk.contains("left in a stash"), "{on_disk}");
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        assert_eq!(on_remote(&remote, STATE), on_disk.trim());
+    }
+
+    #[test]
+    fn a_new_note_alone_makes_no_stash() {
+        let (dir, _remote, old) = vault_with_an_old_stash("no-stash");
+        fs::write(dir.join("new note.md"), "written today").unwrap();
+        assert_eq!(stash_local_changes(&dir, "test"), Ok(None));
+        assert_eq!(top_stash(&dir), Some(old));
+    }
+
+    #[test]
+    fn changes_that_cannot_be_put_back_stop_the_run() {
+        let dir = vault("not-restored");
+        fs::write(dir.join("note.md"), "set aside").unwrap();
+        let stash = stash_local_changes(&dir, "test").unwrap().expect("a stash of the edit");
+        // Something else writes the same file before the stash comes back.
+        fs::write(dir.join("note.md"), "written meanwhile").unwrap();
+
+        let err = restore_local_changes(&dir, &stash).expect_err("the pop cannot apply");
+        assert!(err.contains("git's stash"), "{err}");
+        assert_eq!(top_stash(&dir), Some(stash));
+        assert_eq!(fs::read_to_string(dir.join("note.md")).unwrap(), "written meanwhile");
+    }
+
+    #[test]
+    fn a_stash_put_on_top_by_something_else_is_not_popped() {
+        let dir = vault("foreign-on-top");
+        fs::write(dir.join("note.md"), "ours").unwrap();
+        let ours = stash_local_changes(&dir, "test").unwrap().expect("a stash of the edit");
+        fs::write(dir.join("note.md"), "theirs").unwrap();
+        assert!(git(&dir, &["stash", "push", "-m", "somebody else"]).success);
+        let theirs = top_stash(&dir).unwrap();
+        assert_ne!(ours, theirs);
+
+        assert!(restore_local_changes(&dir, &ours).is_err());
+        assert_eq!(top_stash(&dir), Some(theirs));
+        assert_eq!(fs::read_to_string(dir.join("note.md")).unwrap(), "hello");
+    }
+
+    #[test]
+    fn pull_does_not_leave_a_file_listed_as_in_conflict() {
+        let dir = vault("pull-conflict");
+        let remote = scratch("pull-conflict-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        assert!(git(&dir, &["push", "origin", "main"]).success);
+
+        // Another device changes the note's only line, and so does this one.
+        let other = scratch("pull-conflict-other");
+        assert!(git(&other, &["clone", &remote.to_string_lossy(), "."]).success);
+        git(&other, &["config", "user.email", "other@example.com"]);
+        git(&other, &["config", "user.name", "Other"]);
+        fs::write(other.join("note.md"), "written elsewhere").unwrap();
+        git(&other, &["add", "-A"]);
+        assert!(git(&other, &["commit", "-m", "elsewhere"]).success);
+        assert!(git(&other, &["push", "origin", "main"]).success);
+        fs::write(dir.join("note.md"), "written here").unwrap();
+
+        assert_eq!(pull(&dir), Ok(true));
+
+        assert_eq!(unmerged(&dir), "");
+        let note = fs::read_to_string(dir.join("note.md")).unwrap();
+        assert!(note.contains("written elsewhere") && note.contains("written here"), "{note}");
+        // The next sync gets past its pull.
+        assert_eq!(sync(&dir), Ok(true));
+    }
+
+    #[test]
+    fn a_merge_somebody_started_by_hand_is_left_alone() {
+        let dir = vault("hand-merge");
+        assert!(git(&dir, &["checkout", "-b", "side"]).success);
+        fs::write(dir.join("note.md"), "side").unwrap();
+        assert!(git(&dir, &["commit", "-am", "side"]).success);
+        assert!(git(&dir, &["checkout", "main"]).success);
+        fs::write(dir.join("note.md"), "main").unwrap();
+        assert!(git(&dir, &["commit", "-am", "main"]).success);
+        assert!(!git(&dir, &["merge", "side"]).success);
+        let before = unmerged(&dir);
+        assert!(!before.is_empty());
+
+        settle_leftover_conflict(&dir);
+
+        assert_eq!(unmerged(&dir), before);
+    }
+
+    #[test]
+    fn sync_carries_an_edit_across_a_pull_and_leaves_no_stash() {
+        let dir = vault("carry");
+        let remote = scratch("carry-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        assert!(git(&dir, &["push", "origin", "main"]).success);
+
+        // Another device adds a note.
+        let other = scratch("carry-other");
+        assert!(git(&other, &["clone", &remote.to_string_lossy(), "."]).success);
+        git(&other, &["config", "user.email", "other@example.com"]);
+        git(&other, &["config", "user.name", "Other"]);
+        fs::write(other.join("from elsewhere.md"), "theirs").unwrap();
+        git(&other, &["add", "-A"]);
+        assert!(git(&other, &["commit", "-m", "elsewhere"]).success);
+        assert!(git(&other, &["push", "origin", "main"]).success);
+
+        // This one has an edit that is not committed yet.
+        fs::write(dir.join("note.md"), "hello, edited").unwrap();
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert!(!git(&dir, &["rev-parse", "--quiet", "--verify", "refs/stash"]).success);
+        assert_eq!(fs::read_to_string(dir.join("from elsewhere.md")).unwrap(), "theirs");
+        assert_eq!(on_remote(&remote, "note.md"), "hello, edited");
     }
 
     #[test]
