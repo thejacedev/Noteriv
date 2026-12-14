@@ -48,6 +48,8 @@ The AppImage is a self-contained executable that works on any Linux distribution
 
 You can move the AppImage to any directory you like, such as `~/Applications/` or `/opt/`. To integrate it with your desktop environment (application menu, file associations), consider using a tool like [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher).
 
+From 3.0.10 on, the AppImage says where its updates are, so a program that manages AppImages, such as [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate), [AppManager](https://github.com/kem-a/AppManager) or [Gear Lever](https://github.com/mijorus/gearlever), can update it. Each release has a `.zsync` file beside the AppImage, which lets such a program download only the parts that changed. An AppImage of 3.0.9 or older does not have this: update it once from inside Noteriv, or download the new file.
+
 ### Debian / Ubuntu (.deb)
 
 For Debian-based distributions (Debian, Ubuntu, Linux Mint, Pop!_OS, elementary OS, etc.):
@@ -132,6 +134,7 @@ Noteriv can look for a new version on GitHub Releases: press **Check for Updates
 | Installed from | When a new version is out |
 |---|---|
 | AppImage | **Download Update** downloads the new AppImage and puts it in place of the file you run. **Restart & Install** then starts the new version. |
+| AppImage, through an AppImage manager | From 3.0.10 on, the manager finds and installs the new version itself. Updating from inside Noteriv works as well. |
 | Windows installer (`-setup.exe` or `.msi`) | **Download Update** downloads the same kind of installer and runs it. Noteriv closes, the installer updates it and starts it again. |
 | macOS `.dmg` | **Download Update** downloads the new app and puts it in place of the one in Applications. **Restart & Install** then starts the new version. |
 | `.deb` or `.rpm`, the AUR or COPR package, a build from source | From 3.0.2 on, Noteriv shows the new version number and an **Open Download Page** button. These copies do not replace themselves: install the new package the way you installed this one. |
