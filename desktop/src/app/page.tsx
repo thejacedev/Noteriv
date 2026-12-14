@@ -3365,6 +3365,7 @@ function Home() {
           vaultPath={activeVault.path}
           onSelect={openFile}
           onClose={() => setShowQuickOpen(false)}
+          onSearchText={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
         />
       )}
 

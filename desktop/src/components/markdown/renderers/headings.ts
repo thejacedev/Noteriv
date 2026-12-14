@@ -1,7 +1,7 @@
 import { Decoration } from "@codemirror/view";
 import type { BlockRenderer, BlockContext } from "../types";
 
-const headingRegex = /^(#{1,6})\s+(.*?)[\s]*$/;
+const headingRegex = /^(#{1,6})(\s+)(.*?)[\s]*$/;
 
 export const headingRenderer: BlockRenderer = {
   name: "headings",
@@ -17,10 +17,17 @@ export const headingRenderer: BlockRenderer = {
     // Hide the ### prefix
     ctx.builder.add(
       ctx.line.from,
-      ctx.line.from + match[1].length + 1,
+      ctx.line.from + match[1].length + match[2].length,
       Decoration.replace({})
     );
 
     return true;
+  },
+
+  // Bold, italics, code and links are drawn in a heading as anywhere else.
+  getContent(text: string): { offset: number; content: string } | null {
+    const match = text.match(headingRegex);
+    if (!match) return null;
+    return { offset: match[1].length + match[2].length, content: match[3] };
   },
 };

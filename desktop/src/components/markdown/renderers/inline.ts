@@ -40,11 +40,44 @@ const patterns: InlinePattern[] = [
   },
 ];
 
+/**
+ * Emphasis written with underscores. Unlike a star, an underscore inside a
+ * word is not markup (`snake_case`, `file_name.md`), and neither is one
+ * behind a backslash. These run after links and code, so an address or a
+ * piece of code that holds underscores is left whole.
+ */
+const WORD = "\\p{L}\\p{N}_";
+function underscores(count: number): RegExp {
+  const mark = "_".repeat(count);
+  return new RegExp(`(?<![${WORD}\\\\])${mark}(?![\\s_])(.+?)(?<![\\s_\\\\])${mark}(?![${WORD}])`, "gu");
+}
+
+const underscorePatterns: InlinePattern[] = [
+  {
+    name: "bold-italic-underscore",
+    regex: underscores(3),
+    className: "md-bold-italic",
+    render: (m) => `<strong><em>${m}</em></strong>`,
+  },
+  {
+    name: "bold-underscore",
+    regex: underscores(2),
+    className: "md-bold",
+    render: (m) => `<strong>${m}</strong>`,
+  },
+  {
+    name: "italic-underscore",
+    regex: underscores(1),
+    className: "md-italic",
+    render: (m) => `<em>${m}</em>`,
+  },
+];
+
 /** Creates an InlineRenderer for a single formatting pattern. */
-function makeInlineRenderer(pattern: InlinePattern): InlineRenderer {
+function makeInlineRenderer(pattern: InlinePattern, priority = 50): InlineRenderer {
   return {
     name: `inline-${pattern.name}`,
-    priority: 50,
+    priority,
     find(text: string, offset: number): InlineReplacement[] {
       const results: InlineReplacement[] = [];
       const re = new RegExp(pattern.regex.source, pattern.regex.flags);
@@ -65,4 +98,8 @@ function makeInlineRenderer(pattern: InlinePattern): InlineRenderer {
 }
 
 /** All inline formatting renderers (bold, italic, code, etc.) */
-export const inlineRenderers: InlineRenderer[] = patterns.map(makeInlineRenderer);
+export const inlineRenderers: InlineRenderer[] = [
+  ...patterns.map((pattern) => makeInlineRenderer(pattern)),
+  // After bare addresses (55), before tags (90).
+  ...underscorePatterns.map((pattern) => makeInlineRenderer(pattern, 56)),
+];

@@ -117,6 +117,14 @@ const PRINT_STYLES = `
     margin: 0.2em 0;
   }
 
+  li > ul, li > ol {
+    margin: 0.2em 0 0;
+  }
+
+  li > h1, li > h2, li > h3, li > h4, li > h5, li > h6 {
+    margin: 0;
+  }
+
   hr {
     border: none;
     border-top: 1px solid #d1d5db;

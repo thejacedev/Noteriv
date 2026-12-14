@@ -16,6 +16,7 @@ import {
 } from "./markdown";
 import { folding } from "@/lib/editor-extensions";
 import { notePathSetting } from "@/lib/note-path";
+import { tabSizeSetting } from "@/lib/indent-setting";
 
 interface ReadOnlyViewProps {
   content: string;
@@ -40,6 +41,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
 
     const extensions = [
       noteSetting.extension,
+      tabSizeSetting(),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       folding(),
       syntaxHighlighting(mdHighlightStyle),

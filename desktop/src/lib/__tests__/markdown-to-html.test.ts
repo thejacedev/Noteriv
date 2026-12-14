@@ -34,3 +34,119 @@ describe("wikiLinksForExport", () => {
     expect(html).not.toContain("[[");
   });
 });
+
+describe("lists in an export", () => {
+  const html = (...lines: string[]) => markdownToHTML(lines.join("\n"));
+
+  it("writes a flat list as before", () => {
+    expect(html("- a", "- b")).toBe("<ul>\n<li>a</li>\n<li>b</li>\n</ul>");
+    expect(html("1. a", "2. b")).toBe("<ol>\n<li>a</li>\n<li>b</li>\n</ol>");
+    expect(html("- [ ] open", "- [x] done")).toBe(
+      '<ul>\n<li><input type="checkbox"  disabled> open</li>\n<li><input type="checkbox" checked disabled> done</li>\n</ul>'
+    );
+  });
+
+  it("nests a list that is indented with a tab, with four spaces or with two", () => {
+    const nested = "<ul>\n<li>top\n<ul>\n<li>sub</li>\n</ul>\n</li>\n<li>next</li>\n</ul>";
+    expect(html("- top", "\t- sub", "- next")).toBe(nested);
+    expect(html("- top", "    - sub", "- next")).toBe(nested);
+    expect(html("- top", "  - sub", "- next")).toBe(nested);
+  });
+
+  it("nests subtasks under their task", () => {
+    expect(html("- [ ] top task", "\t- [ ] subtask", "\t- [x] done subtask", "\t\t- [ ] third level", "- [ ] another task")).toBe(
+      [
+        "<ul>",
+        '<li><input type="checkbox"  disabled> top task',
+        "<ul>",
+        '<li><input type="checkbox"  disabled> subtask</li>',
+        '<li><input type="checkbox" checked disabled> done subtask',
+        "<ul>",
+        '<li><input type="checkbox"  disabled> third level</li>',
+        "</ul>",
+        "</li>",
+        "</ul>",
+        "</li>",
+        '<li><input type="checkbox"  disabled> another task</li>',
+        "</ul>",
+      ].join("\n")
+    );
+  });
+
+  it("nests numbers in bullets and bullets in numbers", () => {
+    expect(html("1. one", "   - inside", "2. two")).toBe("<ol>\n<li>one\n<ul>\n<li>inside</li>\n</ul>\n</li>\n<li>two</li>\n</ol>");
+    expect(html("- one", "  1. inside", "- two")).toBe("<ul>\n<li>one\n<ol>\n<li>inside</li>\n</ol>\n</li>\n<li>two</li>\n</ul>");
+    // Two spaces under a number: what Tab typed up to 3.0.8.
+    expect(html("1. one", "  1. inside")).toBe("<ol>\n<li>one\n<ol>\n<li>inside</li>\n</ol>\n</li>\n</ol>");
+  });
+
+  it("starts a new list where bullets follow numbers at the same depth", () => {
+    expect(html("- a", "1. b")).toBe("<ul>\n<li>a</li>\n</ul>\n<ol>\n<li>b</li>\n</ol>");
+    expect(html("- top", "\t- a", "\t1. b")).toBe("<ul>\n<li>top\n<ul>\n<li>a</li>\n</ul>\n<ol>\n<li>b</li>\n</ol>\n</li>\n</ul>");
+  });
+
+  it("comes back out by as many levels as the indent drops", () => {
+    expect(html("- a", "\t- b", "\t\t- c", "- d")).toBe(
+      "<ul>\n<li>a\n<ul>\n<li>b\n<ul>\n<li>c</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ul>"
+    );
+    expect(html("- a", "\t- b", "\t\t- c", "\t- d")).toBe(
+      "<ul>\n<li>a\n<ul>\n<li>b\n<ul>\n<li>c</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n</li>\n</ul>"
+    );
+  });
+
+  it("keeps a list whose first line is indented, and a line a column off, in one list", () => {
+    expect(html("  - a", "- b")).toBe("<ul>\n<li>a</li>\n<li>b</li>\n</ul>");
+    expect(html("- a", " - b")).toBe("<ul>\n<li>a</li>\n<li>b</li>\n</ul>");
+  });
+
+  it("writes a heading that is a list item as a heading, without its #s", () => {
+    expect(html("- #### Header _with italics_")).toBe("<ul>\n<li><h4>Header <em>with italics</em></h4></li>\n</ul>");
+    expect(html("1. # Top")).toBe("<ol>\n<li><h1>Top</h1></li>\n</ol>");
+  });
+
+  it("still reads a box with no space behind it as a task", () => {
+    expect(html("- [x]done")).toBe('<ul>\n<li><input type="checkbox" checked disabled> done</li>\n</ul>');
+    expect(html("- [ ]")).toBe('<ul>\n<li><input type="checkbox"  disabled> </li>\n</ul>');
+  });
+
+  // Up to 3.0.8 these never returned: the line was taken for a list, read as
+  // no item, and the same line was tried again for ever. An embedded note, a
+  // card on a canvas, a published page and a PDF all go through here.
+  it("gets past an item with nothing in it", () => {
+    expect(html("- a", "- ", "- b")).toBe("<ul>\n<li>a</li>\n<li></li>\n<li>b</li>\n</ul>");
+    expect(html("- ")).toBe("<ul>\n<li></li>\n</ul>");
+    expect(html("1. ")).toBe("<ol>\n<li></li>\n</ol>");
+    expect(html("1. a", "2. ", "text")).toBe("<ol>\n<li>a</li>\n<li></li>\n</ol>\n<p>text</p>");
+    expect(html("\t- ", "\t* \t")).toBe("<ul>\n<li></li>\n<li></li>\n</ul>");
+  });
+
+  it("ends a list at an empty line and at a line that is not a list", () => {
+    expect(html("- a", "", "- b")).toBe("<ul>\n<li>a</li>\n</ul>\n<ul>\n<li>b</li>\n</ul>");
+    expect(html("- a", "text")).toBe("<ul>\n<li>a</li>\n</ul>\n<p>text</p>");
+    expect(html("- a", "-", "- b")).toBe("<ul>\n<li>a</li>\n</ul>\n<p>-</p>\n<ul>\n<li>b</li>\n</ul>");
+  });
+});
+
+// Up to 3.0.8 a line that was only the start of a block was looked at again
+// for ever: "## " or "- " with nothing behind it. A note with such a line
+// froze the window wherever it was turned into a page.
+describe("a block with nothing in it", () => {
+  it("is an empty heading, and the lines after it are still read", () => {
+    expect(markdownToHTML("## ")).toBe("<h2></h2>");
+    expect(markdownToHTML("# \ntext")).toBe("<h1></h1>\n<p>text</p>");
+    expect(markdownToHTML("###### \t")).toBe("<h6></h6>");
+    expect(markdownToHTML("Title\n\n## \n\n- a")).toBe("<p>Title</p>\n<h2></h2>\n<ul>\n<li>a</li>\n</ul>");
+  });
+
+  it("leaves #s with no space behind them as text", () => {
+    expect(markdownToHTML("##")).toBe("<p>##</p>");
+    expect(markdownToHTML("#tag")).toBe("<p>#tag</p>");
+  });
+
+  it("returns for every line that starts like a block and holds nothing", () => {
+    for (const line of ["# ", "## ", "- ", "* ", "+ ", "1. ", "10. ", "> ", ">", "```", "~~~", "---", "|", "| |", " - ", "\t1. ", "#\t", "-\t"]) {
+      expect(typeof markdownToHTML(line), JSON.stringify(line)).toBe("string");
+      expect(typeof markdownToHTML(`before\n${line}\nafter`), JSON.stringify(line)).toBe("string");
+    }
+  });
+});

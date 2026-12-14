@@ -7,6 +7,7 @@
 
 import { renderTocHTML } from "@/lib/toc-utils";
 import { stripComments } from "./comments";
+import { parseListLine, type ListLine } from "./list-line";
 
 /**
  * Convert a markdown string to HTML.
@@ -60,7 +61,8 @@ export function markdownToHTML(source: string): string {
     }
 
     // Headings
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)/);
+    // A heading with nothing behind its #s is still a heading, an empty one.
+    const headingMatch = line.match(/^(#{1,6})\s+(.*)/);
     if (headingMatch) {
       const level = headingMatch[1].length;
       const text = inlineFormat(headingMatch[2]);
@@ -90,17 +92,9 @@ export function markdownToHTML(source: string): string {
       }
     }
 
-    // Unordered list (-, *, +) including task lists
-    if (line.match(/^(\s*)([-*+])\s/)) {
-      const result = parseUnorderedList(lines, i);
-      html.push(result.html);
-      i = result.endIndex;
-      continue;
-    }
-
-    // Ordered list
-    if (line.match(/^(\s*)\d+\.\s/)) {
-      const result = parseOrderedList(lines, i);
+    // Lists: bullets, numbers and tasks, nested by how far each line is indented
+    if (parseListLine(line)) {
+      const result = parseList(lines, i);
       html.push(result.html);
       i = result.endIndex;
       continue;
@@ -128,9 +122,14 @@ export function markdownToHTML(source: string): string {
       paraLines.push(lines[i]);
       i++;
     }
-    if (paraLines.length > 0) {
-      html.push(`<p>${inlineFormat(paraLines.join("\n"))}</p>`);
+    // Every turn has to take at least one line. A line that looks like the
+    // start of a block, so that no paragraph may hold it, and that no block
+    // above took, would otherwise be looked at again for ever.
+    if (paraLines.length === 0) {
+      paraLines.push(lines[i]);
+      i++;
     }
+    html.push(`<p>${inlineFormat(paraLines.join("\n"))}</p>`);
   }
 
   return html.join("\n");
@@ -245,63 +244,89 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/**
- * Parse an unordered list (with support for task lists).
- */
-function parseUnorderedList(
-  lines: string[],
-  start: number
-): { html: string; endIndex: number } {
-  const items: string[] = [];
-  let i = start;
-
-  while (i < lines.length) {
-    const match = lines[i].match(/^(\s*)([-*+])\s(.+)/);
-    if (!match) break;
-
-    const text = match[3];
-
-    // Task list item
-    const taskMatch = text.match(/^\[([ xX])\]\s*(.*)/);
-    if (taskMatch) {
-      const checked = taskMatch[1].toLowerCase() === "x";
-      items.push(
-        `<li><input type="checkbox" ${checked ? "checked" : ""} disabled> ${inlineFormat(taskMatch[2])}</li>`
-      );
-    } else {
-      items.push(`<li>${inlineFormat(text)}</li>`);
-    }
-    i++;
-  }
-
-  return {
-    html: `<ul>\n${items.join("\n")}\n</ul>`,
-    endIndex: i,
-  };
+/** A list being put together: its items, and for each item the lists inside it. */
+interface ListNode {
+  ordered: boolean;
+  /** How far the list's lines are indented, in columns. */
+  columns: number;
+  items: { html: string; lists: ListNode[] }[];
 }
 
 /**
- * Parse an ordered list.
+ * Parse a run of list lines: bullets, numbers and tasks, nested by how far
+ * each line is indented. A line indented two columns or more past the list
+ * it follows starts a list inside that list's last item, so lists indented
+ * with tabs, with two spaces or with four all nest.
+ *
+ * `start` must be a list line; at least that line is consumed.
  */
-function parseOrderedList(
+function parseList(
   lines: string[],
   start: number
 ): { html: string; endIndex: number } {
-  const items: string[] = [];
+  const roots: ListNode[] = [];
+  // The lists the current line is inside, outermost first.
+  const open: ListNode[] = [];
   let i = start;
 
-  while (i < lines.length) {
-    const match = lines[i].match(/^(\s*)\d+\.\s(.+)/);
-    if (!match) break;
+  for (; i < lines.length; i++) {
+    const item = parseListLine(lines[i]);
+    if (!item) break;
+    const ordered = item.kind === "ordered";
 
-    items.push(`<li>${inlineFormat(match[2])}</li>`);
-    i++;
+    // A line indented less than a list ends that list. The outermost list
+    // stays: a line further left than its first one still belongs to it.
+    while (open.length > 1 && item.columns < open[open.length - 1].columns) open.pop();
+    let list: ListNode | undefined = open[open.length - 1];
+    if (list && item.columns < list.columns) list.columns = item.columns;
+
+    if (list && item.columns > list.columns + 1) {
+      const inner: ListNode = { ordered, columns: item.columns, items: [] };
+      list.items[list.items.length - 1].lists.push(inner);
+      open.push(inner);
+      list = inner;
+    } else if (!list || list.ordered !== ordered) {
+      // The first line, or bullets after numbers: a new list beside the last one.
+      const next: ListNode = { ordered, columns: item.columns, items: [] };
+      open.pop();
+      const parent = open[open.length - 1];
+      if (parent) parent.items[parent.items.length - 1].lists.push(next);
+      else roots.push(next);
+      open.push(next);
+      list = next;
+    }
+    list.items.push({ html: listItemHTML(item), lists: [] });
   }
 
-  return {
-    html: `<ol>\n${items.join("\n")}\n</ol>`,
-    endIndex: i,
-  };
+  return { html: roots.map(listHTML).join("\n"), endIndex: i };
+}
+
+function listHTML(list: ListNode): string {
+  const tag = list.ordered ? "ol" : "ul";
+  const items = list.items.map((item) =>
+    item.lists.length === 0
+      ? `<li>${item.html}</li>`
+      : `<li>${item.html}\n${item.lists.map(listHTML).join("\n")}\n</li>`
+  );
+  return `<${tag}>\n${items.join("\n")}\n</${tag}>`;
+}
+
+/** The inside of one item: its box when it is a task, and its text, as a heading when it is written as one. */
+function listItemHTML(item: ListLine): string {
+  let text = item.text;
+  let checked = item.task ? item.task.checked : null;
+  // A box with no space behind it, or with nothing behind it, is still a task here.
+  if (checked === null && item.kind === "bullet" && !item.heading) {
+    const box = text.match(/^\[([ xX])\]\s*(.*)/);
+    if (box) {
+      checked = box[1] !== " ";
+      text = box[2];
+    }
+  }
+  const body = item.heading
+    ? `<h${item.heading.level}>${inlineFormat(text)}</h${item.heading.level}>`
+    : inlineFormat(text);
+  return checked === null ? body : `<input type="checkbox" ${checked ? "checked" : ""} disabled> ${body}`;
 }
 
 /**

@@ -2,6 +2,11 @@ import { EditorView } from "@codemirror/view";
 import { HighlightStyle } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
+/** What the editor draws itself in a heading line of one level, list markers and indent left out. */
+function headingPieces(level: number): string {
+  return `.md-h${level} > [class*='md-']:not(.md-bullet):not(.md-checkbox-wrapper):not(.md-li-indent):not(.md-ol-marker)`;
+}
+
 /** Theme for rendered markdown elements (non-cursor lines). */
 export const markdownRenderTheme = EditorView.baseTheme({
   // CodeMirror wraps every rendered widget in two zero-width `cm-widgetBuffer`
@@ -23,6 +28,13 @@ export const markdownRenderTheme = EditorView.baseTheme({
   ".md-h4": { fontSize: "1.1em", fontWeight: "600", color: "var(--yellow)", lineHeight: "1.3" },
   ".md-h5": { fontSize: "1.05em", fontWeight: "600", color: "var(--peach)", lineHeight: "1.3" },
   ".md-h6": { fontSize: "1em", fontWeight: "600", color: "var(--red)", lineHeight: "1.3" },
+  // A heading's own text is larger than its line: the highlighter enlarges it
+  // again (`mdHighlightStyle` below). Bold, italics, code and links in a
+  // heading are drawn by the editor, outside the highlighter's reach, so they
+  // are enlarged by the same amount here. A list marker is not text.
+  [headingPieces(1)]: { fontSize: "1.4em" },
+  [headingPieces(2)]: { fontSize: "1.2em" },
+  [headingPieces(3)]: { fontSize: "1.1em" },
 
   // Inline formatting
   "& .md-bold strong": { fontWeight: "700", color: "var(--text-primary)" },
@@ -63,11 +75,22 @@ export const markdownRenderTheme = EditorView.baseTheme({
   },
 
   // Lists
+  // A list line hangs: it is pushed in by its indent and its marker, and its
+  // first line is pulled back by the same amount, so a line that wraps goes
+  // on under the item's text. Both lengths are set on the line itself (see
+  // `renderers/list-layout.ts`), and they only add up when the indent and the
+  // marker are drawn in boxes of exactly those widths.
   ".md-list-item": { paddingLeft: "0.5em" },
-  "& .md-bullet": { color: "var(--accent)", fontWeight: "bold" },
+  // The pull is inherited, and a box inside the line would pull its own text too.
+  ".md-list-item > *": { textIndent: "0" },
+  // One character of the indent. Its width is set on it.
+  "& .md-li-indent": { display: "inline-block", tabSize: "1" },
+  "& .md-bullet": { display: "inline-block", width: "1.1em", color: "var(--accent)", fontWeight: "bold" },
+  // The number of an ordered item. Its width is set on it.
+  "& .md-ol-marker": { display: "inline-block" },
 
   // Checkboxes
-  "& .md-checkbox-wrapper": { display: "inline" },
+  "& .md-checkbox-wrapper": { display: "inline-block", width: "max(1.6em, 23px)" },
   "& .md-table-checkbox": { display: "inline", cursor: "pointer" },
   "& .md-table-checkbox .md-cb-box": { marginRight: "0" },
   "& .md-table-checkbox.checked .md-cb-box": {

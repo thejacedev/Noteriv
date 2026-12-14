@@ -1,3 +1,5 @@
+import { setTabSize } from "./tab-size";
+
 export interface AppSettings {
   autoSaveInterval: number; // seconds, 0 = disabled
   spellCheck: boolean;
@@ -162,6 +164,7 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-line-height", String(s.lineHeight));
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
+  setTabSize(s.tabSize);
 }
 
 export function mergeSettings(saved: Partial<AppSettings>): AppSettings {

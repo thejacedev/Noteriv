@@ -14,6 +14,7 @@ import { replaceDocument } from "@/lib/replace-document";
 import { tags } from "@lezer/highlight";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { notePathSetting } from "@/lib/note-path";
+import { tabSizeSetting } from "@/lib/indent-setting";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
 
@@ -94,6 +95,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         closeBrackets(),
         historyConfig.current.of(history()),
         noteSetting.extension,
+        tabSizeSetting(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         folding("gutter"),

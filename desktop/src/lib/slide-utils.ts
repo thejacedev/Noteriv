@@ -162,7 +162,8 @@ export function slideToHTML(md: string): string {
     }
 
     // Headings
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)/);
+    // A heading with nothing behind its #s is still a heading, an empty one.
+    const headingMatch = line.match(/^(#{1,6})\s+(.*)/);
     if (headingMatch) {
       const level = headingMatch[1].length;
       const text = inlineFormat(headingMatch[2]);
@@ -185,8 +186,9 @@ export function slideToHTML(md: string): string {
     // Unordered list
     if (line.match(/^(\s*)([-*+])\s/)) {
       const items: string[] = [];
-      while (i < lines.length && lines[i].match(/^(\s*)([-*+])\s(.+)/)) {
-        const match = lines[i].match(/^(\s*)([-*+])\s(.+)/);
+      // An item may be empty: the line still has to be taken as one.
+      while (i < lines.length && lines[i].match(/^(\s*)([-*+])\s(.*)/)) {
+        const match = lines[i].match(/^(\s*)([-*+])\s(.*)/);
         if (match) {
           const text = match[3];
           const taskMatch = text.match(/^\[([ xX])\]\s*(.*)/);
@@ -208,8 +210,8 @@ export function slideToHTML(md: string): string {
     // Ordered list
     if (line.match(/^(\s*)\d+\.\s/)) {
       const items: string[] = [];
-      while (i < lines.length && lines[i].match(/^(\s*)\d+\.\s(.+)/)) {
-        const match = lines[i].match(/^(\s*)\d+\.\s(.+)/);
+      while (i < lines.length && lines[i].match(/^(\s*)\d+\.\s(.*)/)) {
+        const match = lines[i].match(/^(\s*)\d+\.\s(.*)/);
         if (match) {
           items.push(`<li>${inlineFormat(match[2])}</li>`);
         }
@@ -249,9 +251,14 @@ export function slideToHTML(md: string): string {
       paraLines.push(lines[i]);
       i++;
     }
-    if (paraLines.length > 0) {
-      html.push(`<p>${inlineFormat(paraLines.join("\n"))}</p>`);
+    // Every turn has to take at least one line. A line that looks like the
+    // start of a block, so that no paragraph may hold it, and that no block
+    // above took, would otherwise be looked at again for ever.
+    if (paraLines.length === 0) {
+      paraLines.push(lines[i]);
+      i++;
     }
+    html.push(`<p>${inlineFormat(paraLines.join("\n"))}</p>`);
   }
 
   return sanitizeHtml(html.join("\n"));

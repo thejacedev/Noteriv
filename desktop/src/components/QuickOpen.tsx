@@ -15,9 +15,11 @@ interface QuickOpenProps {
   vaultPath: string;
   onSelect: (filePath: string) => void;
   onClose: () => void;
+  /** Looks for the typed words in the text of every note instead: Quick Open itself only knows names. */
+  onSearchText?: (query: string) => void;
 }
 
-export default function QuickOpen({ vaultPath, onSelect, onClose }: QuickOpenProps) {
+export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }: QuickOpenProps) {
   const [query, setQuery] = useState("");
   const [files, setFiles] = useState<QuickOpenFile[]>([]);
   const [filtered, setFiltered] = useState<QuickOpenFile[]>([]);
@@ -72,6 +74,18 @@ export default function QuickOpen({ vaultPath, onSelect, onClose }: QuickOpenPro
     inputRef.current?.focus();
   }, []);
 
+  // Names are all that is searched here. Once something is typed, the last
+  // row hands it to the search through the text of the notes, and it is the
+  // only row when no name matches.
+  const searchQuery = onSearchText ? query.trim() : "";
+  const searchRow = searchQuery ? filtered.length : -1;
+  const lastRow = searchQuery ? filtered.length : filtered.length - 1;
+  const searchText = useCallback(() => {
+    if (!onSearchText || !searchQuery) return;
+    onClose();
+    onSearchText(searchQuery);
+  }, [onSearchText, searchQuery, onClose]);
+
   // Scroll selected into view
   useEffect(() => {
     const list = listRef.current;
@@ -86,19 +100,21 @@ export default function QuickOpen({ vaultPath, onSelect, onClose }: QuickOpenPro
         onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSelectedIdx((i) => Math.min(i + 1, filtered.length - 1));
+        setSelectedIdx((i) => Math.min(i + 1, lastRow));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setSelectedIdx((i) => Math.max(i - 1, 0));
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (filtered[selectedIdx]) {
+        if (selectedIdx === searchRow) {
+          searchText();
+        } else if (filtered[selectedIdx]) {
           onSelect(filtered[selectedIdx].filePath);
           onClose();
         }
       }
     },
-    [filtered, selectedIdx, onSelect, onClose]
+    [filtered, selectedIdx, onSelect, onClose, lastRow, searchRow, searchText]
   );
 
   return (
@@ -115,7 +131,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose }: QuickOpenPro
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type to search files..."
+            placeholder="Find a note by its name..."
             className="palette-input"
           />
         </div>
@@ -135,7 +151,19 @@ export default function QuickOpen({ vaultPath, onSelect, onClose }: QuickOpenPro
               </span>
             </button>
           ))}
-          {filtered.length === 0 && (
+          {searchQuery && (
+            <button
+              className={`palette-item ${selectedIdx === searchRow ? "palette-item-active" : ""}`}
+              onClick={searchText}
+              onMouseEnter={() => setSelectedIdx(searchRow)}
+            >
+              <span className="palette-item-name">
+                {filtered.length === 0 ? "No note has this name. Search the text of all notes" : "Search the text of all notes"}
+              </span>
+              <span className="palette-item-path">&ldquo;{searchQuery}&rdquo;</span>
+            </button>
+          )}
+          {filtered.length === 0 && !searchQuery && (
             <div className="palette-empty">No files found</div>
           )}
         </div>

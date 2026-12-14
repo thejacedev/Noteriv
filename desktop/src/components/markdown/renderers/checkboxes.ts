@@ -1,7 +1,7 @@
 import { Decoration, WidgetType, EditorView } from "@codemirror/view";
+import { addListFrame, hideItemHeadingMarker, itemHeadingClass } from "./list-layout";
+import { listItemContent, listItemOf } from "./lists";
 import type { BlockRenderer, BlockContext } from "../types";
-
-const checkboxRegex = /^(\s*[-*+]\s+)\[([xX ])\]\s+(.*)$/;
 
 class CheckboxWidget extends WidgetType {
   constructor(
@@ -49,31 +49,27 @@ class CheckboxWidget extends WidgetType {
 export const checkboxRenderer: BlockRenderer = {
   name: "checkboxes",
   process(ctx: BlockContext): boolean {
-    const match = ctx.text.match(checkboxRegex);
-    if (!match) return false;
+    const item = listItemOf(ctx, "task");
+    if (!item || !item.task) return false;
 
-    const checked = match[2] === "x" || match[2] === "X";
-
-    ctx.builder.add(ctx.line.from, ctx.line.from, Decoration.line({ class: "md-list-item" }));
-
-    // Position of [ in the document
-    const bracketPos = ctx.line.from + match[1].length;
-    const prefixEnd = bracketPos + 4; // [x] + trailing space
+    // The indent stays in the line, in front of the box: a subtask is drawn
+    // as far in as it is written.
+    const markerFrom = addListFrame(ctx.builder, ctx.line.from, item, itemHeadingClass(item));
 
     ctx.builder.add(
-      ctx.line.from,
-      prefixEnd,
+      markerFrom,
+      ctx.line.from + item.contentOffset,
       Decoration.replace({
-        widget: new CheckboxWidget(checked, bracketPos),
+        // The widget is told where the `[` is, which is where a click writes.
+        widget: new CheckboxWidget(item.task.checked, ctx.line.from + item.task.bracket),
       })
     );
+    hideItemHeadingMarker(ctx.builder, ctx.line.from, item);
 
     return true;
   },
 
   getContent(text: string): { offset: number; content: string } | null {
-    const match = text.match(checkboxRegex);
-    if (!match) return null;
-    return { offset: match[1].length + 4, content: match[3] };
+    return listItemContent(text, "task");
   },
 };

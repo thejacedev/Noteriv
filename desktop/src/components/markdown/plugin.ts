@@ -6,20 +6,20 @@ import {
   EditorView,
 } from "@codemirror/view";
 import { EditorState, RangeSetBuilder, Facet, StateEffect } from "@codemirror/state";
-import { RenderedMarkdownWidget } from "./widget";
-import { getBlockRenderers, getInlineRenderers } from "./registry";
 import { calloutFolds, foldedCalloutRanges, setCalloutFold } from "./callout-folds";
 import { CodeBlockTracker } from "./renderers/code-blocks";
 import { MathBlockTracker } from "./renderers/math";
 import { HtmlBlockTracker } from "./renderers/html";
 import { processTocLine } from "./renderers/toc";
+import { addRawListLine } from "./renderers/list-layout";
+import { drawLine } from "./line-decorations";
 import { extractHeadings } from "@/lib/toc-utils";
 import { onCodeBlockProcessorsChange } from "@/lib/markdown-code-block-registry";
 import { onEmbedDataChange } from "./renderers/embeds";
 import { isCommentFence } from "@/lib/comments";
 import { frontmatterLineCount } from "@/lib/frontmatter-block";
 import { notePathFacet } from "@/lib/note-path";
-import type { BlockContext, InlineContext, InlineReplacement } from "./types";
+import type { InlineContext } from "./types";
 
 /** Dispatched when a plugin registers or removes a code-block processor. */
 const codeBlockProcessorsChanged = StateEffect.define<null>();
@@ -44,68 +44,6 @@ function getCursorLines(state: EditorState): Set<number> {
     }
   }
   return lines;
-}
-
-/**
- * Collect inline replacements from all registered inline renderers,
- * resolve overlaps, and add decorations to the builder.
- */
-function addInlineDecorations(
-  builder: RangeSetBuilder<Decoration>,
-  lineStart: number,
-  text: string,
-  context: InlineContext
-) {
-  const renderers = getInlineRenderers();
-  const replacements: InlineReplacement[] = [];
-
-  for (const renderer of renderers) {
-    const found = renderer.find(text, lineStart, context);
-    for (const r of found) {
-      // Skip if overlapping with an existing replacement
-      const overlaps = replacements.some(
-        (existing) =>
-          (r.from >= existing.from && r.from < existing.to) ||
-          (r.to > existing.from && r.to <= existing.to)
-      );
-      if (!overlaps) {
-        replacements.push(r);
-      }
-    }
-  }
-
-  // Sort by position (required by RangeSetBuilder)
-  replacements.sort((a, b) => a.from - b.from);
-
-  for (const r of replacements) {
-    builder.add(
-      r.from,
-      r.to,
-      Decoration.replace({
-        widget: new RenderedMarkdownWidget(r.html, r.className),
-      })
-    );
-  }
-}
-
-/**
- * Get the inline-processable content from a block renderer's line.
- * Some block renderers (blockquotes, lists) have a prefix that should
- * be skipped when processing inline content.
- */
-function getInlineContent(
-  text: string,
-  rendererName: string
-): { offset: number; content: string } | null {
-  // Import renderer modules that expose getContent
-  // We check the renderer name and delegate
-  const blockRenderers = getBlockRenderers();
-  for (const r of blockRenderers) {
-    if (r.name === rendererName && "getContent" in r) {
-      return (r as any).getContent(text);
-    }
-  }
-  return null;
 }
 
 /** Get the visible line range with a buffer for smooth scrolling. */
@@ -163,7 +101,6 @@ function buildDecorations(
   const builder = new RangeSetBuilder<Decoration>();
   const cursorLines = getCursorLines(view.state);
   const doc = view.state.doc;
-  const blockRenderers = getBlockRenderers();
   const mathTracker = new MathBlockTracker();
   const visible = getVisibleRange(view);
   // Links and embeds can be paths from the folder of the note being shown.
@@ -234,42 +171,18 @@ function buildDecorations(
       if (processTocLine(builder, line, text, cursorLines.has(i), cachedHeadings)) continue;
     }
 
-    // Skip cursor lines — show raw markdown
-    if (cursorLines.has(i)) continue;
+    // Skip cursor lines — show raw markdown. A list item keeps its indent
+    // and its hanging wrap, so that it stays where it is while it is edited.
+    if (cursorLines.has(i)) {
+      addRawListLine(builder, line.from, text, view.state.tabSize);
+      continue;
+    }
 
     // Skip empty lines
     if (text.trim() === "") continue;
 
-    // Try block renderers
-    const ctx: BlockContext = { builder, line, text, lineNumber: i, state: view.state, reading };
-    let handled = false;
-    let handlerName = "";
-
-    for (const renderer of blockRenderers) {
-      if (renderer.process(ctx)) {
-        handled = true;
-        handlerName = renderer.name;
-        break;
-      }
-    }
-
-    if (handled) {
-      // Some block renderers have content that needs inline processing
-      // (e.g. blockquotes, lists have text after their prefix)
-      const inlineContent = getInlineContent(text, handlerName);
-      if (inlineContent) {
-        addInlineDecorations(
-          builder,
-          line.from + inlineContent.offset,
-          inlineContent.content,
-          inlineContext
-        );
-      }
-      continue;
-    }
-
-    // Regular paragraph — apply inline formatting to full line
-    addInlineDecorations(builder, line.from, text, inlineContext);
+    // Block renderers first, then inline formatting in what they leave.
+    drawLine({ builder, line, text, lineNumber: i, state: view.state, reading }, inlineContext);
   }
 
   return builder.finish();
@@ -347,6 +260,8 @@ export const liveMarkdownPlugin = ViewPlugin.fromClass(
         update.viewportChanged ||
         // Another note in the same editor: its relative links lead elsewhere.
         update.startState.facet(notePathFacet) !== update.state.facet(notePathFacet) ||
+        // The Tab size setting changed: a tab in a list's indent is another width now.
+        update.startState.tabSize !== update.state.tabSize ||
         update.transactions.some((tr) =>
           tr.effects.some((e) => e.is(codeBlockProcessorsChanged) || e.is(embedDataChanged) || e.is(setCalloutFold))
         )
