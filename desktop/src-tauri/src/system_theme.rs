@@ -12,6 +12,13 @@
 //! So the value is read here, from the portal, and the page is told when it
 //! changes. Where there is no portal, or it has no preference, the page falls
 //! back on what its web view says.
+//!
+//! The AppImage is the exception to that fallback. Its start-up script asks
+//! the portal once and pins GTK to the light or the dark Adwaita for as long
+//! as the app runs, so there the web view only knows what the system was when
+//! the app started. GNOME says "no preference" for its light style: started
+//! in dark and then switched to light, the app would stay dark. In the
+//! AppImage "no preference" is therefore light, as it is for that script.
 
 use std::sync::Mutex;
 
@@ -81,8 +88,25 @@ mod linux {
         }
     }
 
+    /// Whether the web view's answer is only what the system was at start:
+    /// the AppImage's start-up script (`apprun-hooks/linuxdeploy-plugin-gtk.sh`)
+    /// has set `APPDIR` and pinned `GTK_THEME`. With `APPIMAGE_GTK_THEME`
+    /// someone chose that theme themselves, and then it is theirs to keep.
+    pub(super) fn web_view_is_pinned(appdir: bool, gtk_theme: bool, own_theme: bool) -> bool {
+        appdir && gtk_theme && !own_theme
+    }
+
+    /// What the page is told for an answer of the portal. With "no
+    /// preference" the page asks its web view, except where the web view
+    /// cannot know any more: there it is light.
+    pub(super) fn answer(value: &Value<'_>, pinned: bool) -> Option<&'static str> {
+        number(value).and_then(scheme_name).or(if pinned { Some("light") } else { None })
+    }
+
     fn tell(app: &AppHandle, value: &Value<'_>) {
-        let scheme = number(value).and_then(scheme_name);
+        let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        let pinned = web_view_is_pinned(set("APPDIR"), set("GTK_THEME"), set("APPIMAGE_GTK_THEME"));
+        let scheme = answer(value, pinned);
         *app.state::<SystemTheme>().0.lock().unwrap_or_else(|e| e.into_inner()) = scheme;
         let _ = app.emit(CHANGED, scheme);
     }
@@ -142,5 +166,32 @@ mod tests {
         assert_eq!(linux::number(&wrapped), Some(2));
         assert_eq!(linux::number(&twice), Some(1));
         assert_eq!(linux::number(&Value::from("dark")), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn no_preference_is_light_where_the_web_view_is_pinned() {
+        use zbus::zvariant::Value;
+        // Elsewhere the page asks its web view.
+        assert_eq!(linux::answer(&Value::U32(0), false), None);
+        // In the AppImage the web view only knows how the app was started.
+        assert_eq!(linux::answer(&Value::U32(0), true), Some("light"));
+        // A preference is a preference either way.
+        assert_eq!(linux::answer(&Value::U32(1), true), Some("dark"));
+        assert_eq!(linux::answer(&Value::U32(2), true), Some("light"));
+        assert_eq!(linux::answer(&Value::U32(1), false), Some("dark"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_appimages_own_choice_pins_the_web_view() {
+        // The AppImage's start-up script chose the theme.
+        assert!(linux::web_view_is_pinned(true, true, false));
+        // The person chose it, with APPIMAGE_GTK_THEME.
+        assert!(!linux::web_view_is_pinned(true, true, true));
+        // A package: GTK follows the desktop's theme while the app runs.
+        assert!(!linux::web_view_is_pinned(false, false, false));
+        // GTK_THEME set by hand outside an AppImage is also a choice.
+        assert!(!linux::web_view_is_pinned(false, true, false));
     }
 }
