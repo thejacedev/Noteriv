@@ -23,6 +23,12 @@ Files matched by [Excluded files](./file-settings.md#excluded-files) are not lis
 
 If a note lists other names for itself under `aliases` in its frontmatter, Quick Open finds it by those names too (after 2.4.13). When a note is listed because of an alias and not because of its name or path, the line under its name starts with `also called` and the alias that matched. See [Note Aliases](./wiki-links.md#note-aliases).
 
+### Searching the Text Instead
+
+Quick Open looks at names, not at what a note says. Once you have typed something, the last row of the list reads **Search the text of all notes** (since 3.0.9). Choose it with `Down` and `Enter`, or click it, and [Vault Search](#vault-search) opens with what you typed.
+
+When no note has the text in its name, that row is the only one, so `Enter` takes you straight to the text search.
+
 ### Navigation
 
 | Key | Action |

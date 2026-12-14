@@ -21,9 +21,13 @@ Live mode renders the following Markdown constructs inline:
 
 Heading lines (`#` through `######`) are displayed with their corresponding font size and weight. The hash characters and the space after them are hidden on non-cursor lines, so you see styled heading text without the markup.
 
+Bold, italics, code, links and the other inline constructs below are rendered inside a heading too (since 3.0.9).
+
 ### Bold and Italic
 
 `**bold**` text is rendered as **bold** and `*italic*` text is rendered as *italic*. The delimiter characters (`**`, `*`, `__`, `_`) are hidden when the cursor is elsewhere. Nested formatting like `***bold italic***` is supported.
+
+The underscore forms, `__bold__` and `_italic_`, are rendered since 3.0.9; up to 3.0.8 only the star forms were. An underscore inside a word is left alone, so `snake_case` and `file_name.md` stay as written.
 
 ### Strikethrough
 
@@ -78,9 +82,21 @@ Things to know:
 
 `[[note name]]` wiki-links are rendered as styled internal links. They are clickable and open the referenced note in the editor. Aliases (`[[note name|display text]]`) are supported -- only the display text is shown when rendered.
 
+### Lists
+
+Lines starting with `-`, `*` or `+` are rendered with a bullet, and lines starting with `1.`, `2.` and so on keep their number.
+
+An item that is indented further than the one above it is drawn one level in (since 3.0.9). The indent can be tabs or spaces: a tab counts as wide as **Tab size** in Settings > Editor, so with the default of 4 a tab and four spaces give the same level, and two spaces give half a level. Press `Tab` on an item to indent it and `Shift+Tab` to bring it back.
+
+When an item is too long for one line, the lines it wraps onto start under the item's text, not at the left margin (since 3.0.9). That holds on the line you are editing too.
+
+An item can be a heading: `- ## Title` is drawn with a bullet and the heading's size, without the hashes (since 3.0.9).
+
+Up to 3.0.8, nested items were drawn at almost the same depth as their parent, subtasks at the same depth, and wrapped lines went back to the left margin.
+
 ### Task Lists
 
-Lines starting with `- [ ]` or `- [x]` are rendered as checkbox items. The checkbox is interactive: clicking it toggles the state between checked and unchecked, and the underlying Markdown is updated to match. This works even on non-cursor lines.
+Lines starting with `- [ ]` or `- [x]` are rendered as checkbox items. Subtasks are indented level by level, like any other list item. The checkbox is interactive: clicking it toggles the state between checked and unchecked, and the underlying Markdown is updated to match. This works even on non-cursor lines.
 
 ### Blockquotes
 
