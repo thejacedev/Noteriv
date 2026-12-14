@@ -43,6 +43,29 @@ The theme applies immediately. Both the editor and the preview update in real ti
 
 You can also switch themes from the **Command Palette** (`Ctrl+P`) by searching for "Theme" and selecting from the available options.
 
+## Following the System
+
+Noteriv can show one theme while your system is set to light and another while it is set to dark, and change with it:
+
+1. Open **Settings > Appearance**.
+2. Turn on **Follow the system**.
+3. Choose a **Light theme** and a **Dark theme**. Every installed theme can be chosen for either one, community themes and your own included.
+
+The theme changes as soon as the system does, in the main window and in pop-out windows. The row of the theme that is showing says so.
+
+While the system is followed, a theme you click in the list below becomes the theme for the side that is showing: click one while the system is dark and it becomes the dark theme. Turn **Follow the system** off and the theme you had chosen before is shown again.
+
+Where the answer comes from:
+
+| System | What Noteriv goes by |
+|---|---|
+| Windows, macOS | The system's own light or dark setting |
+| Linux | The desktop's appearance setting, the one the settings of GNOME and KDE Plasma change, read through the desktop's settings portal. Where there is no portal, or it has no preference, the GTK theme: a theme whose name ends in `-dark` counts as dark, and so does GTK's "prefer dark" setting |
+
+The AppImage is different in one way: it brings its own GTK theme and fixes it when Noteriv starts. There the portal alone decides, and a portal with no preference counts as light. On a desktop without a portal, the AppImage decides once, when Noteriv starts, and does not change while it runs.
+
+The setting is in the desktop app from 3.1.0 on, and is off until you turn it on.
+
 ## Accent Colors
 
 Independent of the theme, you can choose an accent color that tints interactive elements like links, buttons, selected text, active tabs, and toggle switches. Noteriv provides 8 accent colors:
