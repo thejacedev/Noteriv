@@ -36,6 +36,12 @@ export const footnoteDefRenderer: BlockRenderer = {
   },
 };
 
+/**
+ * A footnote reference, `[^1]`, but not the start of a definition, `[^1]:`.
+ * A function, since a pattern with the `g` flag remembers where it stopped.
+ */
+export const footnoteRefPattern = () => /\[\^(\w+)\](?!:)/g;
+
 // Inline footnote reference: [^1]
 export const footnoteRefRenderer: InlineRenderer = {
   name: "footnote-ref",
@@ -43,8 +49,7 @@ export const footnoteRefRenderer: InlineRenderer = {
 
   find(text: string, offset: number): InlineReplacement[] {
     const results: InlineReplacement[] = [];
-    // Match [^id] but not [^id]: (which is a definition)
-    const regex = /\[\^(\w+)\](?!:)/g;
+    const regex = footnoteRefPattern();
     let match;
 
     while ((match = regex.exec(text)) !== null) {

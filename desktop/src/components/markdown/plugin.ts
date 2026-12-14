@@ -7,6 +7,7 @@ import {
 } from "@codemirror/view";
 import { EditorState, RangeSetBuilder, Facet, StateEffect } from "@codemirror/state";
 import { calloutFolds, foldedCalloutRanges, setCalloutFold } from "./callout-folds";
+import { footnotePopover } from "./footnote-popover";
 import { CodeBlockTracker } from "./renderers/code-blocks";
 import { MathBlockTracker } from "./renderers/math";
 import { HtmlBlockTracker } from "./renderers/html";
@@ -273,7 +274,8 @@ export const liveMarkdownPlugin = ViewPlugin.fromClass(
   },
   {
     decorations: (v) => v.decorations,
-    // Which callouts are folded, and the decoration that hides their lines.
-    provide: () => calloutFolds,
+    // Which callouts are folded, and the decoration that hides their lines;
+    // and a footnote's text beside its reference when the pointer rests on it.
+    provide: () => [calloutFolds, footnotePopover],
   }
 );

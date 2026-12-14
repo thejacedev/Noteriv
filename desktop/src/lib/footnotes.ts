@@ -63,3 +63,35 @@ export function extractFootnotes(content: string): Footnote[] {
   }
   return [...numbered, ...inline].sort((a, b) => a.line - b.line);
 }
+
+/**
+ * The text of the footnote a reference `[^id]` points at, or null when the
+ * note has no line that defines it. Lines that follow the definition and are
+ * indented by four spaces or a tab belong to it, as further lines of the
+ * same footnote. A definition inside a code block is an example, not a
+ * footnote.
+ */
+export function footnoteText(content: string, id: string): string | null {
+  const lines = content.split(/\r?\n/);
+  let fence: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const fenceMatch = lines[i].match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (fence === null) fence = marker;
+      else if (fence === marker) fence = null;
+      continue;
+    }
+    if (fence !== null) continue;
+
+    const definition = lines[i].match(/^\[\^([^\]\s]+)\]:\s*(.*)$/);
+    if (!definition || definition[1] !== id) continue;
+
+    const text = [definition[2].trim()];
+    for (let next = i + 1; next < lines.length && /^(?: {4}|\t)\s*\S/.test(lines[next]); next++) {
+      text.push(lines[next].trim());
+    }
+    return text.join("\n").trim();
+  }
+  return null;
+}

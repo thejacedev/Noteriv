@@ -5,20 +5,16 @@ import { getBlockRenderers, getInlineRenderers } from "./registry";
 import type { BlockContext, InlineContext, InlineReplacement } from "./types";
 
 /**
- * Collect inline replacements from all registered inline renderers,
- * resolve overlaps, and add decorations to the builder.
+ * The pieces every registered inline renderer finds in a stretch of text,
+ * without the ones that overlap an earlier renderer's, in the order they are
+ * written. Positions count from `offset`.
  */
-export function addInlineDecorations(
-  builder: RangeSetBuilder<Decoration>,
-  lineStart: number,
-  text: string,
-  context: InlineContext
-) {
+export function inlineReplacements(text: string, offset: number, context: InlineContext): InlineReplacement[] {
   const renderers = getInlineRenderers();
   const replacements: InlineReplacement[] = [];
 
   for (const renderer of renderers) {
-    const found = renderer.find(text, lineStart, context);
+    const found = renderer.find(text, offset, context);
     for (const r of found) {
       // Skip if overlapping with an existing replacement
       const overlaps = replacements.some(
@@ -34,8 +30,17 @@ export function addInlineDecorations(
 
   // Sort by position (required by RangeSetBuilder)
   replacements.sort((a, b) => a.from - b.from);
+  return replacements;
+}
 
-  for (const r of replacements) {
+/** Adds a decoration to the builder for each inline piece of a line. */
+export function addInlineDecorations(
+  builder: RangeSetBuilder<Decoration>,
+  lineStart: number,
+  text: string,
+  context: InlineContext
+) {
+  for (const r of inlineReplacements(text, lineStart, context)) {
     builder.add(
       r.from,
       r.to,
@@ -44,6 +49,27 @@ export function addInlineDecorations(
       })
     );
   }
+}
+
+function escapeText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * A stretch of note text as HTML, with the inline formatting a line of the
+ * note gets: for text that is shown somewhere other than in its own line,
+ * such as a footnote in its popover. The text is note content and the result
+ * is not sanitized: whoever puts it in the page passes it through
+ * `sanitizeHtml`, as the widgets do.
+ */
+export function inlineHtml(text: string, context: InlineContext): string {
+  let html = "";
+  let at = 0;
+  for (const r of inlineReplacements(text, 0, context)) {
+    html += `${escapeText(text.slice(at, r.from))}<span class="${r.className}">${r.html}</span>`;
+    at = r.to;
+  }
+  return html + escapeText(text.slice(at));
 }
 
 /**

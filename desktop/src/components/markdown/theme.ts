@@ -366,6 +366,32 @@ export const markdownRenderTheme = EditorView.baseTheme({
     color: "var(--accent)",
     fontSize: "0.85em",
   },
+  // A footnote's text, shown beside its reference under the pointer. It is
+  // the only thing the editor shows on hover.
+  "& .cm-tooltip.cm-tooltip-hover": {
+    background: "var(--bg-secondary)",
+    border: "1px solid var(--border)",
+    borderRadius: "8px",
+    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.35)",
+    overflow: "hidden",
+  },
+  "& .md-footnote-popover": {
+    boxSizing: "border-box",
+    maxWidth: "min(26rem, 80vw)",
+    maxHeight: "15rem",
+    overflowY: "auto",
+    padding: "0.6rem 0.85rem",
+    fontFamily: "var(--text-font, 'Inter', system-ui, sans-serif)",
+    fontSize: "0.9em",
+    lineHeight: "1.6",
+    color: "var(--text-primary)",
+    overflowWrap: "anywhere",
+    textAlign: "start",
+  },
+  "& .md-footnote-popover-empty": {
+    color: "var(--text-muted)",
+    fontStyle: "italic",
+  },
   // Sound and video embedded from the vault
   "& .md-embed-media": {
     display: "block",
