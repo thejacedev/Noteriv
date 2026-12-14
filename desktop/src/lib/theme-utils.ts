@@ -349,6 +349,26 @@ export function applyTheme(theme: ThemeDefinition): void {
   root.setProperty("--accent-hover", mixHex(theme.colors.accent, theme.colors.textPrimary, 0.15));
 }
 
+let lastApplyRequest = 0;
+
+/**
+ * Shows the theme with this id: a built-in one, or one of the vault's own.
+ * An id that names no theme leaves the look as it is. When two requests
+ * overlap (the system turns dark while a vault's theme is still being read),
+ * the later one is the one that shows.
+ */
+export async function applyThemeById(id: string, vaultPath?: string | null): Promise<void> {
+  const request = ++lastApplyRequest;
+  const builtIn = BUILT_IN_THEMES.find((t) => t.id === id);
+  if (builtIn) {
+    applyTheme(builtIn);
+    return;
+  }
+  if (!id || !vaultPath) return;
+  const custom = (await loadCustomThemes(vaultPath)).find((t) => t.id === id);
+  if (custom && request === lastApplyRequest) applyTheme(custom);
+}
+
 export async function loadCustomThemes(vaultPath: string): Promise<ThemeDefinition[]> {
   if (!window.electronAPI) return [];
   const themesDir = `${vaultPath}/.noteriv/themes`;

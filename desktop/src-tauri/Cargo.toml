@@ -92,6 +92,10 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # a window are read through it (src/clipboard.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+# The version the single-instance and opener plugins already bring: the
+# desktop's light or dark setting is read from the settings portal with it
+# (src/system_theme.rs).
+zbus = "5"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

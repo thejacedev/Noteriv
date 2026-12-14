@@ -83,6 +83,15 @@ interface ElectronAPI {
   windowIsMaximized: () => Promise<boolean>;
   windowSetTitle: (title: string) => Promise<void>;
   getPlatform: () => Promise<string>;
+  /**
+   * What the desktop's own setting asks for, where the app reads it itself
+   * (Linux, from the settings portal): null when it has no preference or
+   * cannot be read, and always null on Windows and macOS, where the web
+   * view's `prefers-color-scheme` is the system's answer.
+   */
+  getSystemColorScheme?: () => Promise<"light" | "dark" | null>;
+  /** Called with the same answer when it changes. */
+  onSystemColorScheme?: (callback: (scheme: "light" | "dark" | null) => void) => () => void;
 
   // Workspace state
   loadWorkspace: (vaultPath: string) => Promise<WorkspaceState | null>;

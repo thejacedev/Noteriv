@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { confirmDialog } from "./ConfirmDialog";
 import {
   ThemeDefinition,
@@ -19,15 +19,22 @@ import "@/styles/themes.css";
 type Tab = "installed" | "community";
 
 interface ThemePickerProps {
+  /** The theme that is showing. */
   currentThemeId: string;
   vaultPath: string;
   onThemeSelect: (themeId: string) => void;
+  /** Called with the vault's own themes when they are read, and when one is added or deleted. */
+  onInstalledChange?: (themes: ThemeDefinition[]) => void;
+  /** Called when one of the vault's own themes has been deleted, so that no setting goes on naming it. */
+  onThemeDeleted?: (themeId: string) => void;
 }
 
 export default function ThemePicker({
   currentThemeId,
   vaultPath,
   onThemeSelect,
+  onInstalledChange,
+  onThemeDeleted,
 }: ThemePickerProps) {
   const [customThemes, setCustomThemes] = useState<ThemeDefinition[]>([]);
   const [showImport, setShowImport] = useState(false);
@@ -49,6 +56,14 @@ export default function ThemePicker({
       loadCustomThemes(vaultPath).then(setCustomThemes);
     }
   }, [vaultPath]);
+
+  const onInstalledChangeRef = useRef(onInstalledChange);
+  useEffect(() => {
+    onInstalledChangeRef.current = onInstalledChange;
+  });
+  useEffect(() => {
+    onInstalledChangeRef.current?.(customThemes);
+  }, [customThemes]);
 
   useEffect(() => {
     if (activeTab === "community" && !communityLoaded && !communityLoading) {
@@ -110,11 +125,13 @@ export default function ThemePicker({
       const themeId = theme.id;
       await deleteCustomTheme(vaultPath, themeId);
       setCustomThemes((prev) => prev.filter((t) => t.id !== themeId));
-      if (currentThemeId === themeId) {
+      if (onThemeDeleted) {
+        onThemeDeleted(themeId);
+      } else if (currentThemeId === themeId) {
         onThemeSelect("catppuccin-mocha");
       }
     },
-    [vaultPath, currentThemeId, onThemeSelect]
+    [vaultPath, currentThemeId, onThemeSelect, onThemeDeleted]
   );
 
   const handleExport = useCallback((theme: ThemeDefinition) => {

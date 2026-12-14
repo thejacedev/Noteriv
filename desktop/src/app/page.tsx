@@ -129,7 +129,8 @@ import { exportToPDF } from "@/lib/pdf-export";
 import { saveSnapshot } from "@/lib/file-recovery";
 import { PluginManager, type PluginInstance, type PluginCommand, type StatusBarItem, type SidebarPanel, type SettingsTab } from "@/lib/plugin-api";
 import PluginSidebarPanel, { PluginPanelIcon } from "@/components/PluginSidebarPanel";
-import { BUILT_IN_THEMES, applyTheme, loadCustomThemes } from "@/lib/theme-utils";
+import { applyThemeById } from "@/lib/theme-utils";
+import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
 import { loadSnippets, refreshSnippets, type CSSSnippet } from "@/lib/css-snippets";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
@@ -660,12 +661,12 @@ function Home() {
         merged = mergeSettings(saved);
         setSettings(merged);
         applySettings(merged);
-        // Apply theme
-        if (merged.theme) {
-          const allBuiltIn = BUILT_IN_THEMES;
-          const theme = allBuiltIn.find((t) => t.id === merged.theme);
-          if (theme) applyTheme(theme);
-        }
+        // Apply theme. Whether the system is light or dark is asked for in
+        // every case, so that Settings knows it; it is only waited for when
+        // the theme depends on it.
+        const schemeKnown = followSystemScheme();
+        if (merged.followSystemTheme) await schemeKnown;
+        void applyThemeById(themeToShow(merged, systemScheme()));
       } catch {}
 
       const setupDone = await window.electronAPI.isSetupComplete();
@@ -757,17 +758,9 @@ function Home() {
           setPluginInstances(pm.getPlugins());
         } catch {}
 
-        // Load custom themes and apply if active theme is custom
+        // The theme again, now that the vault is known: it can be one of the vault's own.
         try {
-          const customs = await loadCustomThemes(vault.path);
-          if (merged.theme) {
-            const allBuiltIn = BUILT_IN_THEMES;
-            const isBuiltIn = allBuiltIn.some((t) => t.id === merged.theme);
-            if (!isBuiltIn) {
-              const custom = customs.find((t) => t.id === merged.theme);
-              if (custom) applyTheme(custom);
-            }
-          }
+          await applyThemeById(themeToShow(merged, systemScheme()), vault.path);
         } catch {}
 
         setAppState("app");
@@ -779,6 +772,19 @@ function Home() {
   }, [loadWorkspace]);
 
   // ============================================================
+  // "Follow the system": when the system goes from light to dark or back,
+  // the theme chosen for that side is shown.
+  // ============================================================
+
+  useEffect(() => {
+    if (appState !== "app" || !settings.followSystemTheme) return;
+    const vaultPath = activeVault?.path;
+    return onSystemSchemeChange((scheme) => {
+      void applyThemeById(themeToShow(settingsRef.current, scheme), vaultPath);
+    });
+  }, [appState, settings.followSystemTheme, activeVault?.path]);
+
+  // ============================================================
   // Re-apply theme & snippets after app is ready
   // (guards against Next.js hydration clearing injected styles)
   // ============================================================
@@ -786,17 +792,7 @@ function Home() {
   useEffect(() => {
     if (appState !== "app") return;
     // Re-apply theme
-    if (settings.theme) {
-      const builtIn = BUILT_IN_THEMES.find((t) => t.id === settings.theme);
-      if (builtIn) {
-        applyTheme(builtIn);
-      } else if (activeVault) {
-        loadCustomThemes(activeVault.path).then((customs) => {
-          const custom = customs.find((t) => t.id === settings.theme);
-          if (custom) applyTheme(custom);
-        });
-      }
-    }
+    void applyThemeById(themeToShow(settings, systemScheme()), activeVault?.path);
     // Re-apply CSS snippets
     if (cssSnippets.length > 0) {
       refreshSnippets(cssSnippets);
@@ -2736,18 +2732,7 @@ function Home() {
     if (syncVault) setVaultSync({ vaultId: syncVault, sync: pickVaultSync(newSettings) });
     applySettings(newSettings);
     // Apply theme if changed
-    if (newSettings.theme) {
-      const allBuiltIn = BUILT_IN_THEMES;
-      const theme = allBuiltIn.find((t) => t.id === newSettings.theme);
-      if (theme) applyTheme(theme);
-      // Also check custom themes
-      if (!theme && activeVault) {
-        loadCustomThemes(activeVault.path).then((customs) => {
-          const custom = customs.find((t) => t.id === newSettings.theme);
-          if (custom) applyTheme(custom);
-        });
-      }
-    }
+    void applyThemeById(themeToShow(newSettings, systemScheme()), activeVault?.path);
     if (window.electronAPI) {
       const stored = await window.electronAPI.loadSettings();
       await window.electronAPI.saveSettings(settingsToStore(stored, newSettings, syncVault));

@@ -25,6 +25,8 @@ import {
   providerConfig,
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
+import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
+import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
 import PluginMount from "@/components/PluginMount";
 import type { SettingsTab } from "@/lib/plugin-api";
 
@@ -120,6 +122,12 @@ export default function SettingsModal({
   const update = (patch: Partial<AppSettings>) => {
     onSettingsChange({ ...settings, ...patch });
   };
+
+  // "Follow the system" in Appearance: whether the system is light or dark
+  // now, and the vault's own themes beside the built-in ones.
+  const [scheme, setScheme] = useState<ColorScheme>(() => systemScheme());
+  useEffect(() => onSystemSchemeChange(setScheme), []);
+  const [customThemes, setCustomThemes] = useState<ThemeDefinition[]>([]);
 
   // Backdrop click
   const handleBackdrop = useCallback(
@@ -377,6 +385,15 @@ export default function SettingsModal({
     </div>
   );
 
+  /** The installed themes to choose from, for the light or the dark side. */
+  const themeSelect = (side: "lightTheme" | "darkTheme") => (
+    <select className="st-select" value={settings[side]} onChange={(e) => update({ [side]: e.target.value })}>
+      {[...BUILT_IN_THEMES, ...customThemes].map((theme) => (
+        <option key={theme.id} value={theme.id}>{theme.name}</option>
+      ))}
+    </select>
+  );
+
   const renderAppearance = () => (
     <div className="st-section">
       <Row label="Accent color" desc="Primary color used for highlights, links, and active states.">
@@ -392,11 +409,33 @@ export default function SettingsModal({
           ))}
         </div>
       </Row>
+      <Row label="Follow the system" desc="Show one theme while the system is set to light, and another while it is set to dark.">
+        <Toggle checked={settings.followSystemTheme} onChange={(v) => update({ followSystemTheme: v })} />
+      </Row>
+      {settings.followSystemTheme && (
+        <>
+          <Row label="Light theme" desc={scheme === "light" ? "Showing now: the system is set to light." : "Shown while the system is set to light."}>
+            {themeSelect("lightTheme")}
+          </Row>
+          <Row label="Dark theme" desc={scheme === "dark" ? "Showing now: the system is set to dark." : "Shown while the system is set to dark."}>
+            {themeSelect("darkTheme")}
+          </Row>
+        </>
+      )}
       <div className="st-divider" />
       <ThemePicker
-        currentThemeId={settings.theme}
+        currentThemeId={themeToShow(settings, scheme)}
         vaultPath={vaultPath}
-        onThemeSelect={(themeId) => update({ theme: themeId })}
+        // While the system is followed, a picked theme is the one for the side that is showing.
+        onThemeSelect={(themeId) => update({ [themeSettingFor(settings, scheme)]: themeId })}
+        onInstalledChange={setCustomThemes}
+        onThemeDeleted={(themeId) => {
+          const patch: Partial<AppSettings> = {};
+          if (settings.theme === themeId) patch.theme = DEFAULT_SETTINGS.theme;
+          if (settings.lightTheme === themeId) patch.lightTheme = DEFAULT_SETTINGS.lightTheme;
+          if (settings.darkTheme === themeId) patch.darkTheme = DEFAULT_SETTINGS.darkTheme;
+          if (Object.keys(patch).length > 0) update(patch);
+        }}
       />
     </div>
   );

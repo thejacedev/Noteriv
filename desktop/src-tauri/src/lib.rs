@@ -25,6 +25,7 @@ mod sync_crypto;
 mod sync_folder;
 mod sync_guard;
 mod sync_webdav;
+mod system_theme;
 mod updater_cmds;
 mod vault_index;
 mod watcher;
@@ -71,7 +72,9 @@ pub fn run() {
         paste_gate: clipboard::PasteGate::default(),
     };
 
-    let mut builder = tauri::Builder::default().manage(app_state);
+    let mut builder = tauri::Builder::default()
+        .manage(app_state)
+        .manage(system_theme::SystemTheme::default());
 
     // One running copy of the app. A later launch hands its arguments to the
     // first and ends: that is how a clicked noteriv:// link, a note opened
@@ -198,10 +201,14 @@ pub fn run() {
             updater_cmds::updater_install,
             updater_cmds::updater_get_version,
             updater_cmds::updater_is_managed,
+            system_theme::system_color_scheme,
         ])
         .setup(move |app| {
             // What this launch was started to do, for the window to pick up.
             app_requests::deliver(app.handle(), startup, false);
+
+            // "Follow the system" needs the desktop's light or dark setting.
+            system_theme::watch(app.handle().clone());
 
             // A picture pasted where the page is handed none: see `clipboard`.
             if let Some(main) = app.get_webview_window("main") {

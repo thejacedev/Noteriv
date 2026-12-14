@@ -2702,6 +2702,7 @@ dependencies = [
  "url",
  "urlencoding",
  "wait-timeout",
+ "zbus",
  "zeroize",
  "zip",
 ]

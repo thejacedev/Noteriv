@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@/components/Editor";
 import { applySettings, mergeSettings } from "@/lib/settings";
-import { BUILT_IN_THEMES, applyTheme, loadCustomThemes } from "@/lib/theme-utils";
+import { applyThemeById } from "@/lib/theme-utils";
+import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
 import { setVaultPrefs } from "@/lib/vault-prefs";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
@@ -44,6 +45,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
   // The look of the main window: its settings and theme.
   useEffect(() => {
     let cancelled = false;
+    let stopFollowing: (() => void) | undefined;
     void (async () => {
       const api = window.electronAPI;
       if (!api) return;
@@ -53,15 +55,18 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       applySettings(settings);
       setVaultPrefs({ excludedFiles: settings.excludedFiles, attachmentFolder: settings.attachmentFolder });
       setVaultPath(vault?.path ?? null);
-      const builtIn = BUILT_IN_THEMES.find((t) => t.id === settings.theme);
-      if (builtIn) applyTheme(builtIn);
-      else if (vault && settings.theme) {
-        const custom = (await loadCustomThemes(vault.path)).find((t) => t.id === settings.theme);
-        if (custom && !cancelled) applyTheme(custom);
+      if (settings.followSystemTheme) {
+        await followSystemScheme();
+        if (cancelled) return;
+        stopFollowing = onSystemSchemeChange((scheme) => {
+          void applyThemeById(themeToShow(settings, scheme), vault?.path);
+        });
       }
+      await applyThemeById(themeToShow(settings, systemScheme()), vault?.path);
     })();
     return () => {
       cancelled = true;
+      stopFollowing?.();
     };
   }, []);
 

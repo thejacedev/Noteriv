@@ -53,6 +53,25 @@ pub const SHIM_JS: &str = r#"
       windowIsMaximized: function () { return invoke("window_is_maximized"); },
       windowSetTitle: function (title) { return invoke("window_set_title", { title: title }); },
       getPlatform: function () { return invoke("window_platform"); },
+      // ---- the desktop's light or dark setting, where the web view cannot tell (Linux)
+      getSystemColorScheme: function () { return invoke("system_color_scheme"); },
+      onSystemColorScheme: function (cb) {
+        var unlisten = null;
+        var stopped = false;
+        if (!listen) return function () {};
+        listen("system:color-scheme", function (e) {
+          try { cb(e && e.payload); } catch (err) {}
+        }).then(function (un) {
+          unlisten = un;
+          if (stopped) { try { un(); } catch (e) {} return; }
+          // Listening starts a moment after it is asked for. An answer that
+          // came in before that was not heard, so ask for it now.
+          invoke("system_color_scheme").then(function (v) {
+            if (!stopped) { try { cb(v); } catch (err) {} }
+          }, function () {});
+        });
+        return function () { stopped = true; try { unlisten && unlisten(); } catch (e) {} };
+      },
 
       // ---- workspace
       loadWorkspace: function (vaultPath) { return invoke("workspace_load", { vaultPath: vaultPath }); },

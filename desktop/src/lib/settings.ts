@@ -21,6 +21,14 @@ export interface AppSettings {
   /** What the cloud folder and WebDAV sync carry. The same choice applies to both sides. */
   syncFilter: import("./sync-providers").SyncFilterSettings;
   theme: string; // theme ID
+  /**
+   * Show `lightTheme` while the system is set to light and `darkTheme` while
+   * it is set to dark, in place of `theme`. `theme` is kept as it is, and is
+   * what shows again when this is turned off.
+   */
+  followSystemTheme: boolean;
+  lightTheme: string; // theme ID
+  darkTheme: string; // theme ID
   autoUpdate: boolean; // check for and install updates automatically
   autoCollapseSidebar: boolean;
   sidebarCollapseWidth: number;
@@ -65,6 +73,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
   syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
   theme: "catppuccin-mocha",
+  followSystemTheme: false,
+  lightTheme: "catppuccin-latte",
+  darkTheme: "catppuccin-mocha",
   autoUpdate: true,
   autoCollapseSidebar: true,
   sidebarCollapseWidth: 800,
