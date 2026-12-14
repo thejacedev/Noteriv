@@ -113,7 +113,8 @@ function markdownToHTML(md: string): string {
     }
 
     // Headings
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)/);
+    // A heading with nothing behind its #s is still a heading, an empty one.
+    const headingMatch = line.match(/^(#{1,6})\s+(.*)/);
     if (headingMatch) {
       const level = headingMatch[1].length;
       html.push(`<h${level}>${inlineFormat(headingMatch[2])}</h${level}>`);
@@ -198,9 +199,14 @@ function markdownToHTML(md: string): string {
       paraLines.push(lines[i]);
       i++;
     }
-    if (paraLines.length > 0) {
-      html.push(`<p>${inlineFormat(paraLines.join('\n'))}</p>`);
+    // Every turn has to take at least one line. A line that looks like the
+    // start of a block, so that no paragraph may hold it, and that no block
+    // above took, would otherwise be looked at again for ever.
+    if (paraLines.length === 0) {
+      paraLines.push(lines[i]);
+      i++;
     }
+    html.push(`<p>${inlineFormat(paraLines.join('\n'))}</p>`);
   }
 
   return html.join('\n');
