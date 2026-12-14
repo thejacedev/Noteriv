@@ -27,3 +27,13 @@ An installed copy reads `latest.json` from the newest release, downloads the fil
 - The build only warns when that key is not the one the public key belongs to. The `updater` job is what stops such a release: it runs `updater-manifest.py`, which checks every signature against the public key and writes `latest.json`. It also runs on a manual run of the workflow, which publishes nothing.
 - The public key must never change. Every installed copy carries it and would refuse all later updates.
 - `latest.json` names the AppImage, the macOS `.app.tar.gz` and the two Windows installers. The `.deb` and `.rpm` are left out on purpose: the AUR and COPR packages are made from the `.deb`, so a copy that was built as a `.deb` may be on a system without `dpkg`, and installing a package needs the administrator password. Those copies show the new version and open the download page.
+
+## AppImage managers
+
+Programs that manage AppImages (AppImageUpdate, AppManager, Gear Lever) do not read `latest.json`. They read the update information inside the AppImage, a line that says where a newer one is found, then fetch the `.zsync` file it names and download only the blocks that changed.
+
+- `release.yml` sets `LDAI_UPDATE_INFORMATION` and `LDAI_VERSION` for the Linux build. The tool Tauri runs to pack the AppImage then writes the line (`gh-releases-zsync|thejacedev|Noteriv|latest|Noteriv_*_amd64.AppImage.zsync`) into the file and `X-AppImage-Version` into its desktop entry. This happens before Tauri signs the AppImage, so the signature in `latest.json` covers it.
+- The `.zsync` file is made after the build with `zsyncmake` and published beside the AppImage. It only reads the AppImage.
+- Tauri fetches the newest copy of the AppImage tools on every build. `appimage-update-info.py` is what says they still listen to the two settings: it fails the Linux job when the line is missing or different, when the `.zsync` file does not describe the AppImage beside it, when the AppImage has another name, or when its desktop entry is not the `.deb`'s plus the version line.
+- The line says `latest`, the release GitHub marks as latest. A release that is published without a `.zsync` file leaves managers with nothing to update from until the next one.
+- Of the `X-AppImage-*` keys only `X-AppImage-Version` is written. The others would need a desktop entry template of our own, and Tauri uses the `.deb`'s template for the AppImage, so they would land in the `.deb` as well.

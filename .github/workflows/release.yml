@@ -74,6 +74,22 @@ jobs:
             https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
           chmod 755 "$HOME/.cache/tauri/AppRun-x86_64"
 
+      # Programs that manage AppImages (AppImageUpdate, AppManager, Gear Lever)
+      # do not read latest.json. They read a line inside the AppImage that says
+      # where a newer one is found, and the version in its desktop entry. The
+      # tool Tauri runs to pack the AppImage writes both when it finds these
+      # two settings, and it does so before Tauri signs the file, so the
+      # signature the in-app updater checks covers them. The line names the
+      # .zsync file made below, in the newest release.
+      - name: Set the AppImage's update information (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          {
+            echo "LDAI_UPDATE_INFORMATION=gh-releases-zsync|${GITHUB_REPOSITORY_OWNER}|${GITHUB_REPOSITORY#*/}|latest|Noteriv_*_amd64.AppImage.zsync"
+            echo "LDAI_VERSION=$VERSION"
+          } >> "$GITHUB_ENV"
+
       # tauri.release.conf.json turns on the files the in-app updater needs: a
       # signature beside the AppImage and beside each Windows installer, and
       # the macOS app as a signed .tar.gz. They are signed with the secret
@@ -104,6 +120,21 @@ jobs:
             esac
           done
           rm -rf "$WORK"
+
+      # An AppImage manager fetches this small file first and then only the
+      # blocks of the AppImage that changed. It is made after the build and
+      # only reads the AppImage, so the file stays as it was signed. The
+      # AppImage tool leaves a .zsync of its own in whichever folder it ran in
+      # (src-tauri when this was written). This one is made where "Collect
+      # bundles" looks, and the tool's is removed so that there is only one.
+      - name: Make the AppImage's .zsync file (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get install -y zsync
+          rm -f src-tauri/*.AppImage.zsync
+          cd src-tauri/target/release/bundle/appimage
+          APP=$(ls *.AppImage | head -1)
+          zsyncmake -u "$APP" -o "$APP.zsync" "$APP"
 
       # Sign the .rpm so dnf and zypper can check it against
       # packaging/RPM-GPG-KEY-noteriv; zypper refuses an unsigned one unless
@@ -157,13 +188,20 @@ jobs:
         run: |
           mkdir -p ../bundles
           # Linux
-          find src-tauri/target/release/bundle/appimage -type f \( -name '*.AppImage' -o -name '*.AppImage.sig' \) -exec cp {} ../bundles/ \; || true
+          find src-tauri/target/release/bundle/appimage -type f \( -name '*.AppImage' -o -name '*.AppImage.sig' -o -name '*.AppImage.zsync' \) -exec cp {} ../bundles/ \; || true
           find src-tauri/target/release/bundle/deb -type f -name '*.deb' -exec cp {} ../bundles/ \; || true
           find src-tauri/target/release/bundle/rpm -type f -name '*.rpm' -exec cp {} ../bundles/ \; || true
           # macOS
           find src-tauri/target -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) -exec cp {} ../bundles/ \; || true
           # Windows
           find src-tauri/target -type f \( -name '*.msi' -o -name '*.msi.sig' -o -name '*-setup.exe' -o -name '*-setup.exe.sig' \) -exec cp {} ../bundles/ \; || true
+
+      # Tauri fetches the newest AppImage tools on every build, so only this
+      # says that they still write what the settings above ask for, and that
+      # the .zsync file describes the AppImage that will be published.
+      - name: Check the AppImage's update information (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: python3 ../packaging/appimage-update-info.py ../bundles "$LDAI_VERSION"
 
       - name: Package Windows portable (lite)
         if: matrix.platform == 'windows-latest'
@@ -309,9 +347,11 @@ jobs:
         with:
           generate_release_notes: true
           # The .sig files are not published: latest.json carries each
-          # signature. The .app.tar.gz is what a macOS copy updates from.
+          # signature. The .app.tar.gz is what a macOS copy updates from, and
+          # the .zsync is what an AppImage manager updates from.
           files: |
             bundles/*.AppImage
+            bundles/*.AppImage.zsync
             bundles/*.deb
             bundles/*.rpm
             bundles/*.dmg
