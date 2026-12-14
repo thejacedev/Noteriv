@@ -2925,10 +2925,13 @@ function Home() {
         {!zenMode && (
           <div className="ribbon">
             <div className="ribbon-top">
+              {/* A list with a small glass: Quick Open finds a note in the list of names. The plain
+                  magnifying glass, which people read as "search everything", is Search in vault (issue 56). */}
               <button className="ribbon-btn" title="Quick Open" onClick={() => setShowQuickOpen(true)}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.2" />
-                  <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  <path d="M3 4h10M3 8h7M3 12h5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  <circle cx="12" cy="11" r="2.5" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M14 13l1 1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
               <button className="ribbon-btn" title="New note" onClick={handleNewFile}>
@@ -2967,9 +2970,8 @@ function Home() {
               </button>
               <button className="ribbon-btn" title="Search in vault" onClick={() => setShowVaultSearch(true)}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M3 4h10M3 8h7M3 12h5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="12" cy="11" r="2.5" stroke="currentColor" strokeWidth="1.2" />
-                  <path d="M14 13l1 1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
               <button className="ribbon-btn" title="Calendar view" onClick={() => setShowCalendarView(true)}>
