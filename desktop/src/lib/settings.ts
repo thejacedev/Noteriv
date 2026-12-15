@@ -41,6 +41,12 @@ export interface AppSettings {
   /** Where a new note is created: the top of the vault, beside the open note, or in `newNoteFolder`. */
   newNoteLocation: "root" | "current" | "folder";
   newNoteFolder: string;
+  /** The folder inside the vault for unique notes. Empty: where every new note goes. */
+  uniqueNoteFolder: string;
+  /** How a unique note is named from the time, in Moment.js form. Empty: `UNIQUE_NOTE_FORMAT`. */
+  uniqueNoteFormat: string;
+  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. */
+  uniqueNoteTemplate: string;
   /** The folder inside the vault that new attachments are saved to. */
   attachmentFolder: string;
   /** Paths left out of search, the graph, link suggestions and Quick Open: one per line. */
@@ -84,6 +90,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   useWikilinks: true,
   newNoteLocation: "root",
   newNoteFolder: "",
+  uniqueNoteFolder: "",
+  uniqueNoteFormat: "YYYYMMDDHHmm",
+  uniqueNoteTemplate: "",
   attachmentFolder: "attachments",
   excludedFiles: "",
   deletedFiles: "noteriv",

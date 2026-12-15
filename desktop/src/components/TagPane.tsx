@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { getAllTags } from "@/lib/tag-utils";
+import { getAllTags, rowsToOpen } from "@/lib/tag-utils";
 import { noteTitleOf } from "@/lib/file-path";
 
 interface TagPaneProps {
@@ -9,6 +9,9 @@ interface TagPaneProps {
   onTagClick: (tag: string) => void;
   onFileSelect: (filePath: string) => void;
   visible: boolean;
+  /** A tag to open the pane at, as "#name": it is selected, with the notes that carry it under it. */
+  show?: { tag: string; tick: number } | null;
+  onClose?: () => void;
 }
 
 interface TagInfo {
@@ -113,7 +116,8 @@ function TagTreeItem({
   const nodeKey = node.fullTag || `__group:${node.segment}:${depth}`;
   const isExpanded = expandedNodes.has(nodeKey);
   const totalCount = getTotalCount(node);
-  const isSelected = selectedTag === node.fullTag;
+  // A row that only groups other tags is no tag, and is never the selected one.
+  const isSelected = node.fullTag !== null && selectedTag === node.fullTag;
 
   // Filter: skip nodes that don't match
   if (filter && !nodeMatchesFilter(node, filter)) {
@@ -223,6 +227,8 @@ export default function TagPane({
   onTagClick,
   onFileSelect,
   visible,
+  show = null,
+  onClose,
 }: TagPaneProps) {
   const [tags, setTags] = useState<TagInfo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -230,6 +236,17 @@ export default function TagPane({
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // A tag was clicked in a note: select it here, open the rows above it and
+  // drop a filter that might hide it.
+  const [shownTick, setShownTick] = useState(0);
+  if (show && show.tick !== shownTick) {
+    setShownTick(show.tick);
+    setSelectedTag(show.tag);
+    setFilter("");
+    setExpandedNodes((open) => new Set([...open, ...rowsToOpen(show.tag)]));
+  }
 
   const loadTags = useCallback(async () => {
     if (!vaultPath) return;
@@ -244,12 +261,27 @@ export default function TagPane({
     }
   }, [vaultPath]);
 
-  // Load tags when the pane becomes visible or vault changes
+  // Load tags when the pane becomes visible or vault changes, and again
+  // when a tag is asked for: it may have been written a moment ago.
+  const askedTick = show?.tick ?? 0;
   useEffect(() => {
     if (visible && vaultPath) {
       loadTags();
     }
-  }, [visible, vaultPath, loadTags]);
+  }, [visible, vaultPath, loadTags, askedTick]);
+
+  // Bring the tag that was asked for into view, once it is in the list.
+  useEffect(() => {
+    if (!visible || !askedTick) return;
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(".tag-tree-row-active");
+    if (!list || !row) return;
+    // To the middle of the list, so the notes listed under it are in view as
+    // well. Only the list is moved: scrollIntoView may move the window too.
+    const listBox = list.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    list.scrollTop += rowBox.top - listBox.top - (list.clientHeight - rowBox.height) / 2;
+  }, [visible, askedTick, tags]);
 
   const tree = useMemo(() => buildTagTree(tags), [tags]);
 
@@ -358,6 +390,13 @@ export default function TagPane({
               />
             </svg>
           </button>
+          {onClose && (
+            <button className="tag-pane-btn" onClick={onClose} title="Close" aria-label="Close the tag pane">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -388,8 +427,13 @@ export default function TagPane({
         )}
       </div>
 
+      {/* A tag clicked in a note that no saved note carries: typed a moment ago, as a rule. */}
+      {show && selectedTag === show.tag && !loading && !tags.some((t) => t.tag === selectedTag) && (
+        <div className="tag-pane-note">No saved note has {selectedTag} yet.</div>
+      )}
+
       {/* Tag tree */}
-      <div className="tag-pane-content">
+      <div className="tag-pane-content" ref={listRef}>
         {loading && tags.length === 0 ? (
           <div className="tag-pane-empty">
             <span className="tag-pane-loading">Scanning tags...</span>

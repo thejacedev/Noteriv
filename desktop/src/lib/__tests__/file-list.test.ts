@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   isExcludedPath,
   newNoteFolder,
-  nextTimestampName,
+  nextUniqueName,
   parseExcludedPatterns,
   sortFileEntries,
+  templatePath,
   timestampName,
   nameComparer,
+  uniqueNoteFolder,
+  uniqueNoteName,
 } from "../file-list";
 import { extractFootnotes } from "../footnotes";
 
@@ -111,9 +114,88 @@ describe("timestamp names", () => {
 
   it("moves to the next free minute, across the hour and the day", () => {
     const taken = new Set(["202611130905", "202611130906"]);
-    expect(nextTimestampName(at, (n) => taken.has(n))).toBe("202611130907");
-    expect(nextTimestampName(new Date(2026, 11, 31, 23, 59), (n) => n === "202612312359")).toBe("202701010000");
-    expect(nextTimestampName(at, () => false)).toBe("202611130905");
+    expect(nextUniqueName(at, "YYYYMMDDHHmm", (n) => taken.has(n))).toBe("202611130907");
+    expect(nextUniqueName(new Date(2026, 11, 31, 23, 59), "YYYYMMDDHHmm", (n) => n === "202612312359")).toBe("202701010000");
+    expect(nextUniqueName(at, "YYYYMMDDHHmm", () => false)).toBe("202611130905");
+  });
+});
+
+describe("unique note names", () => {
+  const at = new Date(2026, 11, 15, 14, 13, 7);
+
+  it("writes the time the way the format says", () => {
+    expect(uniqueNoteName(at, "YYYYMMDDHHmm")).toBe("202612151413");
+    expect(uniqueNoteName(at, "YYYY-MM-DD HHmmss")).toBe("2026-12-15 141307");
+    expect(uniqueNoteName(at, "[Zettel] YYYYMMDD")).toBe("Zettel 20261215");
+  });
+
+  it("falls back to the minute when no format is set", () => {
+    expect(uniqueNoteName(at, "")).toBe("202612151413");
+    expect(uniqueNoteName(at, "   ")).toBe("202612151413");
+  });
+
+  it("keeps out what a file name cannot hold", () => {
+    expect(uniqueNoteName(at, "YYYY/MM/DD HH:mm")).toBe("2026-12-15 14-13");
+    expect(uniqueNoteName(at, "..[notes]")).toBe("notes");
+    // A format that leaves nothing is not a name.
+    expect(uniqueNoteName(at, "[.]")).toBe("202612151413");
+  });
+
+  it("takes the next free minute, as before", () => {
+    const taken = new Set(["202612151413", "202612151414"]);
+    expect(nextUniqueName(at, "YYYYMMDDHHmm", (n) => taken.has(n))).toBe("202612151415");
+    expect(nextUniqueName(at, "", (n) => taken.has(n))).toBe("202612151415");
+    expect(nextUniqueName(at, "YYYYMMDDHHmm", () => false)).toBe("202612151413");
+  });
+
+  it("numbers a name whose format does not show the minute", () => {
+    const taken = new Set(["2026-12-15", "2026-12-15-2"]);
+    expect(nextUniqueName(at, "YYYY-MM-DD", (n) => taken.has(n))).toBe("2026-12-15-3");
+    expect(nextUniqueName(at, "[Zettel]", (n) => n === "Zettel")).toBe("Zettel-2");
+  });
+
+  it("never gives a taken name", () => {
+    const taken = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const name = nextUniqueName(at, "YYYYMMDDHH", (n) => taken.has(n));
+      expect(taken.has(name)).toBe(false);
+      taken.add(name);
+    }
+    expect(taken.size).toBe(40);
+  });
+});
+
+describe("where a unique note goes", () => {
+  it("goes in its own folder when one is set", () => {
+    expect(uniqueNoteFolder("/v", "Zettel", "root", "", null)).toBe("/v/Zettel");
+    expect(uniqueNoteFolder("/v", " /Zettel/2026/ ", "folder", "Inbox", null)).toBe("/v/Zettel/2026");
+    expect(uniqueNoteFolder("/v", "Zettel\\Sub", "root", "", null)).toBe("/v/Zettel/Sub");
+  });
+
+  it("goes where new notes go when none is set", () => {
+    expect(uniqueNoteFolder("/v", "", "root", "Inbox", "/v/a/Note.md")).toBe("/v");
+    expect(uniqueNoteFolder("/v", "  ", "current", "Inbox", "/v/a/Note.md")).toBe("/v/a");
+    expect(uniqueNoteFolder("/v", "", "folder", "Inbox", null)).toBe("/v/Inbox");
+  });
+
+  it("does not leave the vault", () => {
+    expect(uniqueNoteFolder("/v", "../outside", "folder", "Inbox", null)).toBe("/v/Inbox");
+    expect(uniqueNoteFolder("/v", "a/../../b", "root", "", null)).toBe("/v");
+  });
+});
+
+describe("templatePath", () => {
+  it("finds the note, with or without its ending", () => {
+    expect(templatePath("/v", "Templates/Zettel")).toBe("/v/Templates/Zettel.md");
+    expect(templatePath("/v", "Templates/Zettel.md")).toBe("/v/Templates/Zettel.md");
+    expect(templatePath("/v", " /Templates/Zettel.markdown ")).toBe("/v/Templates/Zettel.markdown");
+    expect(templatePath("/v", "Templates/v1.2 note")).toBe("/v/Templates/v1.2 note.md");
+  });
+
+  it("is nothing when not set or outside the vault", () => {
+    expect(templatePath("/v", "")).toBeNull();
+    expect(templatePath("/v", "   ")).toBeNull();
+    expect(templatePath("/v", "../secrets")).toBeNull();
   });
 });
 

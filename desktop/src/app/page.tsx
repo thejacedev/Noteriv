@@ -71,7 +71,8 @@ import { linkPlace } from "@/lib/link-open";
 import { pageTakesOutsideDrops, refuseStrayDrops } from "@/lib/outside-drops";
 import { noteContaining } from "@/lib/note-path";
 import { countWords, plural } from "@/lib/text-stats";
-import { newNoteFolder, nextTimestampName } from "@/lib/file-list";
+import { newNoteFolder, nextUniqueName, templatePath, uniqueNoteFolder } from "@/lib/file-list";
+import { getTemplateVariables, processTemplate } from "@/lib/template-utils";
 import { setLinkPrefs, setVaultPrefs } from "@/lib/vault-prefs";
 import FootnotesPanel from "@/components/FootnotesPanel";
 import { findNoteByAlias, invalidateVaultIndex, loadVaultIndex } from "@/lib/vault-index";
@@ -117,12 +118,14 @@ import {
 } from "@/lib/editor-commands";
 import {
   EMPTY_BOOKMARKS,
+  hasBookmark,
   parseBookmarks,
   removeBookmarkPaths,
   renameBookmarkPaths,
   serializeBookmarks,
   toggleBookmarkItem,
   type Bookmark,
+  type BookmarkKind,
   type BookmarkStore,
 } from "@/lib/bookmarks";
 import { getRandomNote } from "@/lib/random-note";
@@ -138,6 +141,9 @@ import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { relativePathFromVault } from "@/lib/knowledge/path-safety";
 import type { KnowledgeSourcePreset } from "@/components/KnowledgeIngest";
 import type { EditorView } from "@codemirror/view";
+
+/** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
+const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 // The pop-out holds an editor, which cannot be loaded where there is no page to draw on.
@@ -312,6 +318,17 @@ function Home() {
   const [graphStartsLocal, setGraphStartsLocal] = useState(false);
   const [showBacklinks, setShowBacklinks] = useState(false);
   const [showTagPane, setShowTagPane] = useState(false);
+  // The tag a click in a note asks the tag pane to show. The tick lets the same tag be asked for again.
+  const [tagToShow, setTagToShow] = useState<{ tag: string; tick: number } | null>(null);
+  // The bookmarks pane, once it is opened or closed by hand. Until then (null) it shows itself when there are bookmarks.
+  const [bookmarksPane, setBookmarksPane] = useState<boolean | null>(null);
+  // Opening or closing it by hand is remembered, so a pane that was closed stays closed at the next start.
+  const showBookmarksPane = useCallback((shown: boolean) => {
+    setBookmarksPane(shown);
+    try {
+      localStorage.setItem(BOOKMARKS_PANE_KEY, shown ? "open" : "closed");
+    } catch {}
+  }, []);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [showNoteComposer, setShowNoteComposer] = useState(false);
   const [showFileRecovery, setShowFileRecovery] = useState(false);
@@ -319,6 +336,7 @@ function Home() {
   const [showAttachments, setShowAttachments] = useState(false);
   const [showSlidePresentation, setShowSlidePresentation] = useState(false);
   const [bookmarks, setBookmarks] = useState<BookmarkStore>(EMPTY_BOOKMARKS);
+  const showBookmarks = bookmarksPane ?? (bookmarks.items.length > 0 || bookmarks.groups.length > 0);
   // The vault whose bookmarks are loaded: nothing is written back before then.
   const bookmarksLoadedFor = useRef<string | null>(null);
   // The bookmarks file as it is on disk (null when there is none yet).
@@ -403,6 +421,15 @@ function Home() {
     setStatusNote(message);
     statusNoteTimerRef.current = setTimeout(() => setStatusNote(null), 8000);
   }, []);
+  // Bookmark something, or take its bookmark away. With the pane closed by
+  // hand nothing on screen shows that it happened, so a line says so.
+  const toggleBookmark = useCallback((kind: BookmarkKind, target: string) => {
+    if (!target) return;
+    if (bookmarksPane === false) {
+      showStatusNote(hasBookmark(bookmarks, kind, target) ? "Bookmark removed." : "Bookmarked.");
+    }
+    setBookmarks((b) => toggleBookmarkItem(b, kind, target));
+  }, [bookmarks, bookmarksPane, showStatusNote]);
   // Notes that sync kept two versions of, until the notice is dismissed.
   const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([]);
   const [gitChanges, setGitChanges] = useState(0);
@@ -650,6 +677,10 @@ function Home() {
       try {
         const saved = localStorage.getItem("noteriv-recent-commands");
         if (saved) setRecentCommands(JSON.parse(saved));
+      } catch {}
+      try {
+        const pane = localStorage.getItem(BOOKMARKS_PANE_KEY);
+        if (pane === "open" || pane === "closed") setBookmarksPane(pane === "open");
       } catch {}
 
       // Load platform
@@ -1331,10 +1362,11 @@ function Home() {
       showBacklinks ? "backlinks" : "",
       showFootnotes ? "footnotes" : "",
       showTagPane ? "tags" : "",
+      showBookmarks ? "bookmarks" : "",
       showAllProperties ? "properties" : "",
       showLintPanel ? "lint" : "",
     ].filter(Boolean),
-  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, showOutline, showBacklinks, showFootnotes, showTagPane, showAllProperties, showLintPanel]);
+  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel]);
 
   const saveLayoutAs = useCallback((name: string) => {
     if (!bookmarksVault) return;
@@ -1367,6 +1399,8 @@ function Home() {
     setShowBacklinks(layout.panels.includes("backlinks"));
     setShowFootnotes(layout.panels.includes("footnotes"));
     setShowTagPane(layout.panels.includes("tags"));
+    // Layouts saved before the pane could be closed say nothing about it: those leave it as it is.
+    if (layout.panels.includes("bookmarks")) setBookmarksPane(true);
     setShowAllProperties(layout.panels.includes("properties"));
     setShowLintPanel(layout.panels.includes("lint"));
     changeLayouts((store) => (store.active === name ? store : { ...store, active: name }));
@@ -1911,18 +1945,39 @@ function Home() {
 
   // Create an empty note where the settings say new notes go, and open it.
   // `pickName` is given the names already in that folder.
-  const createNote = useCallback(async (pickName: (taken: (name: string) => boolean) => string) => {
+  /**
+   * Make a note and open it. `place` puts it in a folder of its own and
+   * starts it with the text of a template; without it the note is empty and
+   * goes where the settings put new notes.
+   */
+  const createNote = useCallback(async (
+    pickName: (taken: (name: string) => boolean) => string,
+    place?: { folder: string; template: string | null }
+  ) => {
     if (!window.electronAPI || !activeVault) return;
-    const folder = newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
+    const folder = place?.folder ?? newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
     const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
     const name = pickName((candidate) => existing.has(`${candidate}.md`.toLowerCase()));
     const filePath = childPath(folder, `${name}.md`);
-    await window.electronAPI.createFile(filePath);
-    setTabs((prev) => [...prev, { filePath, content: "", savedContent: "" }]);
+    let text = "";
+    if (place?.template) {
+      const template = await window.electronAPI.readFile(place.template);
+      if (template === null || template === undefined) {
+        showStatusNote(`The template was not found: ${place.template.slice(activeVault.path.length + 1)}`);
+      } else {
+        text = processTemplate(template, getTemplateVariables(name));
+      }
+    }
+    if (text) {
+      if (!await window.electronAPI.writeFile(filePath, text)) return;
+    } else {
+      await window.electronAPI.createFile(filePath);
+    }
+    setTabs((prev) => [...prev, { filePath, content: text, savedContent: text }]);
     setActiveTab(filePath);
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder]);
+  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, showStatusNote]);
 
   const handleNewFile = useCallback(
     () =>
@@ -1984,11 +2039,30 @@ function Home() {
     setSidebarRefresh((k) => k + 1);
   }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder]);
 
-  // A note named by the time, to the minute: a Zettelkasten-style id.
-  const handleUniqueNote = useCallback(
-    () => createNote((taken) => nextTimestampName(new Date(), taken)),
-    [createNote]
-  );
+  // A note named by the time: a Zettelkasten-style id. The settings say how
+  // the name is written, which folder it goes in and what text it starts with.
+  const handleUniqueNote = useCallback(() => {
+    if (!activeVault) return;
+    return createNote((taken) => nextUniqueName(new Date(), settings.uniqueNoteFormat, taken), {
+      folder: uniqueNoteFolder(
+        activeVault.path,
+        settings.uniqueNoteFolder,
+        settings.newNoteLocation,
+        settings.newNoteFolder,
+        activeTab
+      ),
+      template: templatePath(activeVault.path, settings.uniqueNoteTemplate),
+    });
+  }, [
+    createNote,
+    activeVault,
+    activeTab,
+    settings.uniqueNoteFormat,
+    settings.uniqueNoteFolder,
+    settings.uniqueNoteTemplate,
+    settings.newNoteLocation,
+    settings.newNoteFolder,
+  ]);
 
   // Open the file list at a note: its folders first, then scroll to it.
   const revealInFileList = useCallback((filePath: string) => {
@@ -2134,6 +2208,15 @@ function Home() {
   useEffect(() => {
     const handleWikiClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
+      // A tag in a note: the tag pane opens at it, with the notes that carry it.
+      const tag = e.button === 0 ? target.closest<HTMLElement>(".md-tag[data-tag]") : null;
+      if (tag?.dataset.tag) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        setShowTagPane(true);
+        setTagToShow({ tag: `#${tag.dataset.tag}`, tick: Date.now() });
+        return;
+      }
       const link = target.closest(".md-wikilink, .wl-link, [data-target], [data-vault-link]") as HTMLElement | null;
       if (!link) return;
 
@@ -2493,13 +2576,16 @@ function Home() {
     // A name with no folder goes where the settings put new notes; "beside
     // the open note" needs that note to be in the vault the request is for.
     const beside = activeVault?.path === vaultPath ? activeTab : null;
-    const folder = newNoteFolder(vaultPath, settings.newNoteLocation, settings.newNoteFolder, beside);
+    const unique = request.action === "unique";
+    const folder = unique
+      ? uniqueNoteFolder(vaultPath, settings.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, beside)
+      : newNoteFolder(vaultPath, settings.newNoteLocation, settings.newNoteFolder, beside);
     const inFolder = toVaultRelative(folder, vaultPath);
     if (!relative) {
       const existing = await namesIn(folder);
       const base =
-        request.action === "unique"
-          ? nextTimestampName(new Date(), (name) => existing.has(`${name}.md`.toLowerCase()))
+        unique
+          ? nextUniqueName(new Date(), settings.uniqueNoteFormat, (name) => existing.has(`${name}.md`.toLowerCase()))
           : freeNoteName("Untitled.md", (name) => existing.has(name.toLowerCase())).replace(/\.md$/, "");
       relative = `${inFolder ? `${inFolder}/` : ""}${base}.md`;
     } else if (!relative.includes("/") && inFolder) {
@@ -2510,8 +2596,14 @@ function Home() {
       showStatusNote("That is not a place inside the vault.");
       return;
     }
-    const mode = request.action === "unique" ? "create" : request.mode ?? "create";
-    const text = request.content ?? "";
+    const mode = unique ? "create" : request.mode ?? "create";
+    let text = request.content ?? "";
+    if (unique && !text) {
+      // A unique note that is asked for without text starts with its template, as one made in the app does.
+      const from = templatePath(vaultPath, settings.uniqueNoteTemplate);
+      const template = from ? await api.readFile(from) : null;
+      if (template) text = processTemplate(template, getTemplateVariables(noteTitleOf(full)));
+    }
     const openTab = tabs.find((t) => t.filePath === full && !t.kind);
     const existingText = openTab ? openTab.content : await api.readFile(full);
 
@@ -2542,7 +2634,7 @@ function Home() {
     invalidateVaultIndex();
     setSidebarRefresh((k) => k + 1);
     if (!request.silent) void openFile(target);
-  }, [activeVault, activeTab, handleSwitchVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, tabs]);
+  }, [activeVault, activeTab, handleSwitchVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, settings.uniqueNoteFolder, settings.uniqueNoteFormat, settings.uniqueNoteTemplate, tabs]);
   useEffect(() => {
     handleAppRequestRef.current = handleAppRequest;
   }, [handleAppRequest]);
@@ -2621,8 +2713,9 @@ function Home() {
       localGraph: () => { setGraphStartsLocal(true); setShowGraphView(true); },
       toggleBacklinks: () => setShowBacklinks((b) => !b),
       toggleTags: () => setShowTagPane((t) => !t),
+      toggleBookmarksPane: () => showBookmarksPane(!showBookmarks),
       insertTemplate: () => setShowTemplatePicker(true),
-      toggleBookmark: () => { if (activeTab) setBookmarks((b) => toggleBookmarkItem(b, "file", activeTab)); },
+      toggleBookmark: () => { if (activeTab) toggleBookmark("file", activeTab); },
       bookmarkHeading: () => {
         // The heading the cursor is under, in the open note.
         if (!view || !activeTab) return;
@@ -2631,7 +2724,7 @@ function Home() {
         for (let n = doc.lineAt(view.state.selection.main.head).number; n > propertyLines; n--) {
           const match = doc.line(n).text.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
           if (match) {
-            setBookmarks((b) => toggleBookmarkItem(b, "heading", `${activeTab}#${match[1]}`));
+            toggleBookmark("heading", `${activeTab}#${match[1]}`);
             return;
           }
         }
@@ -2698,7 +2791,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action]?.();
-  }, [handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl]);
+  }, [handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark]);
 
   // ============================================================
   // Recent commands handler
@@ -2945,6 +3038,14 @@ function Home() {
                   <path d="M8 6v4M6 8h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
+              {/* A note with a clock on it: named by the time (issue 63). */}
+              <button className="ribbon-btn" title="New unique note" onClick={() => { void handleUniqueNote(); }}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M4 2h5l3 3v9H4V2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                  <circle cx="8" cy="9.3" r="2.3" stroke="currentColor" strokeWidth="1.1" />
+                  <path d="M8 8.1v1.3l0.9 0.6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
               <button className="ribbon-btn" title="New board" onClick={handleNewBoard}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <rect x="2" y="2.5" width="3.2" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.2" />
@@ -3002,6 +3103,27 @@ function Home() {
                   <path d="M8 11v3M5 14h6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
+              {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
+              <button
+                className={`ribbon-btn${showTagPane ? " ribbon-btn-active" : ""}`}
+                title="Tags"
+                aria-pressed={showTagPane}
+                onClick={() => setShowTagPane((shown) => !shown)}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M6.2 2.5L4.8 13.5M11.2 2.5L9.8 13.5M2.8 6h11M2.2 10h11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                </svg>
+              </button>
+              <button
+                className={`ribbon-btn${showBookmarks ? " ribbon-btn-active" : ""}`}
+                title="Bookmarks"
+                aria-pressed={showBookmarks}
+                onClick={() => showBookmarksPane(!showBookmarks)}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6L8 2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                </svg>
+              </button>
               {pluginUI.sidebarPanels.map((panel) => (
                 <button
                   key={panel.id}
@@ -3045,9 +3167,7 @@ function Home() {
             onTrashFile={handleTrashFileFromSidebar}
             onAnalyzeNote={handleAnalyzeSidebarNote}
             renamePath={renamePath}
-            onToggleBookmark={(path, isDirectory) =>
-              setBookmarks((b) => toggleBookmarkItem(b, isDirectory ? "folder" : "file", path))
-            }
+            onToggleBookmark={(path, isDirectory) => toggleBookmark(isDirectory ? "folder" : "file", path)}
             deletedFiles={settings.deletedFiles}
             fileSort={settings.fileSort}
             onFileSortChange={(fileSort) => handleSettingsChange({ ...settings, fileSort })}
@@ -3250,6 +3370,8 @@ function Home() {
           onTagClick={() => {}}
           onFileSelect={openFile}
           visible={showTagPane}
+          show={tagToShow}
+          onClose={() => setShowTagPane(false)}
         />
         <BookmarksPanel
           store={bookmarks}
@@ -3257,7 +3379,8 @@ function Home() {
           currentFile={activeTab}
           onOpen={openBookmark}
           onChange={setBookmarks}
-          visible={bookmarks.items.length > 0 || bookmarks.groups.length > 0 || showTagPane}
+          visible={showBookmarks}
+          onClose={() => showBookmarksPane(false)}
         />
         {showLintPanel && currentTab && activeVault && (
           <LintPanel
@@ -3400,7 +3523,7 @@ function Home() {
           onSelect={openFileAtLine}
           onClose={() => { setShowVaultSearch(false); setVaultSearchQuery(""); }}
           isBookmarked={(q) => bookmarks.items.some((b) => b.kind === "search" && b.target === q)}
-          onToggleBookmark={(q) => setBookmarks((b) => toggleBookmarkItem(b, "search", q))}
+          onToggleBookmark={(q) => toggleBookmark("search", q)}
         />
       )}
 

@@ -115,3 +115,18 @@ export async function getAllTags(
 
   return result;
 }
+
+/**
+ * The rows of the tag pane's tree that have to be open for `tag` to be seen: the tag
+ * itself and every tag above it. A row is known by its tag where it is one
+ * ("#project") and by a made-up key where it only groups others, so both
+ * are given.
+ */
+export function rowsToOpen(tag: string): string[] {
+  const segments = tag.replace(/^#/, "").split("/");
+  const keys: string[] = [];
+  segments.forEach((segment, depth) => {
+    keys.push(`#${segments.slice(0, depth + 1).join("/")}`, `__group:${segment}:${depth}`);
+  });
+  return keys;
+}

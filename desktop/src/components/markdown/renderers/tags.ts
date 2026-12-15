@@ -16,7 +16,8 @@ export const tagRenderer: InlineRenderer = {
       results.push({
         from: offset + match.index,
         to: offset + match.index + match[0].length,
-        html: `<span class="md-tag">#${match[1]}</span>`,
+        // The name is carried for the click, which opens the tag pane at this tag.
+        html: `<span class="md-tag" data-tag="${match[1]}">#${match[1]}</span>`,
         className: "md-tag-wrapper",
       });
     }

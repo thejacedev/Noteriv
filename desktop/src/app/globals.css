@@ -3452,10 +3452,20 @@ body {
 /* ── bookmarks ── */
 /* ─── Bookmarks Panel ─── */
 
+/* A pane beside the note, as wide as the tag pane. It has a width of its
+   own: without one its longest line set the width, and the hint shown when
+   there are no bookmarks took half the window from the note (issue 56). */
 .bm-panel {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex-shrink: 0;
+  width: 260px;
+  min-width: 220px;
+  max-width: 320px;
+  height: 100%;
+  background: var(--bg-primary);
+  border-left: 1px solid var(--border);
 }
 
 /* Header */
@@ -3464,6 +3474,9 @@ body {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
+  /* As tall as the tag pane's header, so the two line up side by side. */
+  min-height: 41px;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   user-select: none;
 }
@@ -3518,6 +3531,15 @@ body {
   margin: 0;
   font-size: 12px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.bm-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0;
 }
 
 .bm-empty-hint {
@@ -7246,6 +7268,15 @@ body {
 
 .tag-tree-row:hover {
   background: var(--bg-hover);
+}
+
+.tag-pane-note {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .tag-tree-row-active {

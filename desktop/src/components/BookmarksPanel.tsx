@@ -21,6 +21,7 @@ interface BookmarksPanelProps {
   onOpen: (bookmark: Bookmark) => void;
   onChange: (store: BookmarkStore) => void;
   visible: boolean;
+  onClose?: () => void;
 }
 
 const ICONS: Record<Bookmark["kind"], string> = {
@@ -30,7 +31,7 @@ const ICONS: Record<Bookmark["kind"], string> = {
   heading: "M4 3v10M12 3v10M4 8h8",
 };
 
-export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, onChange, visible }: BookmarksPanelProps) {
+export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, onChange, visible, onClose }: BookmarksPanelProps) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [naming, setNaming] = useState(false);
   const cancelledRef = useRef(false);
@@ -125,6 +126,13 @@ export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, 
         <button className="bm-add-group" onClick={() => setNaming(true)} title="New group" aria-label="New bookmark group">
           +
         </button>
+        {onClose && (
+          <button className="bm-add-group bm-close" onClick={onClose} title="Close" aria-label="Close the bookmarks pane">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {naming && (

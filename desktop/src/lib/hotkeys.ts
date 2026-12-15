@@ -49,6 +49,7 @@ export type HotkeyAction =
   | "graphView"
   | "toggleBacklinks"
   | "toggleTags"
+  | "toggleBookmarksPane"
   | "insertTemplate"
   | "toggleBookmark"
   | "randomNote"
@@ -169,6 +170,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "graphView", label: "Graph View", keys: "Ctrl+G", category: "View" },
   { action: "toggleBacklinks", label: "Toggle Backlinks", keys: "", category: "View" },
   { action: "toggleTags", label: "Toggle Tag Pane", keys: "", category: "View" },
+  { action: "toggleBookmarksPane", label: "Toggle Bookmarks Pane", keys: "", category: "View" },
   { action: "insertTemplate", label: "Insert Template", keys: "Ctrl+T", category: "Edit" },
   { action: "toggleBookmark", label: "Toggle Bookmark", keys: "Ctrl+Shift+B", category: "File" },
   { action: "randomNote", label: "Open Random Note", keys: "Ctrl+Shift+R", category: "Navigation" },

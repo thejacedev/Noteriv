@@ -28,6 +28,7 @@ import ThemePicker from "@/components/ThemePicker";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
 import PluginMount from "@/components/PluginMount";
+import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
 
 type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
@@ -245,6 +246,36 @@ export default function SettingsModal({
           />
         </Row>
       )}
+      <Row
+        label="Unique note name"
+        desc={`How a unique note is named from the time. YYYY, MM, DD, HH, mm and ss stand for its parts, and text in [brackets] is kept as it is. Right now: ${uniqueNoteName(new Date(), settings.uniqueNoteFormat)}`}
+      >
+        <input
+          className="st-text-input"
+          type="text"
+          value={settings.uniqueNoteFormat}
+          placeholder={UNIQUE_NOTE_FORMAT}
+          onChange={(e) => update({ uniqueNoteFormat: e.target.value })}
+        />
+      </Row>
+      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes.">
+        <input
+          className="st-text-input"
+          type="text"
+          value={settings.uniqueNoteFolder}
+          placeholder="Where new notes go"
+          onChange={(e) => update({ uniqueNoteFolder: e.target.value })}
+        />
+      </Row>
+      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note.">
+        <input
+          className="st-text-input"
+          type="text"
+          value={settings.uniqueNoteTemplate}
+          placeholder="None"
+          onChange={(e) => update({ uniqueNoteTemplate: e.target.value })}
+        />
+      </Row>
       <Row label="Attachment folder" desc="The folder inside the vault that dropped images, recordings and files added in the attachment manager are saved to.">
         <input
           className="st-text-input"

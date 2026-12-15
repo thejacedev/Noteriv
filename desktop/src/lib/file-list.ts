@@ -3,6 +3,8 @@
  * suggestions, and where a new note goes.
  */
 
+import { formatDate } from "./bases/dates";
+
 export type FileSort =
   | "manual"
   | "nameAsc"
@@ -127,11 +129,45 @@ export function newNoteFolder(
     }
   }
   if (location === "folder") {
-    const clean = folder.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-    // A folder setting cannot point outside the vault.
-    if (clean && !clean.split("/").includes("..")) return `${vaultPath}/${clean}`;
+    const clean = insideVault(folder);
+    if (clean) return `${vaultPath}/${clean}`;
   }
   return vaultPath;
+}
+
+/**
+ * A path inside the vault as a setting holds it: slashes one way and none
+ * at the ends. "" when nothing is set, and when the path would lead out of
+ * the vault.
+ */
+function insideVault(path: string): string {
+  const clean = path.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  return clean && !clean.split("/").includes("..") ? clean : "";
+}
+
+/**
+ * The folder a unique note is created in: its own folder when the settings
+ * name one, and where every new note goes when they do not.
+ */
+export function uniqueNoteFolder(
+  vaultPath: string,
+  ownFolder: string,
+  location: NewNoteLocation,
+  folder: string,
+  activeFile: string | null
+): string {
+  const own = insideVault(ownFolder);
+  return own ? `${vaultPath}/${own}` : newNoteFolder(vaultPath, location, folder, activeFile);
+}
+
+/**
+ * The note a template setting names, or null when none is set.
+ * "Templates/Zettel" and "Templates/Zettel.md" are the same note.
+ */
+export function templatePath(vaultPath: string, template: string): string | null {
+  const clean = insideVault(template);
+  if (!clean) return null;
+  return `${vaultPath}/${/\.(md|markdown)$/i.test(clean) ? clean : `${clean}.md`}`;
 }
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
@@ -143,16 +179,44 @@ export function timestampName(date: Date): string {
   );
 }
 
+/** How a unique note is named when the settings say nothing: the time to the minute. */
+export const UNIQUE_NOTE_FORMAT = "YYYYMMDDHHmm";
+
 /**
- * A timestamp name that is not taken: if a note already has this minute,
- * the next free minute is used, as Zettelkasten tools do.
+ * The name a format gives a moment. The format is written the way
+ * Moment.js and Obsidian write one: YYYY, MM, DD, HH, mm, ss and the rest,
+ * with text in [brackets] taken as it is. What a file name cannot hold
+ * becomes a dash.
  */
-export function nextTimestampName(date: Date, taken: (name: string) => boolean): string {
+export function uniqueNoteName(date: Date, format: string): string {
+  const written = formatDate(date.getTime(), format.trim() || UNIQUE_NOTE_FORMAT);
+  const safe = written
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+    .replace(/^[.\s]+|[.\s]+$/g, "");
+  return safe || timestampName(date);
+}
+
+/**
+ * A unique note's name that is not taken. When the name of this minute is,
+ * the next free minute is used, as Zettelkasten tools do. A format that
+ * does not show the minute gives the same name again, and is numbered
+ * instead: "2026-12-15-2".
+ */
+export function nextUniqueName(date: Date, format: string, taken: (name: string) => boolean): string {
+  const first = uniqueNoteName(date, format);
+  if (!taken(first)) return first;
   const candidate = new Date(date.getTime());
+  let last = first;
   for (let i = 0; i < 10000; i++) {
-    const name = timestampName(candidate);
-    if (!taken(name)) return name;
     candidate.setMinutes(candidate.getMinutes() + 1);
+    const name = uniqueNoteName(candidate, format);
+    if (name === last) break;
+    if (!taken(name)) return name;
+    last = name;
   }
-  return `${timestampName(date)}-${date.getTime()}`;
+  for (let n = 2; n < 10000; n++) {
+    const name = `${first}-${n}`;
+    if (!taken(name)) return name;
+  }
+  return `${first}-${date.getTime()}`;
 }
