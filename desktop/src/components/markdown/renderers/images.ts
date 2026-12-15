@@ -1,6 +1,8 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { folderOf, joinPath, parseDestination, percentDecode } from "@/lib/link-resolve";
 import { peekLinkIndex, vaultRelative } from "@/lib/vault-links";
+import { playerKind } from "@/lib/media-files";
+import { armMediaPlayers, listenForMediaStarts, localMediaTag, remoteMediaTag } from "./media-player";
 
 // Global EditorView reference — set by Editor.tsx
 let _editorView: any = null;
@@ -93,81 +95,16 @@ function loadPendingImages() {
   });
 }
 
-// Sound and video files from the vault, as blob URLs. A recording can be
-// large, so the file is only read when the player is first used.
-const mediaUrls = new Map<string, string>();
-
-const MEDIA_TYPES: Record<string, string> = {
-  mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg", flac: "audio/flac", "3gp": "audio/3gpp",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", ogv: "video/ogg",
-};
-
-async function loadLocalMedia(absPath: string): Promise<string | null> {
-  const cached = mediaUrls.get(absPath);
-  if (cached) return cached;
-  try {
-    const base64 = await window.electronAPI?.readBinaryFile(absPath);
-    if (!base64) return null;
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const ext = absPath.split(".").pop()?.toLowerCase() || "";
-    const url = URL.createObjectURL(new Blob([bytes], { type: MEDIA_TYPES[ext] || "application/octet-stream" }));
-    mediaUrls.set(absPath, url);
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Players for files in the vault start without a source. The first time one
- * is played, or clicked, the file is read and playback starts.
- */
-function armPendingMedia() {
-  const players = document.querySelectorAll<HTMLMediaElement>("[data-local-media]:not([data-armed])");
-  players.forEach((player) => {
-    const absPath = player.getAttribute("data-local-media");
-    if (!absPath) return;
-    player.setAttribute("data-armed", "true");
-    const cached = mediaUrls.get(absPath);
-    if (cached) {
-      player.src = cached;
-      return;
-    }
-    let loading = false;
-    const load = async () => {
-      if (loading || player.getAttribute("src")) return;
-      loading = true;
-      const url = await loadLocalMedia(absPath);
-      if (url && player.isConnected) {
-        player.src = url;
-        player.play().catch(() => {});
-      }
-    };
-    player.addEventListener("play", load);
-    player.addEventListener("click", load);
-  });
-}
-
-/** A player for a sound or video file inside the vault. */
-export function localMediaTag(absPath: string, kind: "audio" | "video", label: string): string {
-  const tag = kind === "audio" ? "audio" : "video";
-  return (
-    `<${tag} controls preload="none" class="md-embed-media md-embed-${kind}-player" ` +
-    `data-local-media="${escapeAttr(absPath)}" title="${escapeAttr(label)}"></${tag}>`
-  );
-}
-
 let pollInterval: ReturnType<typeof setInterval> | null = null;
 function ensurePolling() {
   if (pollInterval) return;
   pollInterval = setInterval(() => {
     loadPendingImages();
-    armPendingMedia();
+    armMediaPlayers();
   }, 300);
 }
 ensurePolling();
+listenForMediaStarts();
 
 // --- Resize handling ---
 // Attach resize handles to rendered images via DOM mutation observer + event delegation
@@ -302,6 +239,12 @@ export function localImageTag(absPath: string, alt: string, attrs = "", classNam
   return `<img src="" alt="${escapeAttr(alt)}" data-local-src="${escapeAttr(absPath)}" class="${className}"${attrs}/>`;
 }
 
+/** The name a player goes by when the link gives none: the file's name, as it is written. */
+function fileLabel(path: string): string {
+  const name = path.replace(/[?#].*$/, "").split("/").pop() || path;
+  return percentDecode(name) ?? name;
+}
+
 export const imageRenderer: InlineRenderer = {
   name: "images",
   priority: 10,
@@ -328,6 +271,22 @@ export const imageRenderer: InlineRenderer = {
       }
       const from = offset + match.index;
       const to = from + fullMatch.length;
+
+      // Sound and video written the way a picture is: a player, as for
+      // `![[clip.mp4]]`. Other apps write this form when wiki links are off.
+      const destination = parseDestination(rawSrc).path;
+      const playing = playerKind(destination.replace(/[?#].*$/, ""));
+      if (playing) {
+        const label = alt || fileLabel(destination);
+        results.push({
+          from,
+          to,
+          html: absPath ? localMediaTag(absPath, playing, label) : remoteMediaTag(rawSrc, playing, label),
+          className: `md-embed-wrapper md-embed-${playing}`,
+          media: "player",
+        });
+        continue;
+      }
 
       let imgTag: string;
       if (absPath) {

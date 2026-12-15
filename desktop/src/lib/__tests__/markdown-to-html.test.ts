@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownToHTML, wikiLinksForExport } from "../markdown-to-html";
+import { MEDIA_ELEMENT, markdownToHTML, mediaElement, mediaForPrint, wikiLinksForExport } from "../markdown-to-html";
 
 describe("wikiLinksForExport", () => {
   it("shows a link as its text", () => {
@@ -32,6 +32,53 @@ describe("wikiLinksForExport", () => {
     expect(html).toContain('<span class="wikilink">the first project</span>');
     expect(html).toContain('<img src="sketch.png" alt="sketch.png">');
     expect(html).not.toContain("[[");
+  });
+});
+
+describe("sound and video", () => {
+  const players = (html: string) => Array.from(html.matchAll(MEDIA_ELEMENT), (match) => match.slice(1, 4));
+
+  it("draws a player for a video written the way a picture is", () => {
+    const html = markdownToHTML("![A walk](clips/walk.mp4)\n");
+    expect(html).toContain('<video controls preload="metadata" src="clips/walk.mp4" title="A walk"></video>');
+    expect(html).not.toContain("<img");
+  });
+
+  it("does the same for sound, for a web address and whatever the case of the extension", () => {
+    expect(players(markdownToHTML("![](song.MP3)\n\n![](https://example.com/talk.webm?t=10#start)\n"))).toEqual([
+      ["audio", "song.MP3", ""],
+      ["video", "https://example.com/talk.webm?t=10#start", ""],
+    ]);
+  });
+
+  it("leaves a picture a picture", () => {
+    const html = markdownToHTML("![Cat](cat.png) ![](mp4.png) ![](clip.mp4.png)\n");
+    expect(html.match(/<img /g)).toHaveLength(3);
+    expect(players(html)).toEqual([]);
+    expect(mediaElement("cat.png", "Cat")).toBeNull();
+    expect(mediaElement("notes.txt", "")).toBeNull();
+  });
+
+  it("turns an embedded recording or video into a player in an export", () => {
+    expect(players(wikiLinksForExport("<p>![[Clips/Sea view.mp4]] ![[memo.m4a|My memo]]</p>"))).toEqual([
+      ["video", "Clips/Sea view.mp4", "Sea view.mp4"],
+      ["audio", "memo.m4a", "memo.m4a"],
+    ]);
+  });
+
+  it("names the file on paper, where nothing plays", () => {
+    const html = mediaForPrint(wikiLinksForExport(markdownToHTML("Before ![A walk](clips/walk.mp4) and ![](clips/song.mp3?x=1)\n\n![[memo.m4a]]\n")));
+    expect(html).not.toMatch(/<video|<audio/);
+    expect(html).toContain('Before <span class="wikilink">A walk</span> and <span class="wikilink">song.mp3</span>');
+    expect(html).toContain('<span class="wikilink">memo.m4a</span>');
+    // Twice in a row finds them again: the pattern keeps no place from the last time.
+    expect(mediaForPrint(markdownToHTML("![](a.mp4)\n"))).toContain('<span class="wikilink">a.mp4</span>');
+  });
+
+  it("keeps a quote in the name from ending the player's markup", () => {
+    const html = wikiLinksForExport('<p>![[a"b.mp4]]</p>');
+    expect(players(html)).toHaveLength(1);
+    expect(html).not.toContain('a"b');
   });
 });
 

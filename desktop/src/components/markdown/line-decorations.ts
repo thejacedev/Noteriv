@@ -45,7 +45,7 @@ export function addInlineDecorations(
       r.from,
       r.to,
       Decoration.replace({
-        widget: new RenderedMarkdownWidget(r.html, r.className),
+        widget: new RenderedMarkdownWidget(r.html, r.className, r.media ?? null),
       })
     );
   }

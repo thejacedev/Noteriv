@@ -34,6 +34,17 @@ export interface InlineReplacement {
   to: number;
   html: string;
   className: string;
+  /**
+   * For sound and video. "player": the widget is a player. "inside": it is
+   * something larger with a player somewhere in it, an embedded note.
+   *
+   * Either way the widget keeps its element for as long as its markup stays
+   * the same, and the editor leaves the clicks on the player to the player.
+   * Without this every widget is drawn anew whenever the cursor moves, and a
+   * click on one is a click on the text: a video could not be started, and
+   * one that played would stop at the next key.
+   */
+  media?: "player" | "inside";
 }
 
 /** What an inline renderer is told about where the text is. */

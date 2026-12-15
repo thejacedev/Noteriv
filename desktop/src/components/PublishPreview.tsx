@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { generatePublishHTML } from "@/lib/publish";
+import { mediaForPrint } from "@/lib/markdown-to-html";
+import { systemPlays } from "@/components/markdown/renderers/media-player";
 import { noteTitleOf } from "@/lib/file-path";
 
 interface PublishPreviewProps {
@@ -70,10 +72,12 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
     setHtml(generatePublishHTML(mergedContent, publishTitle));
   }, [mergedContent, title, selectedFiles.length]);
 
-  // Update iframe
+  // Update iframe. The preview is drawn inside the app, and an app without
+  // support for sound and video must not be handed a player: there the file
+  // is named. The page that is saved keeps its players either way.
   useEffect(() => {
     if (iframeRef.current && html && tab === "preview") {
-      iframeRef.current.srcdoc = html;
+      iframeRef.current.srcdoc = systemPlays() ? html : mediaForPrint(html);
     }
   }, [html, tab]);
 

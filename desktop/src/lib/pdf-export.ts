@@ -2,7 +2,7 @@
  * PDF Export — converts markdown to styled HTML and triggers the browser print dialog.
  */
 
-import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
+import { markdownToHTML, mediaForPrint, wikiLinksForExport } from "./markdown-to-html";
 
 /**
  * Print stylesheet for PDF export.
@@ -185,7 +185,7 @@ export async function exportToPDF(
   content: string,
   title: string
 ): Promise<void> {
-  const htmlContent = wikiLinksForExport(markdownToHTML(content));
+  const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(content)));
 
   const displayTitle = title.replace(/\.(md|markdown)$/i, "");
 

@@ -8,6 +8,7 @@
 import { renderTocHTML } from "@/lib/toc-utils";
 import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
+import { playerKind } from "./media-files";
 
 /**
  * Convert a markdown string to HTML.
@@ -153,10 +154,10 @@ function inlineFormat(text: string): string {
     '<div class="drawing-embed" data-file="$1" style="background:#313244;border:1px solid #45475a;border-radius:8px;padding:12px;margin:4px 0;text-align:center;color:#a6adc8;font-size:12px;cursor:pointer" title="Click to open drawing">&#x1f4dd; $1</div>'
   );
 
-  // Images: ![alt](url)
+  // Images: ![alt](url). Sound and video written the same way get a player.
   result = result.replace(
     /!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+?)\)/g,
-    '<img src="$2" alt="$1">'
+    (_all, alt: string, url: string) => mediaElement(url, alt) ?? `<img src="${url}" alt="${alt}">`
   );
 
   // Links: [text](url)
@@ -397,11 +398,36 @@ function parseTableRow(line: string): string[] {
 }
 
 /**
+ * A player for a sound or video file, or null for any other file. `url` and
+ * `label` are HTML already. The attributes come in this order everywhere:
+ * the app looks for them to load a file of the vault into the player.
+ */
+export function mediaElement(url: string, label: string): string | null {
+  const kind = playerKind(url.replace(/[?#].*$/, ""));
+  return kind ? `<${kind} controls preload="metadata" src="${url}" title="${label}"></${kind}>` : null;
+}
+
+/** Finds the players `mediaElement` writes: the kind, the address and the label. */
+export const MEDIA_ELEMENT = /<(video|audio) controls preload="metadata" src="([^"]*)" title="([^"]*)"><\/\1>/g;
+
+/**
+ * For paper, which cannot play: a recording or a video is named where it
+ * stands, not drawn as an empty player.
+ */
+export function mediaForPrint(html: string): string {
+  return html.replace(
+    MEDIA_ELEMENT,
+    (_all, _kind: string, src: string, label: string) =>
+      `<span class="wikilink">${label || src.replace(/[?#].*$/, "").split("/").pop() || src}</span>`
+  );
+}
+
+/**
  * For an export. The converter leaves `[[wiki links]]` as they are written,
  * because inside the app they are turned into links the app can open. A
  * page that leaves the app has nothing to open them with: there a link
- * becomes its text and an embedded picture becomes a picture. Code is left
- * alone.
+ * becomes its text, an embedded picture becomes a picture and an embedded
+ * recording or video a player. Code is left alone.
  */
 export function wikiLinksForExport(html: string): string {
   const attr = (text: string) => text.replace(/"/g, "&quot;");
@@ -418,6 +444,8 @@ export function wikiLinksForExport(html: string): string {
             if (bang && /\.(png|jpe?g|gif|svg|webp|bmp|avif)$/i.test(file)) {
               return `<img src="${attr(file)}" alt="${attr(name)}">`;
             }
+            const player = bang ? mediaElement(attr(file), attr(name)) : null;
+            if (player) return player;
             // After a picture the part behind the bar is a size, not a name.
             const shown = alias && !(bang && /^\d+(x\d+)?$/.test(alias.trim())) ? alias.trim() : "";
             const label = shown || (name && part ? `${name} › ${part}` : name || part);

@@ -88,6 +88,7 @@ pub const SHIM_JS: &str = r#"
       readFile: function (filePath) { return invoke("fs_read_file", { filePath: filePath }); },
       readTextFile: function (filePath) { return invoke("fs_read_text_file", { filePath: filePath }); },
       readBinaryFile: function (filePath) { return invoke("fs_read_binary_file", { filePath: filePath }); },
+      readBinaryChunk: function (filePath, offset, length) { return invoke("fs_read_binary_chunk", { filePath: filePath, offset: offset, length: length }); },
       writeFile: function (filePath, content) { return invoke("fs_write_file", { args: { filePath: filePath, content: content } }); },
       writeFileGuarded: function (filePath, content, baseHash) { return invoke("fs_write_file_guarded", { args: { filePath: filePath, content: content, baseHash: baseHash } }); },
       readDir: function (dirPath) { return invoke("fs_read_dir", { dirPath: dirPath }); },
@@ -101,6 +102,7 @@ pub const SHIM_JS: &str = r#"
       createDir: function (dirPath) { return invoke("fs_create_dir", { dirPath: dirPath }); },
       copyFile: function (src, dest) { return invoke("fs_copy_file", { args: { src: src, dest: dest } }); },
       writeBinaryFile: function (filePath, b64) { return invoke("fs_write_binary_file", { args: { filePath: filePath, base64: b64 } }); },
+      appendBinaryFile: function (filePath, b64) { return invoke("fs_append_binary_file", { args: { filePath: filePath, base64: b64 } }); },
       applyKnowledgeChange: function (change) { return invoke("fs_apply_knowledge_change", { args: change }); },
       listKnowledgeFiles: function (dirPath) { return invoke("fs_list_knowledge_files", { dir: dirPath }); },
 

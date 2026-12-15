@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { MAX_PLAYABLE_BYTES, playerKind, readFileBlob } from "@/lib/media-files";
 
 /**
  * Loading files of the vault for cards on the canvas.
  *
- * The editor's own players (`localMediaTag` in the markdown renderers) keep
- * each file's object URL for as long as the app runs, shared by every player
- * of that file. A canvas can hold many large files and is closed again, so a
+ * The editor's own players (`media-player.ts` in the markdown renderers)
+ * keep the object URLs of the files that were played, shared by every player
+ * of a file. A canvas can hold many large files and is closed again, so a
  * card makes its own URL when it needs one and releases it when it goes away.
  */
 
@@ -29,7 +30,17 @@ export async function readFileBytes(absolutePath: string): Promise<Uint8Array<Ar
   return bytes;
 }
 
-async function makeObjectUrl(absolutePath: string): Promise<string | null> {
+/** An object URL for a file, the size of a recording or video that is too large to play, or null. */
+async function makeObjectUrl(absolutePath: string): Promise<string | { tooLarge: number } | null> {
+  // Sound and video are read piece by piece: read whole, a large file is
+  // held several times over on its way to the page.
+  if (playerKind(absolutePath)) {
+    const files = window.electronAPI;
+    if (!files) return null;
+    const read = await readFileBlob(files, absolutePath, { limit: MAX_PLAYABLE_BYTES });
+    if (!read || "tooLarge" in read) return read;
+    return URL.createObjectURL(read.blob);
+  }
   const bytes = await readFileBytes(absolutePath);
   if (!bytes) return null;
   const extension = absolutePath.split(".").pop()?.toLowerCase() || "";
@@ -67,8 +78,8 @@ export function useSeen(ref: RefObject<HTMLElement | null>): boolean {
 export function useObjectUrl(
   absolutePath: string | null,
   wanted: boolean
-): { url: string | null; failed: boolean } {
-  const [loaded, setLoaded] = useState<{ path: string; url: string | null } | null>(null);
+): { url: string | null; failed: boolean; tooLarge: number | null } {
+  const [loaded, setLoaded] = useState<{ path: string; url: string | null; tooLarge: number | null } | null>(null);
 
   useEffect(() => {
     if (!absolutePath || !wanted) return;
@@ -76,13 +87,14 @@ export function useObjectUrl(
     let made: string | null = null;
     makeObjectUrl(absolutePath)
       .catch(() => null)
-      .then((url) => {
+      .then((result) => {
+        const url = typeof result === "string" ? result : null;
         if (gone) {
           if (url) URL.revokeObjectURL(url);
           return;
         }
         made = url;
-        setLoaded({ path: absolutePath, url });
+        setLoaded({ path: absolutePath, url, tooLarge: result && typeof result !== "string" ? result.tooLarge : null });
       });
     return () => {
       gone = true;
@@ -92,5 +104,6 @@ export function useObjectUrl(
 
   // What was loaded for another file is not this card's any more.
   const current = loaded && loaded.path === absolutePath ? loaded : null;
-  return { url: current?.url ?? null, failed: current !== null && current.url === null };
+  const tooLarge = current?.tooLarge ?? null;
+  return { url: current?.url ?? null, failed: current !== null && current.url === null && tooLarge === null, tooLarge };
 }

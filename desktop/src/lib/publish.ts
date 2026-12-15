@@ -117,6 +117,8 @@ export function generatePublishHTML(markdown: string, title: string): string {
   th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
   td { padding: 8px 12px; border-bottom: 1px solid var(--surface); }
   img { max-width: 100%; border-radius: 8px; margin: 8px 0; }
+  video { max-width: 100%; border-radius: 8px; margin: 8px 0; }
+  audio { max-width: 100%; margin: 8px 0; }
   .footer {
     margin-top: 48px;
     padding-top: 16px;

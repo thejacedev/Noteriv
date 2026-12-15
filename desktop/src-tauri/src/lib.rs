@@ -133,6 +133,7 @@ pub fn run() {
             commands_fs::fs_read_file,
             commands_fs::fs_read_text_file,
             commands_fs::fs_read_binary_file,
+            commands_fs::fs_read_binary_chunk,
             commands_fs::fs_write_file,
             commands_fs::fs_write_file_guarded,
             commands_fs::fs_read_dir,
@@ -149,6 +150,7 @@ pub fn run() {
             commands_fs::fs_create_dir,
             commands_fs::fs_copy_file,
             commands_fs::fs_write_binary_file,
+            commands_fs::fs_append_binary_file,
             commands_fs::fs_search_in_files,
             commands_fs::fs_list_all_files,
             commands_fs::fs_list_knowledge_files,
@@ -298,14 +300,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // A picture dropped on a window, the main one or a pop-out, is one
-            // the user chose: the editor may copy it into the vault. The page
-            // hears of the drop only after this has run, since both happen on
-            // the same thread.
+            // A picture, a recording or a video dropped on a window, the main
+            // one or a pop-out, is one the user chose: the editor may copy it
+            // into the vault. The page hears of the drop only after this has
+            // run, since both happen on the same thread.
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 let state: tauri::State<AppState> = window.app_handle().state();
                 for path in paths {
-                    state.scope.grant_dropped_image(path);
+                    state.scope.grant_dropped_media(path);
                 }
             }
             // Only the main window owns the watcher and the clipper: closing

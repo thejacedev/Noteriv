@@ -403,6 +403,9 @@ export const markdownRenderTheme = EditorView.baseTheme({
     background: "#000",
     borderRadius: "8px",
   },
+  "& .md-embed-audio-player": {
+    width: "360px",
+  },
   "& .md-embed-pdf": { cursor: "pointer" },
   // Embedded search results
   "& .md-query": {

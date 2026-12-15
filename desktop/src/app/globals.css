@@ -4468,6 +4468,181 @@ body {
   color: inherit;
 }
 
+/* ── Sound and video in a note ──
+   A player before it is started is a button with the file's name. These are
+   not in the editor's own theme (`markdown/theme.ts`) because a note on a
+   canvas card shows them too. */
+
+.md-media {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.md-media-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.md-media-start:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.md-media-video .md-media-start {
+  flex-direction: column;
+  justify-content: center;
+  width: 480px;
+  aspect-ratio: 16 / 9;
+  padding: 12px;
+  border: none;
+  background: #000;
+  color: #d0d0d0;
+}
+
+.md-media-video .md-media-start:hover {
+  background: #000;
+  color: #fff;
+}
+
+/* The triangle of a play button, in a circle. */
+.md-media-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.md-media-glyph::before {
+  content: "";
+  margin-left: 3px;
+  border-style: solid;
+  border-width: 7px 0 7px 11px;
+  border-color: transparent transparent transparent var(--bg-primary);
+}
+
+.md-media-video .md-media-glyph {
+  width: 56px;
+  height: 56px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.md-media-video .md-media-glyph::before {
+  margin-left: 5px;
+  border-width: 11px 0 11px 18px;
+  border-color: transparent transparent transparent #fff;
+}
+
+.md-media-start:hover .md-media-glyph {
+  filter: brightness(1.15);
+}
+
+.md-media-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-media[data-media-state="loading"] .md-media-start {
+  cursor: progress;
+}
+
+.md-media-note {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.md-media .md-embed-media {
+  display: block;
+  max-width: 100%;
+  margin: 4px 0;
+}
+
+.md-media .md-embed-video-player {
+  width: 480px;
+  background: #000;
+  border-radius: 8px;
+}
+
+.md-media .md-embed-audio-player {
+  width: 360px;
+}
+
+
+/* ── A video or sound file in a tab of its own ── */
+
+.media-viewer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  overflow: auto;
+  background: var(--bg-primary);
+}
+
+.media-viewer-player {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+  background: #000;
+  outline: none;
+}
+
+/* Sound: the file's name over the controls. */
+.media-viewer-sound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(560px, 100%);
+}
+
+.media-viewer-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-viewer-sound-player {
+  width: 100%;
+}
+
+.media-viewer-message {
+  max-width: 560px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 
 /* ── file-recovery ── */
 /* ─── File Recovery Modal ─── */

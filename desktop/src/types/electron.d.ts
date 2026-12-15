@@ -112,6 +112,12 @@ interface ElectronAPI {
   readFile: (filePath: string) => Promise<string | null>;
   readTextFile: (filePath: string) => Promise<string>;
   readBinaryFile: (filePath: string) => Promise<string | null>;
+  /**
+   * Up to `length` bytes of a file from `offset` on, as base64, with the size
+   * of the whole file. One call hands over 16 MB at most; `base64` is empty at
+   * the end. Large files (a video, a recording) are read through this.
+   */
+  readBinaryChunk?: (filePath: string, offset: number, length: number) => Promise<{ base64: string; size: number } | null>;
   writeFile: (filePath: string, content: string) => Promise<boolean>;
   writeFileGuarded: (filePath: string, content: string, baseHash: string) => Promise<{
     status: "written" | "conflict" | "error";
@@ -149,6 +155,8 @@ interface ElectronAPI {
   createDir: (dirPath: string) => Promise<boolean>;
   copyFile: (src: string, dest: string) => Promise<boolean>;
   writeBinaryFile: (filePath: string, base64: string) => Promise<boolean>;
+  /** Add bytes to the end of a file that `writeBinaryFile` began. */
+  appendBinaryFile?: (filePath: string, base64: string) => Promise<boolean>;
   applyKnowledgeChange: (change: {
     vaultId: string;
     vaultPath: string;

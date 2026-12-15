@@ -1,7 +1,7 @@
 /**
- * Pictures pasted into an editor or dragged onto it from outside the app.
- * The saving and the naming are in `image-insert.ts`; this is the part that
- * listens to the page.
+ * Pictures pasted into an editor or dragged onto it from outside the app,
+ * and videos and sound files the same way. The saving and the naming are in
+ * `image-insert.ts`; this is the part that listens to the page.
  */
 
 import { EditorView } from "@codemirror/view";
@@ -10,10 +10,11 @@ import { attachmentFolderName } from "./vault-prefs";
 import { fileNameOf } from "./file-path";
 import {
   dropPoint,
+  droppedExtensionFor,
   imageExtensionFor,
   imageInsertion,
-  isImageName,
-  isImageType,
+  isDroppableName,
+  isDroppableType,
   pasteIsEmpty,
   pastedImageName,
   saveImages,
@@ -33,6 +34,23 @@ export interface ImageTarget {
 /** A bitmap from the clipboard comes under a name the browser made up. */
 function hasMadeUpName(name: string): boolean {
   return /^image\.[a-z0-9]+$/i.test(name);
+}
+
+/**
+ * A file the page was handed, ready to be saved, or null when there is
+ * nothing in it. A picture is read here and now. A video or a sound file is
+ * passed on as it is and saved piece by piece: it can be far larger. `now`
+ * is given for a paste, where a picture with a made-up name gets one of the
+ * app's own.
+ */
+async function sourceOf(file: File, now?: Date): Promise<ImageSource | null> {
+  if (file.size === 0) return null;
+  const picture = imageExtensionFor(file);
+  if (!picture) return { name: file.name, file };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length === 0) return null;
+  if (now && (hasMadeUpName(file.name) || !file.name)) return { name: pastedImageName(now, picture), bytes };
+  return { name: file.name || `image.${picture}`, bytes };
 }
 
 /**
@@ -65,7 +83,8 @@ async function insertImages(
 /**
  * Ctrl+V with a picture on the clipboard: a screenshot, an image copied in a
  * browser or a drawing program, or an image file copied in a file manager
- * where the system hands the file over.
+ * where the system hands the file over. A video or a sound file copied in a
+ * file manager goes in the same way, where the system hands it over.
  *
  * When the clipboard holds text as well (cells copied from a spreadsheet
  * come as text and as a picture of it), the text is pasted as before.
@@ -97,11 +116,7 @@ export function imagePaste(target: ImageTarget): Extension {
         }
       };
 
-      const pictures: { file: File; extension: string }[] = [];
-      for (const file of Array.from(data.files ?? [])) {
-        const extension = imageExtensionFor(file);
-        if (extension && file.size > 0) pictures.push({ file, extension });
-      }
+      const pictures = Array.from(data.files ?? []).filter((file) => file.size > 0 && droppedExtensionFor(file) !== null);
 
       if (pictures.length === 0) {
         if (!window.electronAPI.takeClipboardPaste || !pasteIsEmpty(data)) return false;
@@ -117,11 +132,9 @@ export function imagePaste(target: ImageTarget): Extension {
       event.preventDefault();
       void (async () => {
         const images: ImageSource[] = [];
-        for (const { file, extension } of pictures) {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          if (bytes.length === 0) continue;
-          const name = hasMadeUpName(file.name) || !file.name ? pastedImageName(now, extension) : file.name;
-          images.push({ name, bytes });
+        for (const file of pictures) {
+          const source = await sourceOf(file, now);
+          if (source) images.push(source);
         }
         // A picture that turned out to have nothing in it: the app may be
         // able to read what the page could not.
@@ -134,8 +147,8 @@ export function imagePaste(target: ImageTarget): Extension {
 }
 
 /**
- * Image files dragged onto `container` from outside the app. The link goes
- * in where the files are let go. `setActive` is told while such a drag is
+ * Image, video and sound files dragged onto `container` from outside the
+ * app. The link goes in where the files are let go. `setActive` is told while such a drag is
  * over the editor, for the outline that shows where it will land.
  *
  * On Linux and macOS the app takes file drops itself and tells the page
@@ -177,7 +190,7 @@ export function listenForImageDrops(
       return;
     }
     if (event.type === "enter" || event.type === "over") {
-      if (event.type === "enter") carriesImage = event.paths.some((path) => isImageName(fileNameOf(path)));
+      if (event.type === "enter") carriesImage = event.paths.some((path) => isDroppableName(fileNameOf(path)));
       setActive(carriesImage && pointOverEditor(event) !== null);
       return;
     }
@@ -187,7 +200,7 @@ export function listenForImageDrops(
     const point = pointOverEditor(event);
     const view = getView();
     if (!point || !view) return;
-    const images = event.paths.filter((path) => isImageName(fileNameOf(path))).map((path) => ({ path }));
+    const images = event.paths.filter((path) => isDroppableName(fileNameOf(path))).map((path) => ({ path }));
     if (images.length === 0) return;
     const at = view.posAtCoords(point, false);
     insertImages(view, target, images, target.notePath(), at).catch(() => {});
@@ -207,7 +220,7 @@ export function listenForImageDrops(
  * The listeners hear the events on their way down to the editor, before it
  * does. Left to itself the editor reads a dropped file as text and types
  * that into the note, so every file dragged over it is taken here. What is
- * not a picture is then let fall, as on the other systems.
+ * not a picture, a video or sound is then let fall, as on the other systems.
  *
  * A picture shown in the app carries files too when it is dragged. It is
  * not from outside, and is refused here: taken, it would be saved again.
@@ -232,7 +245,7 @@ function listenOnPage(
       return;
     }
     data.dropEffect = "copy";
-    setActive(Array.from(data.items ?? []).some((item) => item.kind === "file" && isImageType(item.type)));
+    setActive(Array.from(data.items ?? []).some((item) => item.kind === "file" && isDroppableType(item.type)));
   };
 
   const leave = (event: DragEvent) => {
@@ -250,15 +263,15 @@ function listenOnPage(
     if (startedInApp(data)) return;
 
     const view = getView();
-    const pictures = Array.from(data.files ?? []).filter((file) => file.size > 0 && imageExtensionFor(file) !== null);
+    const pictures = Array.from(data.files ?? []).filter((file) => file.size > 0 && droppedExtensionFor(file) !== null);
     if (!view || pictures.length === 0) return;
     const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
     const note = target.notePath();
     void (async () => {
       const images: ImageSource[] = [];
       for (const file of pictures) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (bytes.length > 0) images.push({ name: file.name || `image.${imageExtensionFor(file)}`, bytes });
+        const source = await sourceOf(file);
+        if (source) images.push(source);
       }
       await insertImages(view, target, images, note, at);
     })().catch(() => {});

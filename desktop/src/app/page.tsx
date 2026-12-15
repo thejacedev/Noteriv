@@ -53,6 +53,7 @@ import { isBoardContent, isBoardFile, createBoardContent } from "@/lib/board-uti
 import { isDrawingFile, generateDrawingName, createEmptyDrawing, serializeDrawing } from "@/lib/drawing-utils";
 import { isPdfFile } from "@/lib/pdf-annotation";
 import { isImageFile } from "@/lib/attachment-utils";
+import { playerKind } from "@/lib/media-files";
 import PublishPreview from "@/components/PublishPreview";
 import FlashcardReview from "@/components/FlashcardReview";
 import CollabPanel from "@/components/CollabPanel";
@@ -147,6 +148,7 @@ const ReadOnlyView = dynamic(() => import("@/components/ReadOnlyView"), { ssr: f
 const GraphView = dynamic(() => import("@/components/GraphView"), { ssr: false });
 const Canvas = dynamic(() => import("@/components/Canvas"), { ssr: false });
 const ImageViewer = dynamic(() => import("@/components/ImageViewer"), { ssr: false });
+const MediaViewer = dynamic(() => import("@/components/MediaViewer"), { ssr: false });
 const SlidePresentation = dynamic(() => import("@/components/SlidePresentation"), { ssr: false });
 const BoardView = dynamic(() => import("@/components/BoardView"), { ssr: false });
 const DrawingEditor = dynamic(() => import("@/components/DrawingEditor"), { ssr: false });
@@ -163,7 +165,7 @@ interface TabState {
   savedContent: string;
   // Non-markdown tabs render a dedicated view instead of the text editor.
   // Absent = a normal markdown note.
-  kind?: "canvas" | "drawing" | "pdf" | "image" | "base";
+  kind?: "canvas" | "drawing" | "pdf" | "image" | "media" | "base";
   externalConflict?: boolean;
 }
 
@@ -586,13 +588,15 @@ function Home() {
   const readTabs = useCallback(async (paths: string[]): Promise<TabState[]> => {
     const restored: TabState[] = [];
     for (const filePath of paths) {
-      // Dedicated-view tabs (canvas/drawing/pdf) carry no text content; they
-      // load their own files. Restore them by kind, not by reading as markdown.
+      // Dedicated-view tabs (canvas/drawing/pdf, a picture, a video or sound
+      // file) carry no text content; they load their own files. Restore them
+      // by kind, not by reading as markdown.
       let kind: TabState["kind"];
       if (isDrawingFile(filePath)) kind = "drawing";
       else if (filePath.endsWith(".canvas")) kind = "canvas";
       else if (isPdfFile(filePath)) kind = "pdf";
       else if (isImageFile(filePath)) kind = "image";
+      else if (playerKind(filePath)) kind = "media";
       else if (isBaseFile(filePath)) kind = "base";
       if (kind) {
         restored.push({ filePath, content: "", savedContent: "", kind });
@@ -1151,6 +1155,7 @@ function Home() {
     else if (filePath.endsWith(".canvas")) kind = "canvas";
     else if (isPdfFile(filePath)) kind = "pdf";
     else if (isImageFile(filePath)) kind = "image";
+    else if (playerKind(filePath)) kind = "media";
     else if (isBaseFile(filePath)) kind = "base";
 
     if (kind) {
@@ -3172,6 +3177,9 @@ function Home() {
             <BaseView filePath={currentTab.filePath} vaultPath={activeVault.path} onOpenFile={openFile} />
           ) : currentTab.kind === "image" ? (
             <ImageViewer filePath={currentTab.filePath} />
+          ) : currentTab.kind === "media" ? (
+            // The key: each file gets a viewer of its own, which starts out loading.
+            <MediaViewer key={currentTab.filePath} filePath={currentTab.filePath} />
           ) : currentTab.kind === "pdf" && activeVault ? (
             <PDFViewer
               filePath={currentTab.filePath}

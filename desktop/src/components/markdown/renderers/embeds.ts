@@ -1,5 +1,5 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
-import { markdownToHTML } from "@/lib/markdown-to-html";
+import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
 import {
   embedTitle,
   extractEmbedSection,
@@ -7,7 +7,8 @@ import {
   truncateEmbed,
   type ParsedEmbed,
 } from "@/lib/embed-utils";
-import { localImageTag, localMediaTag, vaultImagePath } from "./images";
+import { localImageTag, vaultImagePath } from "./images";
+import { localMediaTag, playerOrNote } from "./media-player";
 import { baseEmbedTag, scheduleBaseEmbeds } from "./base-block";
 import { loadVaultIndex } from "@/lib/vault-index";
 import { linkOpenTag } from "./links";
@@ -302,6 +303,15 @@ function renderEmbeddedMarkdown(markdown: string, vaultPath: string, notePath: s
     return localImageTag(absolute, alt.replace(/&quot;/g, '"').replace(/&amp;/g, "&"), "", "md-embed-img");
   });
 
+  // So are sound and video: a player that reads the file when it is started.
+  html = html.replace(MEDIA_ELEMENT, (all, kind: "audio" | "video", src: string, label: string) => {
+    const name = unescapeHtml(label) || unescapeHtml(src).split("/").pop() || "";
+    if (/^(https?:|data:|file:)/i.test(src)) return playerOrNote(all, name);
+    const absolute = vaultImagePath(vaultPath, notePath, unescapeHtml(src));
+    if (!absolute) return playerOrNote(all, name);
+    return localMediaTag(absolute, kind, name);
+  });
+
   if (hiddenLines > 0) {
     html += `<div class="embed-truncated">… ${hiddenLines} more lines</div>`;
   }
@@ -398,6 +408,7 @@ export const embedRenderer: InlineRenderer = {
             to,
             html: localMediaTag(path, embed.kind, embed.file),
             className: `md-embed-wrapper md-embed-${embed.kind}`,
+            media: "player",
           });
         }
         continue;
@@ -457,6 +468,8 @@ export const embedRenderer: InlineRenderer = {
             to,
             html: noteEmbedHtml(embed, body, note.filePath),
             className: "md-embed-wrapper md-embed-block",
+            // A note with a recording or a video in it: see `media` in types.ts.
+            ...(/ data-local-media="|<(video|audio) /.test(body) ? { media: "inside" as const } : {}),
           });
           continue;
         }

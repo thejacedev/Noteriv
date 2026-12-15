@@ -3,7 +3,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::Manager;
@@ -89,6 +89,55 @@ pub async fn fs_read_binary_file(app: tauri::AppHandle, file_path: String) -> Op
     }
     let bytes = fs::read(&file_path).ok()?;
     Some(B64.encode(bytes))
+}
+
+/// The most one call of [`fs_read_binary_chunk`] hands over. A caller that
+/// asks for more gets this much and asks again.
+const MAX_CHUNK_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+pub struct BinaryChunk {
+    /// The bytes that were read, as base64. Empty at or past the end.
+    base64: String,
+    /// The size of the whole file.
+    size: u64,
+}
+
+/// Up to `length` bytes of a file from `offset` on, and the file's size.
+fn read_chunk(path: &Path, offset: u64, length: u64) -> io::Result<(Vec<u8>, u64)> {
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    if offset >= size || length == 0 {
+        return Ok((Vec::new(), size));
+    }
+    file.seek(SeekFrom::Start(offset))?;
+    let wanted = length.min(MAX_CHUNK_BYTES).min(size - offset);
+    let mut bytes = Vec::with_capacity(wanted as usize);
+    file.take(wanted).read_to_end(&mut bytes)?;
+    Ok((bytes, size))
+}
+
+/// A piece of a file.
+///
+/// A video or a recording is read through this, piece by piece. Read whole
+/// ([`fs_read_binary_file`]), a large file is held several times over on its
+/// way to the page: the bytes, their base64, the message that carries it and
+/// the page's copy of each.
+#[tauri::command]
+pub async fn fs_read_binary_chunk(
+    app: tauri::AppHandle,
+    file_path: String,
+    offset: u64,
+    length: u64,
+) -> Option<BinaryChunk> {
+    if !allowed(&app, &file_path) {
+        return None;
+    }
+    let (bytes, size) = read_chunk(Path::new(&file_path), offset, length).ok()?;
+    Some(BinaryChunk {
+        base64: B64.encode(bytes),
+        size,
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -857,7 +906,7 @@ pub struct CopyInput {
 
 #[tauri::command]
 pub async fn fs_copy_file(app: tauri::AppHandle, args: CopyInput) -> bool {
-    // A picture dropped onto a window may be copied from, and that is all
+    // A file dropped onto a window may be copied from, and that is all
     // that may be done with it: it is not in the scope the other commands ask.
     let source_ok = app.state::<AppState>().scope.is_copy_source(Path::new(&args.src));
     if !source_ok {
@@ -896,6 +945,31 @@ pub async fn fs_write_binary_file(app: tauri::AppHandle, args: WriteBinaryInput)
         let _ = fs::create_dir_all(parent);
     }
     fs::write(path, bytes).is_ok()
+}
+
+/// Add bytes to the end of a file. The file has to be there already: its
+/// first piece is written by the command that creates it.
+fn append_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new().append(true).open(path)?;
+    file.write_all(bytes)
+}
+
+/// Add a piece to the end of a file that [`fs_write_binary_file`] began.
+///
+/// The page is handed what is in a pasted file, and on Windows in a dropped
+/// one, and not where it is on the disk. A video saved from there goes over
+/// in pieces, so that it is never in one message.
+#[tauri::command]
+pub async fn fs_append_binary_file(app: tauri::AppHandle, args: WriteBinaryInput) -> bool {
+    if !allowed(&app, &args.file_path) {
+        return false;
+    }
+    let _guard = lock_file_mutations();
+    let bytes = match B64.decode(args.base64.as_bytes()) {
+        Ok(b) => b,
+        Err(_) => return false,
+    };
+    append_bytes(Path::new(&args.file_path), &bytes).is_ok()
 }
 
 // ============================================================
@@ -1564,6 +1638,91 @@ mod knowledge_tests {
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&outside);
+    }
+}
+
+#[cfg(test)]
+mod chunk_tests {
+    use super::{append_bytes, read_chunk, MAX_CHUNK_BYTES};
+    use std::fs;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "noteriv-chunks-{}-{name}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_file_read_in_pieces_is_the_file() {
+        let dir = scratch("read");
+        let path = dir.join("clip.mp4");
+        let bytes: Vec<u8> = (0..10_000u32).map(|n| (n % 251) as u8).collect();
+        fs::write(&path, &bytes).unwrap();
+
+        let mut read = Vec::new();
+        loop {
+            let (piece, size) = read_chunk(&path, read.len() as u64, 3_000).unwrap();
+            assert_eq!(size, 10_000);
+            if piece.is_empty() {
+                break;
+            }
+            assert!(piece.len() <= 3_000);
+            read.extend(piece);
+        }
+        assert_eq!(read, bytes);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_piece_past_the_end_is_empty_and_still_tells_the_size() {
+        let dir = scratch("past-end");
+        let path = dir.join("clip.mp4");
+        fs::write(&path, b"abcdef").unwrap();
+
+        assert_eq!(read_chunk(&path, 6, 10).unwrap(), (Vec::new(), 6));
+        assert_eq!(read_chunk(&path, 100, 10).unwrap(), (Vec::new(), 6));
+        assert_eq!(read_chunk(&path, 0, 0).unwrap(), (Vec::new(), 6));
+        assert_eq!(read_chunk(&path, 4, 10).unwrap(), (b"ef".to_vec(), 6));
+        assert!(read_chunk(&dir.join("missing.mp4"), 0, 10).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_call_hands_over_no_more_than_the_limit() {
+        let dir = scratch("limit");
+        let path = dir.join("big.bin");
+        let file = fs::File::create(&path).unwrap();
+        // A file with nothing written to it takes no room on the disk.
+        file.set_len(MAX_CHUNK_BYTES + 1_000).unwrap();
+        drop(file);
+
+        let (piece, size) = read_chunk(&path, 0, u64::MAX).unwrap();
+        assert_eq!(piece.len() as u64, MAX_CHUNK_BYTES);
+        assert_eq!(size, MAX_CHUNK_BYTES + 1_000);
+        let (rest, _) = read_chunk(&path, MAX_CHUNK_BYTES, u64::MAX).unwrap();
+        assert_eq!(rest.len(), 1_000);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pieces_are_added_to_the_end_of_a_file_that_is_there() {
+        let dir = scratch("append");
+        let path = dir.join("clip.mp4");
+
+        // Nothing is made by an append: the first piece has its own command.
+        assert!(append_bytes(&path, b"abc").is_err());
+        assert!(!path.exists());
+
+        fs::write(&path, b"abc").unwrap();
+        append_bytes(&path, b"def").unwrap();
+        append_bytes(&path, b"").unwrap();
+        append_bytes(&path, b"g").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"abcdefg");
+        let _ = fs::remove_dir_all(dir);
     }
 }
 

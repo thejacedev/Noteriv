@@ -12,10 +12,12 @@ import {
   type FileCardKind,
 } from "@/lib/canvas-utils";
 import { extractEmbedSection, truncateEmbed } from "@/lib/embed-utils";
-import { markdownToHTML } from "@/lib/markdown-to-html";
+import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
+import { sizeInWords } from "@/lib/media-files";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { extractHeadings } from "@/lib/toc-utils";
 import { localImageTag } from "@/components/markdown/renderers/images";
+import { localMediaTag, noSupport, playerOrNote, systemPlays, unloadPlayers } from "@/components/markdown/renderers/media-player";
 import { CardChrome, cardColor, stopPointer, type CardHandlers } from "./CardChrome";
 import { readFileBytes, useObjectUrl, useSeen } from "./media";
 
@@ -75,10 +77,23 @@ function noteHtml(markdown: string, vaultPath: string): string {
     return localImageTag(absolute, alt.replace(/&quot;/g, '"').replace(/&amp;/g, "&"), "", "md-embed-img");
   });
 
+  // So are sound and video: a player that reads the file when it is started.
+  html = html.replace(MEDIA_ELEMENT, (all, kind: "audio" | "video", src: string, label: string) => {
+    const plain = (text: string) => text.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+    const name = plain(label) || plain(src).split("/").pop() || "";
+    if (/^(https?:|data:|file:)/i.test(src)) return playerOrNote(all, name);
+    return localMediaTag(`${vaultPath}/${plain(src)}`, kind, name);
+  });
+
   if (hiddenLines > 0) {
     html += `<div class="embed-truncated">… ${hiddenLines} more lines</div>`;
   }
   return sanitizeHtml(html);
+}
+
+/** True for a press inside a sound or video player of a note. */
+function onPlayer(target: EventTarget): boolean {
+  return target instanceof Element && target.closest(".md-media, video, audio") !== null;
 }
 
 function NoteBody({
@@ -96,6 +111,13 @@ function NoteBody({
     [text, anchor]
   );
   const html = useMemo(() => (section ? noteHtml(section, vaultPath) : ""), [section, vaultPath]);
+  const body = useRef<HTMLDivElement | null>(null);
+
+  // The card goes away: a player in its note lets go of its file first.
+  useEffect(() => {
+    const element = body.current;
+    return () => unloadPlayers(element);
+  }, [html]);
 
   if (text === undefined) return <div className="canvas-card-status">Loading…</div>;
   if (text === null) return <div className="canvas-card-status">This note could not be read.</div>;
@@ -106,7 +128,12 @@ function NoteBody({
 
   return (
     <div
+      ref={body}
       className="canvas-card-note embed-content"
+      // A press on a player in the note is for the player: its start button,
+      // its line, its volume. It does not drag the card or open the note.
+      onPointerDown={(e) => { if (onPlayer(e.target)) stopPointer(e); }}
+      onDoubleClick={(e) => { if (onPlayer(e.target)) e.stopPropagation(); }}
       // A link in the note must not take the app's own window to that page.
       onClick={(e) => {
         const link = (e.target as HTMLElement).closest("a");
@@ -139,13 +166,20 @@ function ImageBody({ absolutePath, seen, name }: { absolutePath: string; seen: b
  */
 function MediaBody({ absolutePath, kind, name }: { absolutePath: string; kind: "audio" | "video"; name: string }) {
   const [wanted, setWanted] = useState(false);
-  const { url, failed } = useObjectUrl(absolutePath, wanted);
+  const { url, failed, tooLarge } = useObjectUrl(absolutePath, wanted);
   const player = useRef<HTMLMediaElement | null>(null);
 
   // The press on Play is what asked for the file, so start once it is here.
+  // When the card goes away, the player lets go of its copy of the file.
+  const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (url) player.current?.play().catch(() => {});
+    const element = box.current;
+    return () => unloadPlayers(element);
   }, [url]);
+
+  // Where nothing can be played, a player that is started stops the whole window.
+  if (!systemPlays()) return <div className="canvas-card-status">{noSupport(name)}</div>;
 
   if (!url) {
     return (
@@ -153,22 +187,31 @@ function MediaBody({ absolutePath, kind, name }: { absolutePath: string; kind: "
         <button
           type="button"
           className="canvas-card-button"
-          disabled={wanted && !failed}
+          disabled={wanted && !failed && tooLarge === null}
           onPointerDown={stopPointer}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => setWanted(true)}
         >
-          {failed ? "Could not be read" : wanted ? "Loading…" : kind === "audio" ? "Play sound" : "Play video"}
+          {failed
+            ? "Could not be read"
+            : tooLarge !== null
+              ? `Too large to play here (${sizeInWords(tooLarge)})`
+              : wanted
+                ? "Loading…"
+                : kind === "audio"
+                  ? "Play sound"
+                  : "Play video"}
         </button>
       </div>
     );
   }
   return (
-    <div className="canvas-card-media" onPointerDown={stopPointer} onDoubleClick={(e) => e.stopPropagation()}>
+    <div ref={box} className="canvas-card-media" onPointerDown={stopPointer} onDoubleClick={(e) => e.stopPropagation()}>
       {kind === "audio" ? (
         <audio ref={(el) => { player.current = el; }} controls src={url} title={name} />
       ) : (
-        <video ref={(el) => { player.current = el; }} controls src={url} title={name} />
+        // "metadata": told to take in all of it, the player makes a second copy of the file for itself.
+        <video ref={(el) => { player.current = el; }} controls preload="metadata" src={url} title={name} />
       )}
     </div>
   );

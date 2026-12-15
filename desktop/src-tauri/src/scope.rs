@@ -31,8 +31,8 @@ pub struct PathScope {
     /// Exactly the paths the user picked — never their children. See
     /// [`PathScope::is_openable`] for why this set is not the one above.
     openable: Mutex<HashSet<PathBuf>>,
-    /// Image files the user dropped onto a window during this session. They
-    /// may be copied from and nothing else: see
+    /// Pictures, recordings and videos the user dropped onto a window during
+    /// this session. They may be copied from and nothing else: see
     /// [`PathScope::is_copy_source`].
     dropped: Mutex<HashSet<PathBuf>>,
 }
@@ -55,7 +55,8 @@ impl PathScope {
         }
     }
 
-    /// Record an image file the user dropped onto a window.
+    /// Record a picture, a recording or a video the user dropped onto a
+    /// window.
     ///
     /// Dropping a file on the app is a choice of that file, as picking it in a
     /// dialog is, so the editor may copy it into the vault. That is all the
@@ -64,15 +65,16 @@ impl PathScope {
     /// written, deleted or opened through any other command. It is narrower
     /// than [`grant`](Self::grant) in two more ways. Only a file counts,
     /// because a dropped folder would hand over everything under it. And only
-    /// an image counts, the one kind of file a drop is used for (the list is
-    /// the editor's, `IMAGE_EXTENSIONS` in `src/lib/image-insert.ts`).
+    /// the kinds of file a drop is used for count: the ones the editor shows
+    /// in a note (the list is the editor's, `DROP_EXTENSIONS` in
+    /// `src/lib/image-insert.ts`).
     ///
     /// Returns whether the file was recorded.
-    pub fn grant_dropped_image(&self, path: &Path) -> bool {
+    pub fn grant_dropped_media(&self, path: &Path) -> bool {
         let resolved = resolve(path);
         // The name is checked after links are followed: `photo.png` may point
         // at any file.
-        if !is_comparable(&resolved) || !has_image_extension(&resolved) || !resolved.is_file() {
+        if !is_comparable(&resolved) || !has_dropped_extension(&resolved) || !resolved.is_file() {
             return false;
         }
         if in_user_data_dir(&resolved) {
@@ -88,7 +90,7 @@ impl PathScope {
     }
 
     /// True when a file may be copied from: any path that
-    /// [`is_allowed`](Self::is_allowed), or an image the user dropped onto a
+    /// [`is_allowed`](Self::is_allowed), or a file the user dropped onto a
     /// window this session.
     pub fn is_copy_source(&self, path: &Path) -> bool {
         if self.is_allowed(path) {
@@ -183,14 +185,18 @@ fn in_user_data_dir(target: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// The kinds of picture the editor shows. Kept the same as `IMAGE_EXTENSIONS`
-/// in `src/lib/image-insert.ts`.
-const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"];
+/// The kinds of file the editor shows in a note: pictures, then videos, then
+/// sound. Kept the same as `DROP_EXTENSIONS` in `src/lib/image-insert.ts`.
+const DROPPED_EXTENSIONS: [&str; 18] = [
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp",
+    "mp4", "webm", "mov", "mkv", "ogv",
+    "mp3", "wav", "m4a", "ogg", "flac", "3gp",
+];
 
-fn has_image_extension(path: &Path) -> bool {
+fn has_dropped_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .map(|ext| DROPPED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
 }
 
@@ -287,7 +293,7 @@ mod tests {
         let _ = fs::write(&image, "x");
         let scope = PathScope::default();
         assert!(!scope.is_copy_source(&image));
-        assert!(scope.grant_dropped_image(&image));
+        assert!(scope.grant_dropped_media(&image));
         assert!(scope.is_copy_source(&image));
         // Not readable, writable or deletable through the other commands,
         // and not something to hand to the opener.
@@ -297,6 +303,28 @@ mod tests {
         let beside = root.join("notes.md");
         let _ = fs::write(&beside, "x");
         assert!(!scope.is_copy_source(&beside));
+    }
+
+    #[test]
+    fn dropped_video_or_recording_can_be_copied_from_and_nothing_else() {
+        let root = tmp("dropped-video");
+        let scope = PathScope::default();
+        for name in ["Holiday.MP4", "screen.webm", "clip.mov", "film.mkv", "old.ogv", "tune.mp3", "voice.m4a", "take.flac"] {
+            let file = root.join(name);
+            let _ = fs::write(&file, "x");
+            assert!(!scope.is_copy_source(&file), "{name} before the drop");
+            assert!(scope.grant_dropped_media(&file), "{name}");
+            assert!(scope.is_copy_source(&file), "{name}");
+            assert!(!scope.is_allowed(&file), "{name}");
+            assert!(!scope.is_openable(&file), "{name}");
+        }
+        // A kind of file the editor has no use for is still refused.
+        for name in ["film.avi", "setup.exe", "notes.txt", "clip.mp4.sh"] {
+            let file = root.join(name);
+            let _ = fs::write(&file, "x");
+            assert!(!scope.grant_dropped_media(&file), "{name}");
+            assert!(!scope.is_copy_source(&file), "{name}");
+        }
     }
 
     #[test]
@@ -320,9 +348,9 @@ mod tests {
         let _ = fs::write(&key, "x");
         let missing = root.join("gone.png");
         let scope = PathScope::default();
-        assert!(!scope.grant_dropped_image(&folder));
-        assert!(!scope.grant_dropped_image(&key));
-        assert!(!scope.grant_dropped_image(&missing));
+        assert!(!scope.grant_dropped_media(&folder));
+        assert!(!scope.grant_dropped_media(&key));
+        assert!(!scope.grant_dropped_media(&missing));
         assert!(!scope.is_copy_source(&inside));
         assert!(!scope.is_copy_source(&key));
     }
@@ -337,7 +365,7 @@ mod tests {
         let _ = fs::remove_file(&link);
         std::os::unix::fs::symlink(&secret, &link).unwrap();
         let scope = PathScope::default();
-        assert!(!scope.grant_dropped_image(&link));
+        assert!(!scope.grant_dropped_media(&link));
         assert!(!scope.is_copy_source(&secret));
         assert!(!scope.is_copy_source(&link));
     }
