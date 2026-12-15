@@ -127,6 +127,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Graph View | `Ctrl+G` |
 | Toggle Backlinks | -- |
 | Toggle Tag Pane | -- |
+| Toggle Bookmarks Pane | -- |
 | Calendar View | -- |
 | Toggle Focus Mode | `Ctrl+Shift+D` |
 | Note History | -- |

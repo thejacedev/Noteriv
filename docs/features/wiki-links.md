@@ -188,6 +188,15 @@ Sound, video and PDF files can be embedded as well (desktop app, after 2.4.13):
 
 A player does not read its file until you first use it, so a note with many recordings still opens quickly. Whether a file plays depends on the formats your system can play.
 
+Since 3.2.0:
+
+- A sound or video file can be embedded the markdown way too, as in `![](demo.mp4)`, with its path written as for a picture.
+- A file is read in pieces, so a large one does not hold up the window. A file of up to 512 MB plays. A larger one is named with its size and is not read.
+- The players also show inside an embedded note. A PDF export names the file where the player would be.
+- A sound or video file opens in a tab of its own when you click it in the file list. A file over 64 MB waits there for a press on its start button.
+- Sound and video files dropped onto a note are saved and embedded as pictures are. See [Pasting and Dropping Images](../editor/live-mode.md#pasting-and-dropping-images).
+- The AppImage cannot play sound or video. It brings nothing to play them with, and says so where the player would be. Up to 3.1.0 it could freeze when a note showed a player. The `.deb` and `.rpm` packages use the formats your system can play.
+
 These files are found the way embedded images are: by their path inside the vault, or by name from anywhere in it. If two files share a name, the one in the shallowest folder is used.
 
 An embed can also name its file by a path from the note it is written in, the way a [wiki-link](#how-resolution-works) can:

@@ -205,6 +205,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Insert Table | Insert a markdown table |
 | Toggle Backlinks | Show or hide the links panel (backlinks, unlinked mentions, outgoing links, possible links) |
 | Toggle Tag Pane | Show or hide the tag pane |
+| Toggle Bookmarks Pane | Show or hide the bookmarks panel (since 3.2.0) |
 | Note Composer | Open the note merge/split tool |
 | File Recovery | Browse and restore file snapshots |
 | Export as PDF | Export the current note to PDF |

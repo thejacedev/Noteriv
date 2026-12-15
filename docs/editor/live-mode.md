@@ -63,7 +63,7 @@ You can put a picture into a note without writing the link yourself (after 3.0.3
 Things to know:
 
 - The picture is written as `![](attachments/photo.png)`. When it ends its line, the cursor moves to a new line below it, so that the picture shows at once.
-- These kinds of file are taken: `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` and `.bmp`. Other files in a drop are left out.
+- These kinds of file are taken: `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` and `.bmp`. Since 3.2.0 a drop also takes sound files (`.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.3gp`) and video files (`.mp4`, `.webm`, `.mov`, `.mkv`, `.ogv`), which get a [player](../features/wiki-links.md#embedding-with) in the note. Other files in a drop are left out.
 - A dropped file keeps its name, with spaces turned into dashes and brackets removed so that the link works: `my cat (1).png` becomes `my-cat-1.png`. If the folder already has a file of that name, a number is added, as in `photo-1.png`. No file is written over.
 - A file that is already in the vault is not copied. The link points to it where it is.
 - If the clipboard holds text as well as a picture, as it does for cells copied from a spreadsheet, the text is pasted.

@@ -204,7 +204,9 @@ If a file cannot be read, the card says so, for example `This note could not be 
 
 To open a card's file in Noteriv, click the **Open** button in the title bar, double-click the card, or right-click it and choose **Open**. The file opens the way it does from the file list: a note in the editor, a PDF in the [PDF viewer](./pdf-viewer.md), an image in the image view.
 
-A file that Noteriv has no view for is opened as text. If the file cannot be read as text, nothing happens. This is the case for sound and video files, so **Open** does nothing on their cards.
+A sound or video file opens in a tab with a player (since 3.2.0). Up to 3.1.0 **Open** does nothing on their cards.
+
+A file that Noteriv has no view for is opened as text. If the file cannot be read as text, nothing happens.
 
 The file opens as a whole. A card that shows one heading or one page of a PDF does not open the file at that heading or page.
 

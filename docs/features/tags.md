@@ -65,13 +65,15 @@ The tag pane is a sidebar panel that shows every tag in your vault as a navigabl
 
 ### Opening the Pane
 
-Open the tag pane from the command palette (`Ctrl+Shift+P`, search for "Toggle Tag Pane") or from the sidebar panel selector.
+Click the **Tags** button, a `#`, in the ribbon on the left edge of the window (since 3.2.0). The button is lit while the pane is open, and a second click closes it. You can also run **Toggle Tag Pane** from the command palette (`Ctrl+Shift+P`), or click a tag in a note, as described under [Clicking a Tag in a Note](#clicking-a-tag-in-a-note).
+
+Versions up to 3.1.0 have no button for the pane. There it opens from the command palette only, and the [bookmarks panel](./bookmarks.md#bookmarks-panel) opens with it.
 
 ### Layout
 
 The pane has three sections:
 
-1. **Header.** Shows the label "Tags" and the total number of unique tags in the vault. Three action buttons sit on the right: expand all, collapse all, and refresh.
+1. **Header.** Shows the label "Tags" and the total number of unique tags in the vault. The buttons on the right are expand all, collapse all, refresh and, since 3.2.0, an X that closes the pane.
 
 2. **Filter input.** A search field for filtering the tag tree. Type a substring to narrow the list. Only tags (or tag branches) that contain the filter string are shown. A clear button appears when the filter is active.
 
@@ -83,6 +85,16 @@ The pane has three sections:
 - **Click the chevron** (or click a parent tag that has children) to expand or collapse the branch.
 - **Expand All / Collapse All** buttons in the header toggle the entire tree at once.
 - **Refresh** rescans the vault. The tag pane scans automatically when it becomes visible or the vault changes, but you can force a refresh if you have just edited tags.
+
+### Clicking a Tag in a Note
+
+In Live and View mode a click on a tag in a note opens the tag pane at that tag (since 3.2.0). The tag is selected, the tags above a nested tag are opened, and the notes that carry it are listed under it.
+
+- In Live mode the click does not put the cursor in the tag. To edit a tag, click beside it or move into it with the arrow keys.
+- A tag you typed a moment ago may not be saved yet. The pane then says that no saved note has it. Click the tag again once the note is saved.
+- Tags inside an embedded note, on a canvas card and on a published page are plain text and cannot be clicked.
+
+Up to 3.1.0 a click on a tag does nothing.
 
 ### Sorting
 

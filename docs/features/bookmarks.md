@@ -40,11 +40,15 @@ A heading bookmark finds its heading by its text. If you reword the heading, rem
 
 ## Bookmarks Panel
 
-The bookmarks panel is on the right side of the window. It is shown whenever the vault has at least one bookmark or group, and also while the tag pane is open. With no bookmarks and no groups it is hidden, and it comes back when you add a bookmark.
+The bookmarks panel is on the right side of the window. Open and close it with the **Bookmarks** button, a star, in the ribbon on the left edge of the window, or with **Toggle Bookmarks Pane** in the command palette (`Ctrl+Shift+P`). The X in the panel's header closes it too. All three are there since 3.2.0.
+
+Until you open or close the panel yourself, it shows itself whenever the vault has at least one bookmark or group, and is hidden when there are none. Once you have opened or closed it by hand, it stays that way, also after a restart. While it is closed, a line in the status bar tells you that a bookmark was added or removed.
+
+In versions up to 3.1.0 the panel cannot be opened or closed. It is shown whenever the vault has a bookmark or a group, and also while the tag pane is open, where an empty panel could take half the window.
 
 ### Layout
 
-The header shows a star, the label "Bookmarks", the number of bookmarks, and a **+** button for making a group.
+The header shows a star, the label "Bookmarks", the number of bookmarks, a **+** button for making a group and, since 3.2.0, an X that closes the panel.
 
 Each bookmark is a row with:
 

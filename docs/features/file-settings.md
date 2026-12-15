@@ -41,7 +41,7 @@ It is not used when you right-click a folder in the file list and choose **New F
 
 ## Unique Notes
 
-The command **Create New Unique Note** makes an empty note named after the current date and time, to the minute, and opens it. The name has the form `YYYYMMDDHHmm`:
+The command **Create New Unique Note** makes a note named after the current date and time and opens it. Unless you change it, the name has the form `YYYYMMDDHHmm`:
 
 ```text
 202611131045.md
@@ -49,7 +49,33 @@ The command **Create New Unique Note** makes an empty note named after the curre
 
 That is 13 November 2026 at 10:45, in your computer's local time. If a note with that name already exists in the folder, the next free minute is used: `202611131046`, and so on.
 
-The note is created where **New notes go** says. The command has no default shortcut. Run it from the command palette (`Ctrl+Shift+P`), or give it a shortcut in Settings > Shortcuts.
+Run it with the **New unique note** button in the ribbon on the left edge of the window (since 3.2.0), or from the command palette (`Ctrl+Shift+P`). The command has no default shortcut. You can give it one in Settings > Shortcuts.
+
+Three settings in Settings > General say how a unique note is made (since 3.2.0):
+
+| Setting | What it does |
+|---|---|
+| **Unique note name** | How the name is written from the date and time. The row shows what the format gives right now |
+| **Folder for unique notes** | A folder inside the vault, such as `Zettel`. It is created if it does not exist. Leave it empty and a unique note goes where **New notes go** says |
+| **Template for unique notes** | A note inside the vault whose text a unique note starts with, such as `Templates/Zettel`. Leave it empty for an empty note |
+
+The name is written the way Obsidian writes it. `YYYY` is the year, `MM` the month, `DD` the day, `HH` the hour, `mm` the minute and `ss` the second. Text in `[brackets]` is kept as it is:
+
+| Unique note name | A note made on 13 November 2026 at 10:45 |
+|---|---|
+| `YYYYMMDDHHmm` | `202611131045.md` |
+| `YYYY-MM-DD HHmm` | `2026-11-13 1045.md` |
+| `[Zettel] YYYYMMDDHHmm` | `Zettel 202611131045.md` |
+
+Things to know:
+
+- A character that a file name cannot hold, such as `/` or `:`, becomes a dash. An empty box means `YYYYMMDDHHmm`.
+- If the name is taken, the next free minute is used. A format that does not show the minute, such as `YYYY-MM-DD`, gets a number instead: `2026-11-13-2`.
+- The template's variables are filled in as they are by [Insert Template](./templates.md): `{{title}}` is the new note's name, `{{date}}` the date, and so on.
+- If the template is not found, the note is still made, empty, and the status bar says that the template was not found.
+- The command line's `noteriv unique` and the `noteriv://` link that does the same follow these settings too. Text given with `--content` takes the place of the template.
+
+Versions up to 3.1.0 have no button and none of the three settings. There a unique note is always empty, named `YYYYMMDDHHmm`, and created where **New notes go** says.
 
 ## Attachment Folder
 
