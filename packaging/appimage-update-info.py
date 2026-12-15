@@ -23,8 +23,16 @@ also checks that the AppImage kept its name and that its desktop entry is the
 one the .deb has plus the version line, because the tool that adds the line
 writes the whole entry anew.
 
-It runs the AppImage with --appimage-extract to read the desktop entry, and
-needs `dpkg-deb` to read the .deb's.
+Last, it checks the icon a manager shows for the AppImage: .DirIcon at its
+top, a link that the packing tool points at one of the icons under
+usr/share/icons. Which one it picks has changed from one build to the next with
+the same source: the 3.2.0 release got the 32 x 32 one and looked blurry
+(#64), while the rehearsal of the same commit got 128 x 128. Linux builds are
+given only the large icons (src-tauri/tauri.linux.conf.json), and this fails a
+build whose icon is smaller than MIN_ICON pixels.
+
+It runs the AppImage with --appimage-extract to read the desktop entry and the
+icon, and needs `dpkg-deb` to read the .deb's.
 """
 
 import argparse
@@ -46,6 +54,8 @@ OWNER, NAME = REPO.split("/", 1)
 # where * stands for the version.
 UPDATE_INFORMATION = f"gh-releases-zsync|{OWNER}|{NAME}|latest|Noteriv_*_amd64.AppImage.zsync"
 DESKTOP_ENTRY = "usr/share/applications/Noteriv.desktop"
+# The icon of 3.1.0 and older, which a manager scales down well.
+MIN_ICON = 128
 
 
 def fail(message):
@@ -114,6 +124,35 @@ def appimage_entry(appimage):
         return top.read_text(), top.is_symlink()
 
 
+def appimage_icon(appimage):
+    """Where .DirIcon at the top of the AppImage leads, and the size of that picture."""
+    with tempfile.TemporaryDirectory() as work:
+        for pattern in (".DirIcon", "*.png", "usr/share/icons/*"):
+            subprocess.run(
+                [str(appimage.resolve()), "--appimage-extract", pattern],
+                cwd=work, check=True, stdout=subprocess.DEVNULL,
+                env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"},
+            )
+        root = pathlib.Path(work, "squashfs-root").resolve()
+        icon = root / ".DirIcon"
+        if not icon.is_symlink() and not icon.is_file():
+            fail(f"{appimage.name} has no .DirIcon at its top")
+        # Follow the links one by one, so that one leading out of the AppImage is caught.
+        for _ in range(10):
+            if not icon.is_symlink():
+                break
+            icon = (icon.parent / os.readlink(icon)).resolve(strict=False)
+            if not icon.is_relative_to(root):
+                fail(f".DirIcon in {appimage.name} leads out of the AppImage")
+        if not icon.is_file():
+            fail(f".DirIcon in {appimage.name} leads to {icon.relative_to(root)}, which is not in the AppImage")
+        head = icon.read_bytes()[:24]
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+            fail(f".DirIcon in {appimage.name} leads to {icon.relative_to(root)}, which is not a PNG picture")
+        width, height = struct.unpack(">II", head[16:24])
+        return icon.relative_to(root), width, height
+
+
 def deb_entry(deb):
     data = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(deb)], check=True, stdout=subprocess.PIPE).stdout
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
@@ -179,6 +218,16 @@ def main():
             f"AppImage: {rest}\n.deb:     {package}"
         )
     print(f"{appimage.name}: desktop entry is the .deb's plus {version_line}" + (" (a link to the one under usr/)" if linked else ""))
+
+    # 4. The icon a manager shows.
+    path, width, height = appimage_icon(appimage)
+    if min(width, height) < MIN_ICON:
+        fail(
+            f"The icon of {appimage.name} is {path}, {width} x {height} pixels, and looks blurry when a manager "
+            f"shows it larger. It should be at least {MIN_ICON} x {MIN_ICON}. Did a small icon get back into "
+            "the Linux icon list (src-tauri/tauri.linux.conf.json)?"
+        )
+    print(f"{appimage.name}: icon is {path}, {width} x {height} pixels")
 
 
 if __name__ == "__main__":
