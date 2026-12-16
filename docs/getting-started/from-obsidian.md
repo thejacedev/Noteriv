@@ -43,6 +43,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | YAML frontmatter (properties) | Kept. Shown above the note as typed values you can edit: text, list, number, checkbox, date, date and time (after 2.4.13). The YAML is folded in live mode and hidden in view mode. See [Properties](/features/properties) |
 | Property types | Kept per vault in `.noteriv/types.json` (after 2.4.13). `.obsidian/types.json` is not read, so choose the types again. `tags`, `aliases` and `cssclasses` are always lists |
 | All properties view | The **Toggle All Properties** command lists every property with its type and the number of notes that have it (after 2.4.13). See [All Properties Panel](/features/properties#all-properties-panel) |
+| File properties view | The **Toggle Note Properties** command or the ribbon button shows the open note's properties in a side panel (since 3.3.0). See [Note Properties Panel](/features/properties#note-properties-panel) |
 | Bases: `.base` files, `base` code blocks and `![[file.base]]` embeds | Shown as tables, cards and lists, with filters, formulas, sorting, grouping and summaries (after 2.4.13). Views of other kinds are shown as tables, and there is no visual editor: a base is changed as YAML text. See [Bases](/views/bases) |
 | Callouts (`> [!note]`) | Work |
 | `==Highlights==`, task lists, tables, footnotes | Work |

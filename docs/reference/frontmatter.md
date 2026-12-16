@@ -87,7 +87,7 @@ Gives the note other names. A link written with an alias, such as `[[AI]]`, open
 due: 2026-04-15
 ```
 
-Sets a due date for the note. The date should be in `YYYY-MM-DD` format. The calendar view counts the note among the things due on that day. The field is also commonly used with dataview queries to build task lists and project timelines:
+Sets a due date for the note. The date should be in `YYYY-MM-DD` format. The [calendar](../views/calendar-view.md) counts the note among the things due on that day. The field is also commonly used with dataview queries to build task lists and project timelines:
 
 ````markdown
 ```dataview

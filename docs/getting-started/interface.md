@@ -99,6 +99,8 @@ Several panels can appear in the sidebar area, toggled via keyboard shortcuts or
 - **Footnotes panel** -- Lists the footnotes of the current note. Click one to jump to it. Open it with the "Toggle Footnotes" command. See [Footnotes](../features/footnotes.md).
 - **Tag pane** -- Shows all tags used across your vault in a hierarchical tree. Click a tag to see all notes that use it.
 - **All properties panel** -- Lists every property used in the vault, with its type and the number of notes that have it. Open it with the "Toggle All Properties" command. See [Properties](../features/properties.md#all-properties-panel).
+- **Note properties panel** -- Shows the open note's properties beside it, in place of the editor above the note. Open it with the properties button in the ribbon or the "Toggle Note Properties" command. See [Properties](../features/properties.md#note-properties-panel).
+- **Calendar** -- A month of the vault: daily notes and due tasks as dots, a click opens a day's daily note, and the day's notes and tasks are listed below. Open it with the calendar button in the ribbon or the "Toggle Calendar" command. See [Daily Notes](../features/daily-notes.md#calendar).
 - **Trash panel** -- Browse soft-deleted notes and restore them. Deleted notes are kept in `.noteriv/trash/`.
 
 ## Editor area
@@ -131,7 +133,6 @@ Some file types and features open specialized views in the editor area instead o
 - **Drawing editor** -- `.drawing` files open a drawing canvas with pencil, shapes, arrows, text, and eraser tools.
 - **PDF viewer** -- PDF files open with inline annotation tools (highlight, underline, note).
 - **Graph view** (`Ctrl+G`) -- An interactive force-directed graph showing how notes connect through wiki-links.
-- **Calendar view** -- A month calendar that shows daily notes and tasks with due dates.
 - **Slide presentation** -- Present any note as slides, split by `---` horizontal rules.
 - **Web page reader** -- The "Open the Web Page Reader" command shows the readable article of a web page in place of the tab in front, and can save it as a note. It is a reader, not a browser: the page is never run. See [Web Page Reader](../features/web-reader.md).
 

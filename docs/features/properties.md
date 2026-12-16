@@ -7,7 +7,7 @@ order: 20
 
 Properties are the named values at the top of a note, such as its tags, a status or a due date. They are stored in the note as YAML frontmatter, between two lines of `---`. Noteriv shows them above the note as a list of values that you edit in place, each with a type: text, list, number, checkbox, date, or date and time.
 
-This page describes the desktop app. The properties editor, property types and the All properties panel were added after 2.4.13. Versions up to 2.4.13 do not have them.
+This page describes the desktop app. The properties editor, property types and the All properties panel were added after 2.4.13. Versions up to 2.4.13 do not have them. The Note properties panel was added in 3.3.0.
 
 For the YAML itself and the properties Noteriv reads, see [Frontmatter](../reference/frontmatter.md).
 
@@ -23,6 +23,7 @@ The properties editor is shown above the text of a note that has a properties bl
 | Board notes | Not shown |
 | The right pane of a [split](../editor/split-editor.md) | Not shown. The editor belongs to the note in the left pane |
 | A [pop-out window](./pop-out-windows.md) | Not shown |
+| While the [Note properties panel](#note-properties-panel) is open | Not shown. The panel shows the properties instead |
 
 ### Layout
 
@@ -232,6 +233,22 @@ Noteriv never rewrites a block it cannot read. To put it right, unfold the block
 ### Headings
 
 The outline panel, the table of contents and the **Bookmark the Heading Under the Cursor** command skip the properties block. A line such as `# written by hand` in the YAML is a comment, not a heading of the note.
+
+## Note Properties Panel
+
+The Note properties panel shows the properties of the open note in a panel on the right side of the window, instead of above the note. Open it with the properties button in the ribbon, or run **Toggle Note Properties** from the command palette. The button or the command closes it again. Noteriv remembers whether it was open and shows it again at the next start.
+
+The panel holds the same editor as the one above the note: the type button, the name, the value and the X on each row, and **Add property** at the bottom. Everything in [Properties Editor](#properties-editor) applies, with these differences:
+
+- **While the panel is open, the editor above the note is not shown.** The properties move to the panel. Close the panel to have them above the note again.
+- **It works in every mode**, Source mode too.
+- **It is never folded.** It has no header to click.
+- **It shows Add property for a note with no properties**, so you can start a properties block from the panel.
+- **Add Property to the Open Note** opens the name box in the panel, and leaves Source mode as it is.
+
+The panel follows the note in front, or the left pane of a split. For a board, a canvas, a PDF or another file that is not a note, it says why it has nothing to show. A note whose YAML is not valid gets the same message as above the note.
+
+An edit in the panel is an ordinary edit of the note: `Ctrl+Z` in the note undoes it.
 
 ## All Properties Panel
 

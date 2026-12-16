@@ -214,7 +214,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Start Presentation | Present the current note as slides |
 | Plugin Manager | Browse and manage plugins |
 | CSS Snippets | Manage CSS snippets |
-| Calendar View | Open the month calendar |
+| Toggle Calendar | Show or hide the calendar beside the notes (since 3.3.0; before, Calendar View opened it as a dialog) |
 | New Board | Create a new board file |
 | New Drawing | Create a new drawing file |
 | Insert TOC | Insert a table of contents |
@@ -238,6 +238,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Unfold All Headings and Lists | Unfold everything that is folded in the current note |
 | Add Property to the Open Note | Add a property in the properties editor above the note |
 | Toggle All Properties | Show or hide the panel that lists every property in the vault |
+| Toggle Note Properties | Show or hide the open note's properties in a side panel (since 3.3.0) |
 | Manage Workspace Layouts | Save, load, rename and delete workspace layouts |
 | Save Workspace Layout | Save what is on screen over the current layout, or open the layouts window when there is none |
 | Create New Base | Create a `.base` file that lists the notes of the vault |

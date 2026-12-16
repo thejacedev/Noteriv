@@ -9,7 +9,7 @@ Daily notes give you a quick way to capture thoughts, tasks, and logs for the cu
 
 ## Opening Today's Note
 
-Press `Ctrl+D` (or `Cmd+D` on macOS) to open the daily note for the current date. If the file already exists, it opens in the editor. If it does not, Noteriv creates a new empty file with the appropriate name and opens it.
+Press `Ctrl+D` (or `Cmd+D` on macOS) to open the daily note for the current date. If the file already exists, it opens in the editor. If it does not, Noteriv creates it with the date as its heading and opens it.
 
 You can also trigger this action from the command palette (`Ctrl+Shift+P`, search for "Open Daily Note").
 
@@ -27,44 +27,48 @@ This format sorts chronologically in any file browser and avoids locale-dependen
 
 ## Storage Location
 
-Noteriv checks for a folder named `DailyNotes/` in the vault root. If it exists, daily notes are created inside it:
+Daily notes are created in a folder named `Daily/` in the vault root. Noteriv makes the folder the first time it needs it:
 
 ```
 vault/
-  DailyNotes/
+  Daily/
     2025-11-03.md
     2025-11-04.md
 ```
 
-If no `DailyNotes/` folder exists, daily notes are created in the vault root:
+Daily notes you already have elsewhere in the vault, such as in the vault root or another folder, are not moved. The [calendar](#calendar) finds a note named for a day in any folder.
 
-```
-vault/
-  2025-11-03.md
-  2025-11-04.md
-```
+## Calendar
 
-You can create the `DailyNotes/` folder at any time by right-clicking in the sidebar and selecting "New Folder". Existing daily notes in the vault root will not be moved automatically -- only newly created notes use the folder.
+The calendar is a panel on the right side of the window that shows a month of your vault. It stays open beside your notes while you work. Up to 3.2.1 the calendar was a dialog that closed after each pick.
 
-## Calendar View
+Open it with the calendar button in the ribbon, or run **Toggle Calendar** from the command palette (`Ctrl+Shift+P`). The button or the command closes it again. Noteriv remembers whether it was open and shows it again at the next start.
 
-The calendar view provides a visual overview of your daily notes. It renders a standard month grid where each day cell can show:
+### What a Day Shows
 
-- **A dot indicator** on days that have a daily note file.
-- **Task counts** if any notes contain tasks with `@due(YYYY-MM-DD)` dates that fall on that day.
-- **Today highlighting** to mark the current date.
+- **A dot in the accent colour** on a day that has a daily note: a note named for that day, `YYYY-MM-DD.md`, in any folder.
+- **A green dot** (the theme's green) on a day that something is due: a task with `@due(YYYY-MM-DD)`, or a note whose `due` property is that day.
+- **Today** in the accent colour, and the selected day with an outline.
+- **A shaded day** for the daily note that is open in the editor.
 
-### Opening the Calendar
+Days of the previous and next month fill the first and last rows, dimmed.
 
-Open the calendar from the command palette (`Ctrl+Shift+P`, search for "Calendar View") or from the sidebar panel selector.
+### Picking a Day
 
-### Navigation
+Click a day to select it. If the day has a daily note, the note opens. Under the month the panel lists what the day holds:
 
-Use the left and right arrows in the calendar header to move between months. Clicking a day cell that has a daily note opens that note. Clicking a day without a note creates a new daily note for that date and opens it.
+- **Notes** -- the notes whose name starts with the day, such as `2025-11-03.md` or `2025-11-03 Meeting.md`.
+- **Due** -- the notes whose `due` property is the day and the tasks due that day. Click a task to open its note at the task's line. A finished task is crossed out.
 
-### Week Start
+A day without a daily note has a **Create the daily note** button. It makes `Daily/YYYY-MM-DD.md` with the date as its heading and opens it. A click on such a day never makes a note by itself.
 
-The calendar defaults to Sunday as the first day of the week. The week headers update accordingly, showing `Sun Mon Tue Wed Thu Fri Sat` or `Mon Tue Wed Thu Fri Sat Sun` depending on the setting.
+### Moving Between Months
+
+The arrows beside the month name show the previous and the next month. **Today** goes back to this month and selects today. The week starts on Sunday.
+
+### Keeping Up to Date
+
+The calendar reads the vault once when it opens. After that it reads again only the notes that change, whether you edit them in Noteriv or something else changes them on disk, such as a sync. When a folder is renamed, moved or deleted, it reads only the notes in that folder.
 
 ## Templates for Daily Notes
 
@@ -96,7 +100,7 @@ Daily notes work well as a home for tasks. Noteriv recognizes the standard check
 - [x] Deploy staging build
 ```
 
-Tasks with `@due(YYYY-MM-DD)` annotations are picked up by the calendar view and displayed as counts on the relevant day. This gives you a forward-looking view of what is due without leaving the calendar.
+Tasks with `@due(YYYY-MM-DD)` annotations are picked up by the calendar: the day they are due gets a green dot, and selecting the day lists them. This gives you a forward-looking view of what is due without leaving your notes.
 
 ## Frontmatter
 
@@ -112,7 +116,7 @@ mood: productive
 Frontmatter fields are indexed by the [Dataview](./dataview.md) engine, so you can query across daily notes:
 
 ```dataview
-TABLE mood FROM "DailyNotes" WHERE mood != "" SORT BY file.name DESC LIMIT 30
+TABLE mood FROM "Daily" WHERE mood != "" SORT BY file.name DESC LIMIT 30
 ```
 
 This returns a table of your last 30 daily notes that have a `mood` field.
@@ -125,6 +129,6 @@ All daily notes are regular Markdown files, so they appear in Quick Open (`Ctrl+
 
 - **Use daily notes as an inbox.** Capture everything quickly during the day, then move structured content to permanent notes later.
 - **Link to project notes.** Add wiki-links like `[[project-alpha]]` in your daily note to create a trail of context. The backlinks panel on the project note will then show every daily note that mentioned it.
-- **Review weekly.** Scroll through the calendar view to see which days had notes and which did not. Gaps can be informative.
+- **Review weekly.** Step through the months in the calendar to see which days had notes and which did not. Gaps can be informative.
 - **Keep a consistent structure.** Using the same template for every daily note makes it easy to scan them later.
 - **Tag daily notes.** Adding `#daily` in the body or frontmatter lets you query all daily notes via the tag pane or dataview without relying on the folder name.

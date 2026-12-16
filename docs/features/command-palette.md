@@ -128,7 +128,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Toggle Backlinks | -- |
 | Toggle Tag Pane | -- |
 | Toggle Bookmarks Pane | -- |
-| Calendar View | -- |
+| Toggle Calendar | -- |
 | Toggle Focus Mode | `Ctrl+Shift+D` |
 | Note History | -- |
 | Toggle Lint Warnings | `Ctrl+Shift+L` |
@@ -140,6 +140,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Fold All Headings and Lists | -- |
 | Unfold All Headings and Lists | -- |
 | Toggle All Properties | -- |
+| Toggle Note Properties | -- |
 | Manage Workspace Layouts | -- |
 | Save Workspace Layout | -- |
 | Open the Note in a New Window | -- |

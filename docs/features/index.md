@@ -27,7 +27,7 @@ The links panel shows how the open note is connected: the notes that link to it,
 
 ### [Daily Notes](./daily-notes.md)
 
-Press `Ctrl+D` to open or create today's note. Daily notes are named with the `YYYY-MM-DD.md` format and stored in a `DailyNotes/` folder if one exists, otherwise in the vault root. A calendar view shows dots on days that have daily notes.
+Press `Ctrl+D` to open or create today's note. Daily notes are named with the `YYYY-MM-DD.md` format and stored in a `Daily/` folder. The calendar beside your notes shows dots on days that have daily notes.
 
 ### [Templates](./templates.md)
 

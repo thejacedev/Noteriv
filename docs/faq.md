@@ -133,7 +133,7 @@ Yes. The template system lets you create reusable note templates and insert them
 
 ### Can I use Noteriv as a daily journal?
 
-Absolutely. The daily notes feature creates a new note for each day in a `Daily/` folder with the filename `YYYY-MM-DD.md`. Open the calendar view to navigate between days visually, or use the command palette to jump to today's note. The MCP server also supports daily notes, so AI assistants can create and read your journal entries.
+Absolutely. The daily notes feature creates a new note for each day in a `Daily/` folder with the filename `YYYY-MM-DD.md`. Open the calendar beside your notes to move between days visually, or use the command palette to jump to today's note. The MCP server also supports daily notes, so AI assistants can create and read your journal entries.
 
 ### What happens if I delete a note accidentally?
 

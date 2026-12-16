@@ -25,13 +25,13 @@ Activate it by adding `board: true` to a note's frontmatter, or by naming the fi
 
 See [Board View](./board-view.md) for details.
 
-### Calendar View
+### Calendar
 
-The calendar view provides a monthly grid that ties into your daily notes and task due dates. Blue dots mark days that have a daily note; yellow dots mark days with tasks due. Click any day to open or create the corresponding daily note.
+The calendar is a panel beside your notes that shows a month of your vault. A dot in the accent colour marks a day with a daily note; a green dot marks a day that something is due. Click a day to open its daily note and see what it holds.
 
-Open it from the ribbon or the command palette.
+Open it from the ribbon or with **Toggle Calendar** in the command palette.
 
-See [Calendar View](./calendar-view.md) for details.
+See [Calendar](./calendar-view.md) for details.
 
 ### Slide Presentation
 
@@ -89,8 +89,8 @@ For Markdown files, you can switch between the standard editor and specialized v
 
 There are three general ways to open a view:
 
-1. **Ribbon sidebar**: Icons along the left rail for graph view, calendar view, and creating new canvases or drawings.
-2. **Command palette** (`Ctrl+Shift+P`): Search for a view's command -- "Graph View", "Calendar View", "New Canvas / Whiteboard", "Create New Base", "New Drawing", "Start Presentation".
+1. **Ribbon sidebar**: Icons along the left rail for graph view, the calendar, and creating new canvases or drawings.
+2. **Command palette** (`Ctrl+Shift+P`): Search for a view's command -- "Graph View", "Toggle Calendar", "New Canvas / Whiteboard", "Create New Base", "New Drawing", "Start Presentation".
 3. **File explorer**: Click a `.canvas`, `.base`, `.drawing`, or `.pdf` file to open it in the appropriate view. Board files open automatically in the board view.
 
 ## Keyboard Shortcuts

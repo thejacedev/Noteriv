@@ -182,11 +182,11 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - Tags as colored pills, due date badges
 - Auto-saves every 5 seconds; switch to Source mode for the raw markdown
 
-**Calendar view.** A month calendar of your daily notes and tasks with due dates.
+**Calendar.** A month of your daily notes and due dates, in a panel beside your notes.
 
-- Blue dots for daily notes, green dots for due tasks
-- Click a day to see its notes and tasks, double-click to open or create its daily note
-- Month navigation and a "Today" button, from the ribbon or the command palette
+- A dot in the accent colour for daily notes, a green dot for days something is due
+- Click a day to open its daily note and see its notes and tasks; a button makes a missing daily note
+- Month navigation and a "Today" button; open it from the ribbon or the command palette
 
 </details>
 
@@ -560,7 +560,8 @@ desktop/
 │   │   ├── PluginManager.tsx    Plugin browser + installer
 │   │   ├── CSSSnippets.tsx      Snippet editor + community
 │   │   ├── DrawingEditor.tsx    Canvas drawing editor (pencil, shapes, arrows, text, eraser)
-│   │   ├── CalendarView.tsx     Month calendar with daily notes + tasks
+│   │   ├── CalendarPanel.tsx    Month calendar panel with daily notes + tasks
+│   │   ├── NotePropertiesPanel.tsx  The open note's properties in a side panel
 │   │   ├── BoardView.tsx        Drag-and-drop task board
 │   │   ├── DataviewBlock.tsx    Vault query result renderer
 │   │   ├── PublishPreview.tsx   HTML export preview + multi-note publish

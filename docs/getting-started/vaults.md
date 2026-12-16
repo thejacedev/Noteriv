@@ -155,4 +155,4 @@ Each vault stores its own customizations in the `.noteriv/` directory:
 - **Use wiki-links liberally.** Linking notes together with `[[double brackets]]` is more powerful than folder hierarchy for discovering connections. The graph view and backlinks panel help you navigate these connections.
 - **Use tags for cross-cutting categories.** Folders enforce a single hierarchy. Tags like `#project/alpha` and `#status/in-progress` let you categorize notes along multiple dimensions.
 - **Keep templates in a dedicated folder.** When you use `Ctrl+T` to insert a template, Noteriv looks for files in a Templates folder.
-- **Let daily notes accumulate.** Daily notes in a `Daily/` folder serve as a chronological log. Use the calendar view to browse them by date.
+- **Let daily notes accumulate.** Daily notes in a `Daily/` folder serve as a chronological log. Use the calendar beside your notes to browse them by date.

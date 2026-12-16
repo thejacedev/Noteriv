@@ -144,7 +144,7 @@ Due dates use the `@due(YYYY-MM-DD)` syntax. When present, the date is displayed
 
 Only this form is read as a due date. Anything else, such as `@due(friday)`, stays in the card text. To change a card's date, type the new `@due(...)` into the card text: it takes the place of the old one.
 
-Due dates also appear in the calendar view as yellow dots on the corresponding day, creating a bridge between board and calendar workflows.
+Due dates also appear on the [calendar](./calendar-view.md) as a green dot on their day, and the card is listed when you click that day.
 
 ## Other Annotations
 
