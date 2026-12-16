@@ -38,7 +38,7 @@ These field names are common in Noteriv vaults. Some of them have a meaning of t
 title: My Note Title
 ```
 
-A title for the note, kept as an ordinary property. Noteriv does not use it as the name of the note: the sidebar, search results, the links panel and the graph view show the file name. You can show it as a column in a dataview query:
+A title for the note, kept as an ordinary property. Noteriv does not use it as the name of the note: search results, the links panel and the graph view show the file name. The file list shows the file name too, unless **Show titles in the file list** is on in Settings > General: then it shows the title. See [Titles in the File List](../features/file-list.md#titles-in-the-file-list). You can show it as a column in a dataview query:
 
 ````markdown
 ```dataview

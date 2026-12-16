@@ -273,12 +273,39 @@ Things to know:
 
 While the vault is being read, the panel says `Reading the vault…`. If no note has properties, it says so and points to the **Add Property to the Open Note** command.
 
+## Created and Modified
+
+Noteriv can fill in two properties for you: `created`, the date and time a note was made, and `modified`, the date and time it was last saved with changes. Go to Settings > General and switch on **Fill in created and modified**. It is off by default. The setting was added after 3.3.1.
+
+With the setting on:
+
+- **A new note gets both.** This covers the new-note button and `Ctrl+N`, **Create New Unique Note**, **New File** in a folder's menu in the file list, daily notes, a note made from a section by the [Note Composer](./note-composer.md), a web page saved from the [reader](./web-reader.md) and a note made by `noteriv new` on the [command line](../reference/command-line.md). A value the note already has, for example a `created` that a template wrote, is kept.
+- **Saving a note with changes sets `modified`.** This covers `Ctrl+S`, auto-save, **Save** in the [close dialog](../getting-started/interface.md#closing-tabs-with-unsaved-changes) and a [pop-out window](./pop-out-windows.md). A note that has no properties block gets one at the top, holding `modified`.
+
+The values are a date and a time to the minute, in your computer's time zone, in the form the properties editor uses for **Date and time**:
+
+```yaml
+created: 2026-12-16T09:35
+modified: 2026-12-16T14:02
+```
+
+How it behaves:
+
+- **Only a save that changes the note sets `modified`.** Saving a note that has no changes leaves it as it is, so opening and reading notes changes nothing.
+- **The rest of the block stays as written.** The `modified` line is changed as the properties editor would change it, so comments, the order of the properties and Windows line endings are kept. See [What an Edit Keeps](#what-an-edit-keeps).
+- **What you are typing is not disturbed.** The new date is put into the note in the editor as well, without moving the cursor. `Ctrl+Z` undoes your typing, not the date. In live mode, a properties block that a save adds to a note is folded, as it is when a note is loaded.
+- **A new note opens with the cursor at the end of its text**, below its properties, so text you type at once goes into the note, not into the block. This also holds with the setting off, for a note made from a template that has properties.
+- **Some files are left alone:** boards, files that are not Markdown (such as `.txt`), notes whose properties block is not valid YAML (see [Invalid YAML](#invalid-yaml)), and notes whose block holds something other than named values, such as a list or a line of text between two `---` lines.
+- **Only saves of the text you edit count.** Changes Noteriv makes by itself, such as links updated when another note is renamed, and changes that sync brings in, do not set `modified`. Neither do `noteriv append` and `noteriv create`, which write the file without the app, so a note made by `noteriv create` gets no `created` either. Notes you never save keep the properties they have: the setting does not add them to every note at once.
+- **The names are fixed.** The properties are always `created` and `modified`.
+
 ## Properties Elsewhere
 
 - **Search.** `[status]` finds notes that have a property, and `[status:done]` finds notes where it has a value. See [Search Queries](./search.md#search-queries).
 - **Bases.** A base lists notes together with their properties. See [Bases](../views/bases.md).
 - **Dataview.** A `dataview` block can show and filter by simple `name: value` properties. See [Dataview](./dataview.md).
 - **Links and tags.** `aliases` gives a note other names for links, and `tags` adds tags. See [Note Aliases](./wiki-links.md#note-aliases) and [Tags](./tags.md).
+- **The file list.** With **Show titles in the file list** on, a note with a `title` property is listed under its title. See [Titles in the File List](./file-list.md#titles-in-the-file-list).
 
 ## Tips
 

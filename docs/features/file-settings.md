@@ -15,7 +15,7 @@ These settings decide where new notes go, where attachments are saved, which fil
 | Deleted files | Move to Noteriv's trash, Move to the system trash | Move to Noteriv's trash |
 | Excluded files | One pattern per line | Empty |
 
-The same section has **Reveal the open note**, described in [File List](./file-list.md#reveal-the-open-note), **New link format** and **Use \[\[Wikilinks\]\]**, described under [Link Format](./wiki-links.md#link-format), and **Open web links in the reader**, described in [Web Page Reader](./web-reader.md).
+The same section has **Reveal the open note** and **Show titles in the file list**, described in [File List](./file-list.md), **Fill in created and modified**, described in [Properties](./properties.md#created-and-modified), **New link format** and **Use \[\[Wikilinks\]\]**, described under [Link Format](./wiki-links.md#link-format), and **Open web links in the reader**, described in [Web Page Reader](./web-reader.md).
 
 ## Where New Notes Go
 
