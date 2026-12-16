@@ -89,6 +89,7 @@ export type HotkeyAction =
   | "toggleFootnotes"
   | "addProperty"
   | "toggleAllProperties"
+  | "toggleNoteProperties"
   | "manageWorkspaces"
   | "newBase"
   | "importNotes"
@@ -184,7 +185,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "pluginManager", label: "Plugin Manager", keys: "", category: "View" },
   { action: "cssSnippets", label: "CSS Snippets", keys: "", category: "View" },
   // New features
-  { action: "calendarView", label: "Calendar View", keys: "", category: "View" },
+  { action: "calendarView", label: "Toggle Calendar", keys: "", category: "View" },
   { action: "newBoard", label: "New Board", keys: "", category: "File" },
   { action: "insertDrawing", label: "New Drawing", keys: "", category: "Edit" },
   { action: "insertToc", label: "Insert Table of Contents", keys: "", category: "Edit" },
@@ -215,6 +216,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "toggleFootnotes", label: "Toggle Footnotes", keys: "", category: "View" },
   { action: "addProperty", label: "Add Property to the Open Note", keys: "", category: "Edit" },
   { action: "toggleAllProperties", label: "Toggle All Properties", keys: "", category: "View" },
+  { action: "toggleNoteProperties", label: "Toggle Note Properties", keys: "", category: "View" },
   { action: "manageWorkspaces", label: "Manage Workspace Layouts", keys: "", category: "View" },
   { action: "newBase", label: "Create New Base", keys: "", category: "File" },
   { action: "importNotes", label: "Import Notes from Another App", keys: "", category: "File" },

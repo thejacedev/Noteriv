@@ -9784,3 +9784,233 @@ body {
 .md-img-resize-handle.s { bottom: -5px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
 .md-img-resize-handle.e { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
 .md-img-resize-handle.w { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+
+/* ─── Calendar beside the notes (issue 65) ─── */
+
+.cal-panel {
+  width: 272px;
+  min-width: 272px;
+}
+
+.cal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 12px;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.cal-month {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cal-nav-btn,
+.cal-today-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cal-nav-btn {
+  width: 24px;
+}
+
+.cal-today-btn {
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.cal-nav-btn:hover,
+.cal-today-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cal-weekday {
+  padding: 2px 0 4px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cal-day {
+  height: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.cal-day:hover {
+  background: var(--bg-hover);
+}
+
+.cal-day-out {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.cal-day-today {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cal-day-selected {
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The daily note open in the editor. */
+.cal-day-open {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.cal-dots {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.cal-dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
+.cal-dot-note {
+  background: var(--accent);
+}
+
+.cal-dot-due {
+  background: var(--green);
+}
+
+.cal-legend {
+  display: flex;
+  gap: 12px;
+  margin: 8px 2px 0;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.cal-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-details {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.cal-details-date {
+  margin: 0 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cal-section {
+  margin-bottom: 10px;
+}
+
+.cal-section-title {
+  margin: 0 2px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cal-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.cal-item:hover {
+  background: var(--bg-hover);
+}
+
+.cal-task {
+  color: var(--text-primary);
+}
+
+.cal-task-box {
+  flex-shrink: 0;
+  color: var(--yellow);
+}
+
+.cal-task-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.cal-task-done .cal-task-box {
+  color: var(--green);
+}
+
+.cal-quiet {
+  margin: 0 2px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.cal-create {
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cal-create:hover {
+  text-decoration: underline;
+}

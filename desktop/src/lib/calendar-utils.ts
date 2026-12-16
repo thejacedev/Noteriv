@@ -142,3 +142,103 @@ export function getWeekdayHeaders(weekStartMonday: boolean = false): string[] {
   if (weekStartMonday) return [...days.slice(1), days[0]];
   return days;
 }
+
+/** What one note puts on the calendar. */
+export interface NoteDates {
+  filePath: string;
+  /** The note's name without its extension. */
+  name: string;
+  /** The day the note is the daily note of: its name is that day, YYYY-MM-DD. */
+  dailyDate: string | null;
+  /** The day its name starts with, as in "2026-12-15 Meeting". */
+  nameDate: string | null;
+  /** The day of its own `due` property. */
+  dueDate: string | null;
+  /** Its tasks that have a @due(YYYY-MM-DD). */
+  dueTasks: TaskItem[];
+}
+
+const NOTE_EXTENSION = /\.(md|markdown)$/i;
+
+/** Whether a path is a note the calendar reads. */
+export function isCalendarNote(filePath: string): boolean {
+  return NOTE_EXTENSION.test(filePath);
+}
+
+/**
+ * A path the same file always gives, whichever way its slashes lean (and,
+ * where names ignore case, whatever its case), so a changed file is found again.
+ */
+export function noteKey(filePath: string, caseless: boolean): string {
+  const slashes = filePath.replace(/\\/g, "/");
+  return caseless ? slashes.toLocaleLowerCase() : slashes;
+}
+
+/** Read the dates out of one note. */
+export function readNoteDates(filePath: string, content: string): NoteDates {
+  const fileName = filePath.split(/[\\/]/).pop() ?? filePath;
+  const name = fileName.replace(NOTE_EXTENSION, "");
+  const daily = name.match(/^(\d{4}-\d{2}-\d{2})$/);
+  const named = name.match(/^(\d{4}-\d{2}-\d{2})/);
+  // Notes may have Windows line endings on disk.
+  const text = content.replace(/\r\n?/g, "\n");
+  return {
+    filePath,
+    name,
+    dailyDate: daily ? daily[1] : null,
+    nameDate: named ? named[1] : null,
+    dueDate: extractFrontmatterDue(text),
+    dueTasks: extractTasks(text, filePath).filter((task) => task.dueDate !== null),
+  };
+}
+
+/** The dots of the calendar: daily notes, and how many things are due on each day. */
+export function summarizeCalendar(notes: Iterable<NoteDates>): {
+  dailyNotes: Map<string, string>;
+  dueByDate: Map<string, number>;
+} {
+  const dailyNotes = new Map<string, string>();
+  const dueByDate = new Map<string, number>();
+  const count = (date: string) => dueByDate.set(date, (dueByDate.get(date) ?? 0) + 1);
+  // In path order, so the same vault always gives the same daily note for a day.
+  const sorted = [...notes].sort((a, b) => (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0));
+  for (const note of sorted) {
+    if (note.dailyDate && !dailyNotes.has(note.dailyDate)) dailyNotes.set(note.dailyDate, note.filePath);
+    if (note.dueDate) count(note.dueDate);
+    for (const task of note.dueTasks) if (task.dueDate) count(task.dueDate);
+  }
+  return { dailyNotes, dueByDate };
+}
+
+/** What a day holds: the notes named for it, the notes due on it, and the tasks due on it. */
+export function dayContents(
+  notes: Iterable<NoteDates>,
+  date: string
+): { named: NoteDates[]; dueNotes: NoteDates[]; tasks: TaskItem[] } {
+  const named: NoteDates[] = [];
+  const dueNotes: NoteDates[] = [];
+  const tasks: TaskItem[] = [];
+  for (const note of notes) {
+    if (note.nameDate === date) named.push(note);
+    if (note.dueDate === date) dueNotes.push(note);
+    for (const task of note.dueTasks) if (task.dueDate === date) tasks.push(task);
+  }
+  const byName = (a: NoteDates, b: NoteDates) => a.name.localeCompare(b.name);
+  named.sort(byName);
+  dueNotes.sort(byName);
+  tasks.sort((a, b) => a.filePath.localeCompare(b.filePath) || a.line - b.line);
+  return { named, dueNotes, tasks };
+}
+
+/** The notes without those inside a folder, given by its noteKey. The same map when there are none. */
+export function withoutNotesUnder<T>(notes: Map<string, T>, folderKey: string): Map<string, T> {
+  const prefix = folderKey.endsWith("/") ? folderKey : `${folderKey}/`;
+  let next: Map<string, T> | null = null;
+  for (const key of notes.keys()) {
+    if (key.startsWith(prefix)) {
+      next ??= new Map(notes);
+      next.delete(key);
+    }
+  }
+  return next ?? notes;
+}

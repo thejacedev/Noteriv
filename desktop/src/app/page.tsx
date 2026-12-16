@@ -20,6 +20,7 @@ import TemplatePicker from "@/components/TemplatePicker";
 import BookmarksPanel from "@/components/BookmarksPanel";
 import PropertiesEditor from "@/components/PropertiesEditor";
 import AllPropertiesPanel from "@/components/AllPropertiesPanel";
+import NotePropertiesPanel from "@/components/NotePropertiesPanel";
 import WorkspacesModal from "@/components/WorkspacesModal";
 import BaseView from "@/components/BaseView";
 import { addText, freeNoteName, headingLine, linkWriteQuestion, type AppRequest } from "@/lib/app-requests";
@@ -47,7 +48,7 @@ import AudioRecorder from "@/components/AudioRecorder";
 import AttachmentManager from "@/components/AttachmentManager";
 import PluginManagerModal from "@/components/PluginManager";
 import CSSSnippets from "@/components/CSSSnippets";
-import CalendarView from "@/components/CalendarView";
+import CalendarPanel from "@/components/CalendarPanel";
 import DataviewBlock from "@/components/DataviewBlock";
 import { isBoardContent, isBoardFile, createBoardContent } from "@/lib/board-utils";
 import { isDrawingFile, generateDrawingName, createEmptyDrawing, serializeDrawing } from "@/lib/drawing-utils";
@@ -144,6 +145,10 @@ import type { EditorView } from "@codemirror/view";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
 const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
+/** Where the app keeps whether the open note's properties are shown in a side panel (issue 66). */
+const NOTE_PROPERTIES_PANE_KEY = "noteriv-note-properties-pane";
+/** Where the app keeps whether the calendar is shown beside the notes (issue 65). */
+const CALENDAR_PANE_KEY = "noteriv-calendar-pane";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 // The pop-out holds an editor, which cannot be loaded where there is no page to draw on.
@@ -351,6 +356,14 @@ function Home() {
   const [addPropertyRequest, setAddPropertyRequest] = useState(0);
   const [addPropertyFor, setAddPropertyFor] = useState<string | null>(null);
   const [showAllProperties, setShowAllProperties] = useState(false);
+  // The open note's properties in a side panel instead of above the note (issue 66). Remembered between starts.
+  const [showNoteProperties, setShowNoteProperties] = useState(false);
+  const showNotePropertiesPane = useCallback((shown: boolean) => {
+    setShowNoteProperties(shown);
+    try {
+      localStorage.setItem(NOTE_PROPERTIES_PANE_KEY, shown ? "open" : "closed");
+    } catch {}
+  }, []);
   // Saved layouts ("workspaces") of the vault, from .noteriv/workspaces.json.
   const [layoutStore, setLayoutStore] = useState<LayoutStore>(EMPTY_LAYOUTS);
   const layoutsLoadedFor = useRef<string | null>(null);
@@ -364,7 +377,14 @@ function Home() {
   const [showCSSSnippets, setShowCSSSnippets] = useState(false);
 
   // New features
-  const [showCalendarView, setShowCalendarView] = useState(false);
+  // The calendar beside the notes (issue 65). Remembered between starts.
+  const [showCalendar, setShowCalendar] = useState(false);
+  const showCalendarPane = useCallback((shown: boolean) => {
+    setShowCalendar(shown);
+    try {
+      localStorage.setItem(CALENDAR_PANE_KEY, shown ? "open" : "closed");
+    } catch {}
+  }, []);
   const [focusMode, setFocusMode] = useState(false);
   const [showFlashcards, setShowFlashcards] = useState(false);
   const [showCollab, setShowCollab] = useState(false);
@@ -681,6 +701,10 @@ function Home() {
       try {
         const pane = localStorage.getItem(BOOKMARKS_PANE_KEY);
         if (pane === "open" || pane === "closed") setBookmarksPane(pane === "open");
+      } catch {}
+      try {
+        setShowNoteProperties(localStorage.getItem(NOTE_PROPERTIES_PANE_KEY) === "open");
+        setShowCalendar(localStorage.getItem(CALENDAR_PANE_KEY) === "open");
       } catch {}
 
       // Load platform
@@ -1365,8 +1389,10 @@ function Home() {
       showBookmarks ? "bookmarks" : "",
       showAllProperties ? "properties" : "",
       showLintPanel ? "lint" : "",
+      showNoteProperties ? "note properties" : "",
+      showCalendar ? "calendar" : "",
     ].filter(Boolean),
-  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel]);
+  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar]);
 
   const saveLayoutAs = useCallback((name: string) => {
     if (!bookmarksVault) return;
@@ -1403,6 +1429,8 @@ function Home() {
     if (layout.panels.includes("bookmarks")) setBookmarksPane(true);
     setShowAllProperties(layout.panels.includes("properties"));
     setShowLintPanel(layout.panels.includes("lint"));
+    showNotePropertiesPane(layout.panels.includes("note properties"));
+    showCalendarPane(layout.panels.includes("calendar"));
     changeLayouts((store) => (store.active === name ? store : { ...store, active: name }));
     setShowWorkspaces(false);
     const missing = layout.openTabs.length - restoredTabs.length;
@@ -1411,7 +1439,7 @@ function Home() {
         ? `Loaded the layout "${name}"; ${missing} of its ${missing === 1 ? "notes is" : "notes are"} no longer there`
         : `Loaded the layout "${name}"`
     );
-  }, [layoutStore, bookmarksVault, saveDirtyTabs, readTabs, changeLayouts, showStatusNote]);
+  }, [layoutStore, bookmarksVault, saveDirtyTabs, readTabs, changeLayouts, showStatusNote, showNotePropertiesPane, showCalendarPane]);
 
   const openBookmark = useCallback((bookmark: Bookmark) => {
     if (bookmark.kind === "file") {
@@ -2738,7 +2766,7 @@ function Home() {
       slidePresentation: () => setShowSlidePresentation(true),
       pluginManager: () => setShowPluginManager(true),
       cssSnippets: () => setShowCSSSnippets(true),
-      calendarView: () => setShowCalendarView(true),
+      calendarView: () => showCalendarPane(!showCalendar),
       vaultInsights: () => setShowVaultInsights(true),
       newBoard: handleNewBoard,
       newCanvas: handleNewCanvas,
@@ -2768,12 +2796,18 @@ function Home() {
       toggleFootnotes: () => setShowFootnotes((f) => !f),
       addProperty: () => {
         if (!currentTab || currentTab.kind) return;
-        if (viewMode === "source") setViewMode("live");
-        setPropertiesCollapsed(false);
-        setAddPropertyFor(currentTab.filePath);
+        // The side panel works in every view and is never folded. The editor
+        // above the note is not shown in Source, and not for a note without
+        // properties unless it is asked for.
+        if (!showNoteProperties) {
+          if (viewMode === "source") setViewMode("live");
+          setPropertiesCollapsed(false);
+          setAddPropertyFor(currentTab.filePath);
+        }
         setAddPropertyRequest((n) => n + 1);
       },
       toggleAllProperties: () => setShowAllProperties((p) => !p),
+      toggleNoteProperties: () => showNotePropertiesPane(!showNoteProperties),
       newBase: () => { void handleNewBase(); },
       importNotes: () => setShowImport(true),
       openWebReader: () => { if (webReaderUrl === null) setWebReaderUrl(""); },
@@ -2791,7 +2825,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action]?.();
-  }, [handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark]);
+  }, [handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
 
   // ============================================================
   // Recent commands handler
@@ -3080,7 +3114,12 @@ function Home() {
                   <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
-              <button className="ribbon-btn" title="Calendar view" onClick={() => setShowCalendarView(true)}>
+              <button
+                className={`ribbon-btn${showCalendar ? " ribbon-btn-active" : ""}`}
+                title="Calendar"
+                aria-pressed={showCalendar}
+                onClick={() => showCalendarPane(!showCalendar)}
+              >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <rect x="2" y="3" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
                   <path d="M2 7h12" stroke="currentColor" strokeWidth="1.2" />
@@ -3122,6 +3161,18 @@ function Home() {
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6L8 2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                </svg>
+              </button>
+              {/* The open note's properties beside it (issue 66): a list of names and values. */}
+              <button
+                className={`ribbon-btn${showNoteProperties ? " ribbon-btn-active" : ""}`}
+                title="Note properties"
+                aria-pressed={showNoteProperties}
+                onClick={() => showNotePropertiesPane(!showNoteProperties)}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M4.5 6h2M4.5 8.5h2M4.5 11h2M8.5 6h3M8.5 8.5h3M8.5 11h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
               {pluginUI.sidebarPanels.map((panel) => (
@@ -3206,6 +3257,7 @@ function Home() {
                       <FormattingToolbar onAction={handleCommandExecute} />
                     )}
                   {viewMode !== "source" &&
+                    !showNoteProperties &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
                     (hasProperties(content) || addPropertyFor === currentTab.filePath) && (
@@ -3337,6 +3389,25 @@ function Home() {
             onClose={() => setShowFootnotes(false)}
           />
         )}
+        {showNoteProperties && (
+          <NotePropertiesPanel
+            note={
+              !currentTab
+                ? { notice: "Open a note to see its properties here." }
+                : currentTab.kind
+                  ? { notice: "Only notes have properties." }
+                  : isBoardFile(currentTab.filePath) || isBoardContent(content)
+                    ? { notice: "A board's properties are not shown here." }
+                    : { filePath: currentTab.filePath, content }
+            }
+            onChange={applyTextEdit}
+            types={propertyTypes}
+            onTypeChange={changePropertyType}
+            vaultPath={activeVault?.path ?? null}
+            addRequest={addPropertyRequest}
+            onClose={() => showNotePropertiesPane(false)}
+          />
+        )}
         {showAllProperties && activeVault && (
           <AllPropertiesPanel
             vaultPath={activeVault.path}
@@ -3389,6 +3460,17 @@ function Home() {
             filePath={currentTab.filePath}
             onLineClick={handleHeadingClick}
             onClose={() => setShowLintPanel(false)}
+          />
+        )}
+        {showCalendar && activeVault && (
+          <CalendarPanel
+            key={activeVault.path}
+            vaultPath={activeVault.path}
+            caseless={platform === "win32"}
+            activeFile={activeTab}
+            onOpenFile={openFileAtLine}
+            onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
+            onClose={() => showCalendarPane(false)}
           />
         )}
       </div>
@@ -3680,16 +3762,6 @@ function Home() {
             refreshSnippets(snips);
           }}
           onClose={() => setShowCSSSnippets(false)}
-        />
-      )}
-
-      {/* Calendar View */}
-      {showCalendarView && activeVault && (
-        <CalendarView
-          vaultPath={activeVault.path}
-          onFileSelect={(f) => { openFile(f); setShowCalendarView(false); }}
-          onCreateDailyNote={(date) => { handleCreateDailyNote(date); setShowCalendarView(false); }}
-          onClose={() => setShowCalendarView(false)}
         />
       )}
 

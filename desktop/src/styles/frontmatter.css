@@ -494,3 +494,44 @@
   min-width: 0;
   justify-content: space-between;
 }
+
+/* ─── The open note's properties in a side panel (issue 66) ─── */
+
+.np-panel {
+  width: 300px;
+  min-width: 300px;
+  /* The panel is not dragged from, but its fields are typed in and selected. */
+  user-select: text;
+}
+
+.np-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.fm-editor-panel {
+  border-bottom: none;
+  background: none;
+}
+
+.fm-editor-panel .fm-property {
+  padding: 3px 8px;
+}
+
+/* A narrower name column, so the value keeps most of the width. */
+.fm-editor-panel .fm-key-input {
+  width: 88px;
+}
+
+.fm-editor-panel .fm-add-btn {
+  padding: 6px 8px;
+}
+
+.fm-editor-panel .fm-add-row {
+  padding: 4px 8px;
+}
+
+.fm-editor-panel .fm-invalid {
+  padding: 8px;
+}

@@ -32,6 +32,8 @@ interface PropertiesEditorProps {
   addRequest: number;
   /** The add row was closed on a note that has no properties. */
   onDismiss: () => void;
+  /** Shown in the side panel: no header of its own and never folded (issue 66). */
+  inPanel?: boolean;
 }
 
 const COMMON_NAMES = ["tags", "aliases", "cssclasses", "title", "date", "status", "publish"];
@@ -179,6 +181,7 @@ export default function PropertiesEditor({
   onToggleCollapse,
   addRequest,
   onDismiss,
+  inPanel = false,
 }: PropertiesEditorProps) {
   const properties = useMemo(() => readProperties(content), [content]);
   const invalid = useMemo(() => hasInvalidProperties(content), [content]);
@@ -247,9 +250,11 @@ export default function PropertiesEditor({
     if (JSON.stringify(next) !== JSON.stringify(value)) onChange(setProperty(content, key, next));
   };
 
+  const editorClass = inPanel ? "fm-editor fm-editor-panel" : "fm-editor";
+
   if (invalid) {
     return (
-      <div className="fm-editor">
+      <div className={editorClass}>
         <div className="fm-invalid">
           The properties at the top of this note are not valid YAML, so they are shown as text. Fix them in the note.
         </div>
@@ -258,16 +263,18 @@ export default function PropertiesEditor({
   }
 
   return (
-    <div className="fm-editor">
-      <div className="fm-header" onClick={onToggleCollapse}>
-        <svg width="10" height="10" viewBox="0 0 10 10" className={`fm-chevron ${collapsed ? "" : "fm-chevron-open"}`}>
-          <path d="M3.5 2L7 5L3.5 8" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span className="fm-header-label">Properties</span>
-        <span className="fm-header-count">{properties.length}</span>
-      </div>
+    <div className={editorClass}>
+      {!inPanel && (
+        <div className="fm-header" onClick={onToggleCollapse}>
+          <svg width="10" height="10" viewBox="0 0 10 10" className={`fm-chevron ${collapsed ? "" : "fm-chevron-open"}`}>
+            <path d="M3.5 2L7 5L3.5 8" stroke="currentColor" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="fm-header-label">Properties</span>
+          <span className="fm-header-count">{properties.length}</span>
+        </div>
+      )}
 
-      {!collapsed && (
+      {(inPanel || !collapsed) && (
         <div className="fm-body">
           {properties.map(({ key, value }) => {
             const type = typeOf(key, value, types);
