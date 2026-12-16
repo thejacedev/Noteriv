@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef, createContext, useContext } f
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
 import { childPath, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
+import { noteTitleMap, titleKey } from "@/lib/note-titles";
+import { loadVaultIndex } from "@/lib/vault-index";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { confirmDialog } from "./ConfirmDialog";
 
@@ -44,6 +46,10 @@ interface SidebarProps {
   onFileSortChange?: (sort: FileSort) => void;
   /** A file to scroll to; `tick` changes each time it is asked for. */
   reveal?: { path: string; tick: number } | null;
+  /** List notes under their `title` property, where they have one (issue 68). */
+  titleFromProperty?: boolean;
+  /** The text a new note starts with, given what it would have: the app may add properties to it. */
+  newNoteText?: (filePath: string, text: string) => string;
 }
 
 interface ContextMenuData {
@@ -66,6 +72,9 @@ type DropIndicator = {
 
 /** The order the file list is in, for every folder at every depth. */
 const FileSortContext = createContext<FileSort>("manual");
+
+/** Notes' titles by `titleKey` of their paths, when notes are listed under their titles. */
+const NoteTitlesContext = createContext<Map<string, string> | null>(null);
 
 function sortEntries(entries: FileEntry[], order: string[] | undefined, sort: FileSort = "manual"): FileEntry[] {
   return sortFileEntries(entries, sort, order);
@@ -157,6 +166,10 @@ function FolderItem({
 
   const isActive = currentFile === entry.path;
   const isSelected = selectedFiles?.has(entry.path) ?? false;
+  // The title is only what the row shows: renaming, sorting and every
+  // question about the file still go by its name.
+  const noteTitles = useContext(NoteTitlesContext);
+  const title = entry.isDirectory ? null : noteTitles?.get(titleKey(entry.path)) ?? null;
   const isRenaming = renamingPath === entry.path;
 
   const didFocusRef = useRef(false);
@@ -261,7 +274,7 @@ function FolderItem({
               className="sb-rename"
             />
           ) : (
-            <span className="sb-label">{entry.name.replace(/\.(md|markdown)$/i, "")}</span>
+            <span className="sb-label">{title ?? entry.name.replace(/\.(md|markdown)$/i, "")}</span>
           )}
         </button>
       </div>
@@ -345,6 +358,8 @@ export default function Sidebar({
   fileSort = "manual",
   onFileSortChange,
   reveal,
+  titleFromProperty = false,
+  newNoteText,
 }: SidebarProps) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -368,6 +383,22 @@ export default function Sidebar({
     refreshEntries();
     setRefreshKey((k) => k + 1);
   }, [refreshEntries, refreshTrigger]);
+
+  // The notes' titles, read again whenever the list is. Nothing is read
+  // while the setting is off.
+  const [loadedTitles, setLoadedTitles] = useState<{ vaultPath: string; titles: Map<string, string> } | null>(null);
+  const vaultPath = vault?.path;
+  useEffect(() => {
+    if (!titleFromProperty || !vaultPath) return;
+    let current = true;
+    loadVaultIndex(vaultPath, { fresh: true }).then((notes) => {
+      if (current) setLoadedTitles({ vaultPath, titles: noteTitleMap(notes) });
+    });
+    return () => {
+      current = false;
+    };
+  }, [titleFromProperty, vaultPath, refreshTrigger]);
+  const noteTitles = titleFromProperty && loadedTitles && loadedTitles.vaultPath === vaultPath ? loadedTitles.titles : null;
 
   const [showSortMenu, setShowSortMenu] = useState(false);
   // The sort menu closes on a click anywhere else and on Escape.
@@ -739,7 +770,9 @@ export default function Sidebar({
     const existingNames = existing.map((e) => e.name);
     while (existingNames.includes(name)) { counter++; name = `Untitled ${counter}.md`; }
     const filePath = childPath(dirPath, name);
-    await window.electronAPI.createFile(filePath);
+    const text = newNoteText ? newNoteText(filePath, "") : "";
+    if (text) await window.electronAPI.writeFile(filePath, text);
+    else await window.electronAPI.createFile(filePath);
     if (vault && dirPath !== vault.path && !expandedFolders.includes(dirPath)) {
       onExpandedFoldersChange([...expandedFolders, dirPath]);
     }
@@ -747,7 +780,7 @@ export default function Sidebar({
     onFileSelect(filePath);
     setRenamingPath(filePath);
     setRenameValue(name.replace(/\.(md|markdown)$/i, ""));
-  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, onFileSelect]);
+  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, onFileSelect, newNoteText]);
 
   const handleNewFolderIn = useCallback(async (dirPath: string) => {
     if (!window.electronAPI) return;
@@ -866,6 +899,7 @@ export default function Sidebar({
 
   return (
     <FileSortContext.Provider value={fileSort}>
+    <NoteTitlesContext.Provider value={noteTitles}>
     <div
       className="sidebar-root"
       style={{ width, minWidth: width }}
@@ -1010,6 +1044,7 @@ export default function Sidebar({
         }}
       />
     </div>
+    </NoteTitlesContext.Provider>
     </FileSortContext.Provider>
   );
 }

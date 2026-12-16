@@ -12,6 +12,8 @@ interface NoteComposerProps {
   onClose: () => void;
   onFileSelect: (filePath: string) => void;
   onContentChange: (content: string) => void;
+  /** The text a new note starts with, given what it would have: the app may add properties to it. */
+  newNoteText?: (filePath: string, text: string) => string;
 }
 
 type Mode = "merge" | "split";
@@ -29,6 +31,7 @@ export default function NoteComposer({
   onClose,
   onFileSelect,
   onContentChange,
+  newNoteText = (_filePath, text) => text,
 }: NoteComposerProps) {
   const [mode, setMode] = useState<Mode>("merge");
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -151,7 +154,7 @@ export default function NoteComposer({
         // Avoid overwriting the current file
         if (fileName === currentName) continue;
 
-        await window.electronAPI.writeFile(filePath, section.content + "\n");
+        await window.electronAPI.writeFile(filePath, newNoteText(filePath, section.content + "\n"));
       }
 
       // Open the first created file

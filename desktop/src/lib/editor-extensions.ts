@@ -3,7 +3,7 @@
  * reading view, so the three stay alike.
  */
 
-import { EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
+import { Annotation, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -67,6 +67,14 @@ function propertiesRange(state: EditorState): { from: number; to: number } | nul
 const propertiesFolding = foldService.of((state, lineStart) => (lineStart === 0 ? propertiesRange(state) : null));
 
 /**
+ * Marks a change that gave a note its properties block for the user, such as
+ * the modified date a save adds to a note that had none (issue 69). An
+ * editor that folds the block when a note loads folds this one too, so the
+ * note looks as it will the next time it is opened.
+ */
+export const propertiesAdded = Annotation.define<boolean>();
+
+/**
  * Keeps the properties block folded when a note is loaded into the editor,
  * for an editor that shows the properties as values somewhere else. It is
  * folded once per load: unfolded by hand, it stays open.
@@ -87,7 +95,7 @@ const foldPropertiesOnLoad = ViewPlugin.fromClass(
         });
         return whole;
       });
-      if (loaded) this.fold(update.view);
+      if (loaded || update.transactions.some((tr) => tr.annotation(propertiesAdded))) this.fold(update.view);
     }
 
     fold(view: EditorView) {

@@ -308,6 +308,18 @@ export default function SettingsModal({
         <Toggle checked={settings.autoRevealFile} onChange={(v) => update({ autoRevealFile: v })} />
       </Row>
       <Row
+        label="Show titles in the file list"
+        desc="A note with a title property is listed under its title instead of its file name. The file itself keeps its name."
+      >
+        <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
+      </Row>
+      <Row
+        label="Fill in created and modified"
+        desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets its modified property. Notes are not changed until you save them."
+      >
+        <Toggle checked={settings.dateProperties} onChange={(v) => update({ dateProperties: v })} />
+      </Row>
+      <Row
         label="Open web links in the reader"
         desc="A web link in a note opens in Noteriv's reader, which shows the page's text without its scripts, instead of in your browser. The reader can save a page as a note."
       >

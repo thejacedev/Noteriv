@@ -19,3 +19,21 @@ export function replaceDocument(view: EditorView, historyConfig: Compartment, te
   view.dispatch({ effects: historyConfig.reconfigure([]) });
   view.dispatch({ effects: historyConfig.reconfigure(history()) });
 }
+
+/**
+ * The smallest change that turns `current` into `next`: the part between
+ * what they start and end with alike. Null when they are the same.
+ */
+export function changeBetween(current: string, next: string): { from: number; to: number; insert: string } | null {
+  let start = 0;
+  const max = Math.min(current.length, next.length);
+  while (start < max && current[start] === next[start]) start++;
+  let endA = current.length;
+  let endB = next.length;
+  while (endA > start && endB > start && current[endA - 1] === next[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  if (start === endA && start === endB) return null;
+  return { from: start, to: endA, insert: next.slice(start, endB) };
+}

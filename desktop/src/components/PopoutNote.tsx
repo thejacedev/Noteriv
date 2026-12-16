@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Transaction } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import Editor from "@/components/Editor";
+import { isBoardContent } from "@/lib/board-utils";
+import { takesDateProperties, withModifiedProperty } from "@/lib/date-properties";
+import { propertiesAdded } from "@/lib/editor-extensions";
+import { hasProperties } from "@/lib/frontmatter-block";
+import { changeBetween } from "@/lib/replace-document";
 import { applySettings, mergeSettings } from "@/lib/settings";
 import { applyThemeById } from "@/lib/theme-utils";
 import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
@@ -42,6 +49,30 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     [path]
   );
 
+  // "Fill in created and modified" (issue 69): a save here sets the note's
+  // modified property, as a save in the main window does.
+  const datePropertiesRef = useRef(false);
+  const viewRef = useRef<EditorView | null>(null);
+  /** What a save writes for the typed text. */
+  const stampFor = useCallback(
+    (typed: string, when: Date) =>
+      datePropertiesRef.current && takesDateProperties(path) && !isBoardContent(typed) ? withModifiedProperty(typed, when) : typed,
+    [path]
+  );
+  /** After a save that set the property: the same line in the editor, left out of undo. */
+  const showStamp = useCallback((when: Date) => {
+    const view = viewRef.current;
+    if (!view || !view.dom.isConnected) return;
+    const current = view.state.doc.toString();
+    const change = changeBetween(current, withModifiedProperty(current, when));
+    if (change) {
+      view.dispatch({
+        changes: change,
+        annotations: [Transaction.addToHistory.of(false), propertiesAdded.of(!hasProperties(current))],
+      });
+    }
+  }, []);
+
   // The look of the main window: its settings and theme.
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +84,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       const vault = await api.getActiveVault();
       if (cancelled) return;
       applySettings(settings);
+      datePropertiesRef.current = settings.dateProperties;
       setVaultPrefs({ excludedFiles: settings.excludedFiles, attachmentFolder: settings.attachmentFolder });
       setVaultPath(vault?.path ?? null);
       if (settings.followSystemTheme) {
@@ -99,11 +131,14 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     // whose file has "\r\n", and the note is written with its file's own.
     if (content === null || sameText(content, saved) || stuck?.path === path) return;
     const timer = setTimeout(async () => {
-      const text = withLineEndingsOf(content, saved);
+      const when = new Date();
+      const stamped = stampFor(content, when);
+      const text = withLineEndingsOf(stamped, saved);
       const api = window.electronAPI;
       if (!api) return;
       const result = await api.writeFileGuarded(path, text, await hashContent(saved));
       if (result.status === "written") {
+        if (stamped !== content) showStamp(when);
         setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
       } else {
         setStuck({
@@ -116,7 +151,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       }
     }, 800);
     return () => clearTimeout(timer);
-  }, [content, saved, path, stuck]);
+  }, [content, saved, path, stuck, stampFor, showStamp]);
 
   // Take up a change made to the file elsewhere, unless something here is unsaved.
   useEffect(() => {
@@ -143,10 +178,15 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       const typed = contentRef.current;
       const before = savedRef.current;
       if (typed === null || sameText(typed, before) || stuckRef.current) return;
-      const text = withLineEndingsOf(typed, before);
+      const when = new Date();
+      const stamped = stampFor(typed, when);
+      const text = withLineEndingsOf(stamped, before);
       void (async () => {
         const result = await window.electronAPI?.writeFileGuarded(path, text, await hashContent(before));
-        if (result?.status === "written") setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
+        if (result?.status === "written") {
+          if (stamped !== typed) showStamp(when);
+          setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
+        }
       })();
     };
     window.addEventListener("blur", flush);
@@ -155,7 +195,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       window.removeEventListener("blur", flush);
       window.removeEventListener("pagehide", flush);
     };
-  }, [path]);
+  }, [path, stampFor, showStamp]);
 
   /** After a refused save: take the file as it is now, giving up what was typed here. */
   const loadAgain = useCallback(async () => {
@@ -173,13 +213,16 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
   const saveAnyway = useCallback(async () => {
     const typed = contentRef.current;
     if (typed === null) return;
-    const text = withLineEndingsOf(typed, savedRef.current);
+    const when = new Date();
+    const stamped = sameText(typed, savedRef.current) ? typed : stampFor(typed, when);
+    const text = withLineEndingsOf(stamped, savedRef.current);
     if (await window.electronAPI?.writeFile(path, text)) {
+      if (stamped !== typed) showStamp(when);
       setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
       setProblem(null);
       setStuck(null);
     }
-  }, [path]);
+  }, [path, stampFor, showStamp]);
 
   // A click on a link to another note shows that note here.
   const followLink = useCallback(
@@ -202,7 +245,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
         if (contentRef.current !== null && !sameText(contentRef.current, savedRef.current)) {
           const result = await window.electronAPI.writeFileGuarded(
             path,
-            withLineEndingsOf(contentRef.current, savedRef.current),
+            withLineEndingsOf(stampFor(contentRef.current, new Date()), savedRef.current),
             await hashContent(savedRef.current)
           );
           // Stay on this note when it could not be saved: leaving would lose the text.
@@ -211,7 +254,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
         setPath(found.filePath);
       }
     },
-    [vaultPath, path]
+    [vaultPath, path, stampFor]
   );
 
   const name = path.split(/[\\/]/).pop()?.replace(NOTE, "") || "Note";
@@ -239,7 +282,15 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       </div>
       <div className="popout-editor">
         {content !== null && (
-          <Editor key={path} content={content} onChange={setContent} vaultPath={vaultPath ?? undefined} />
+          <Editor
+            key={path}
+            content={content}
+            onChange={setContent}
+            vaultPath={vaultPath ?? undefined}
+            onViewReady={(view) => {
+              viewRef.current = view;
+            }}
+          />
         )}
       </div>
     </div>

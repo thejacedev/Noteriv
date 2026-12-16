@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Compartment, EditorState, type TransactionSpec } from "@codemirror/state";
 import { history, undo, undoDepth } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
-import { replaceDocument } from "../replace-document";
+import { changeBetween, replaceDocument } from "../replace-document";
+import { withModifiedProperty } from "../date-properties";
+import { Transaction } from "@codemirror/state";
 
 /** Just enough of an EditorView for state-only commands: a state and a dispatch. */
 function fakeView(doc: string, historyConfig: Compartment) {
@@ -51,5 +53,34 @@ describe("replaceDocument", () => {
     expect(view.state.doc.toString()).toBe("second edit");
     undo(view);
     expect(view.state.doc.toString()).toBe("second");
+  });
+});
+
+describe("changeBetween", () => {
+  it("is the part that differs", () => {
+    expect(changeBetween("abcXdef", "abcYYdef")).toEqual({ from: 3, to: 4, insert: "YY" });
+    expect(changeBetween("abc", "abc")).toBeNull();
+    expect(changeBetween("", "new")).toEqual({ from: 0, to: 0, insert: "new" });
+  });
+
+  it("puts a modified date in without touching the cursor or what undo undoes", () => {
+    const note = "---\nmodified: 2026-12-15T22:10\n---\nHello\n";
+    let state = EditorState.create({ doc: note, extensions: [history()], selection: { anchor: note.length - 1 } });
+    // Typing at the end of "Hello".
+    state = state.update({ changes: { from: note.length - 1, insert: " world" }, selection: { anchor: note.length + 5 } }).state;
+    const typed = state.doc.toString();
+    const cursor = state.selection.main.head;
+    // A save sets the date, as the app does it.
+    const stamped = withModifiedProperty(typed, new Date(2026, 11, 16, 9, 5));
+    const change = changeBetween(typed, stamped)!;
+    expect(change.insert).toBe("6T09:05");
+    state = state.update({ changes: change, annotations: Transaction.addToHistory.of(false) }).state;
+    expect(state.doc.toString()).toBe(stamped);
+    expect(state.selection.main.head).toBe(cursor);
+    // Undo takes the typing away and keeps the date.
+    const view = { state, dispatch: (tr: Transaction) => { view.state = tr.state; } };
+    undo(view as unknown as EditorView);
+    expect(view.state.doc.toString()).toBe("---\nmodified: 2026-12-16T09:05\n---\nHello\n");
+    expect(undoDepth(view.state)).toBe(0);
   });
 });
