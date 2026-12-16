@@ -62,7 +62,7 @@ import TrashPanel from "@/components/TrashPanel";
 import NoteHistory from "@/components/NoteHistory";
 import TimeScrubber from "@/components/TimeScrubber";
 import LintPanel from "@/components/LintPanel";
-import ConfirmDialogHost, { confirmDialog } from "@/components/ConfirmDialog";
+import ConfirmDialogHost, { choiceDialog, confirmDialog, type DialogChoice } from "@/components/ConfirmDialog";
 import { trashFile, cleanupOldTrash } from "@/lib/trash-utils";
 import { insertTocPlaceholder, generateTocBlock, updateTocBlocks, hasTocBlock } from "@/lib/toc-utils";
 import { splitWikiTarget, findAnchorLine, findLinkedFile, findLinkedNote, linkKey, type WikiAnchor } from "@/lib/wiki-link-utils";
@@ -214,22 +214,38 @@ function isTabDirty(tab: TabState): boolean {
   return !sameText(tab.content, tab.savedContent);
 }
 
-// Closing a tab drops its unsaved edits, so check with the user first.
-function confirmDiscardUnsaved(closing: TabState[]): Promise<boolean> {
-  const dirty = closing.filter(isTabDirty);
-  if (dirty.length === 0) return Promise.resolve(true);
-  const name = (tab: TabState) => tab.filePath.split(/[\\/]/).pop() || tab.filePath;
-  return confirmDialog(dirty.length === 1
+function tabFileName(tab: TabState): string {
+  return tab.filePath.split(/[\\/]/).pop() || tab.filePath;
+}
+
+// Before saving over a note that changed on disk. Asked in the app's own
+// dialog: Tauri's dialog plugin makes window.confirm return a promise, which
+// an if-test takes as yes before the user has answered.
+function confirmOverwrite(tab: TabState): Promise<boolean> {
+  return confirmDialog({
+    title: `Overwrite "${tabFileName(tab)}"?`,
+    message: "This note changed on disk after it was opened. Saving replaces the version on disk with yours.",
+    confirmLabel: "Overwrite",
+    danger: true,
+  });
+}
+
+// Closing a tab drops its unsaved edits, so ask first (issue 67): save them,
+// drop them ("confirm") or keep the tabs open.
+function askAboutUnsaved(dirty: TabState[]): Promise<DialogChoice> {
+  return choiceDialog(dirty.length === 1
     ? {
-        title: `Close "${name(dirty[0])}" without saving?`,
-        message: "Your unsaved changes will be lost.",
+        title: `Save "${tabFileName(dirty[0])}" before closing?`,
+        message: "If you close it without saving, your changes will be lost.",
         confirmLabel: "Discard Changes",
+        extraLabel: "Save",
         danger: true,
       }
     : {
-        title: `Close ${dirty.length} tabs without saving?`,
-        message: `Unsaved changes in ${dirty.map(name).join(", ")} will be lost.`,
+        title: `Save ${dirty.length} notes before closing?`,
+        message: `If you close them without saving, the changes in ${dirty.map(tabFileName).join(", ")} will be lost.`,
         confirmLabel: "Discard Changes",
+        extraLabel: "Save All",
         danger: true,
       });
 }
@@ -1094,7 +1110,7 @@ function Home() {
     for (const tab of dirtyTabs) {
       const written = textForDisk(tab, tab.content);
       if (tab.externalConflict) {
-        const overwrite = window.confirm(`The note changed on disk after it was opened:\n\n${tab.filePath}\n\nOverwrite the external version with your unsaved editor content?`);
+        const overwrite = await confirmOverwrite(tab);
         if (!overwrite || !await window.electronAPI.writeFile(tab.filePath, written)) return false;
       } else {
         const result = await writeTabGuarded(tab, tab.content);
@@ -1490,12 +1506,84 @@ function Home() {
     });
   }, [activeTab, pinnedTabs, splitTab]);
 
+  /**
+   * Save the notes of tabs that are about to close, as Ctrl+S saves a note:
+   * a table of contents is brought up to date, the version on disk is kept
+   * for File Recovery, and "sync on save" runs once. The tabs are read again
+   * here, since an autosave may have written them while the dialog was open.
+   * True when every one of them was written.
+   */
+  const saveTabsBeforeClose = useCallback(async (paths: string[]): Promise<boolean> => {
+    if (!window.electronAPI) return false;
+    // What went to disk, and the text the tab holds now (with a fresh table of contents).
+    const written = new Map<string, { text: string; content: string }>();
+    // A conflict is marked only on a tab that still has the base the write was checked against.
+    const conflicts = new Map<string, string>();
+    const notSaved: string[] = [];
+    for (const path of paths) {
+      const tab = tabsRef.current.find((t) => t.filePath === path);
+      if (!tab || !isTabDirty(tab)) continue;
+      // Canvases and the like save themselves; one with changes left is not written here.
+      if (tab.kind) {
+        notSaved.push(tabFileName(tab));
+        continue;
+      }
+      const content = hasTocBlock(tab.content) ? updateTocBlocks(tab.content) : tab.content;
+      if (tab.externalConflict && !(await confirmOverwrite(tab))) {
+        notSaved.push(tabFileName(tab));
+        continue;
+      }
+      if (activeVault) {
+        try {
+          const before = tab.externalConflict ? await window.electronAPI.readFile(tab.filePath) : tab.savedContent;
+          if (before !== null) await saveSnapshot(activeVault.path, tab.filePath, before);
+        } catch {}
+      }
+      const text = textForDisk(tab, content);
+      const result = tab.externalConflict
+        ? { status: await window.electronAPI.writeFile(tab.filePath, text) ? "written" : "error" }
+        : await writeTabGuarded(tab, content);
+      if (result.status === "written") {
+        written.set(tab.filePath, { text, content });
+      } else {
+        if (result.status === "conflict") conflicts.set(tab.filePath, tab.savedContent);
+        notSaved.push(tabFileName(tab));
+      }
+    }
+    if (written.size > 0 || conflicts.size > 0) {
+      setTabs((prev) => prev.map((t) =>
+        written.has(t.filePath)
+          ? { ...t, content: written.get(t.filePath)!.content, savedContent: written.get(t.filePath)!.text, externalConflict: false }
+          : conflicts.get(t.filePath) === t.savedContent ? { ...t, externalConflict: true } : t
+      ));
+    }
+    const now = settingsRef.current;
+    if (written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider)) {
+      void performSyncRef.current();
+    }
+    if (notSaved.length > 0) {
+      showStatusNote(`${notSaved.join(", ")} ${notSaved.length === 1 ? "was" : "were"} not saved, so nothing was closed`);
+      return false;
+    }
+    return true;
+  }, [activeVault, showStatusNote]);
+
+  /** Before tabs close: true when they may close. Unsaved notes are saved first, or dropped, as the user picks. */
+  const settleUnsavedTabs = useCallback(async (closing: TabState[]): Promise<boolean> => {
+    const dirty = closing.filter(isTabDirty);
+    if (dirty.length === 0) return true;
+    const choice = await askAboutUnsaved(dirty);
+    if (choice === "cancel") return false;
+    if (choice === "confirm") return true;
+    return saveTabsBeforeClose(closing.map((t) => t.filePath));
+  }, [saveTabsBeforeClose]);
+
   const closeTab = useCallback(async (filePath: string) => {
     if (pinnedTabs.has(filePath)) return;
     const tab = tabsRef.current.find((t) => t.filePath === filePath);
-    if (tab && !(await confirmDiscardUnsaved([tab]))) return;
+    if (tab && !(await settleUnsavedTabs([tab]))) return;
     removeTab(filePath);
-  }, [pinnedTabs, removeTab]);
+  }, [pinnedTabs, removeTab, settleUnsavedTabs]);
 
   const handleTogglePin = useCallback((filePath: string) => {
     setPinnedTabs((prev) => {
@@ -1904,7 +1992,7 @@ function Home() {
     }
 
     const overwriteConflict = currentTab.externalConflict
-      ? window.confirm(`This note changed on disk after it was opened:\n\n${currentTab.filePath}\n\nOverwrite the external version with your editor content?`)
+      ? await confirmOverwrite(currentTab)
       : false;
     if (currentTab.externalConflict && !overwriteConflict) return;
 
@@ -2151,7 +2239,7 @@ function Home() {
 
   const handleCloseAllTabs = useCallback(async () => {
     const closing = tabsRef.current.filter((t) => !pinnedTabs.has(t.filePath));
-    if (!(await confirmDiscardUnsaved(closing))) return;
+    if (!(await settleUnsavedTabs(closing))) return;
     setTabs((prev) => {
       const remaining = prev.filter((t) => pinnedTabs.has(t.filePath));
       if (activeTab && !pinnedTabs.has(activeTab)) {
@@ -2159,14 +2247,14 @@ function Home() {
       }
       return remaining;
     });
-  }, [pinnedTabs, activeTab]);
+  }, [pinnedTabs, activeTab, settleUnsavedTabs]);
 
   const handleCloseOtherTabs = useCallback(async () => {
     if (!activeTab) return;
     const closing = tabsRef.current.filter((t) => t.filePath !== activeTab && !pinnedTabs.has(t.filePath));
-    if (!(await confirmDiscardUnsaved(closing))) return;
+    if (!(await settleUnsavedTabs(closing))) return;
     setTabs((prev) => prev.filter((t) => t.filePath === activeTab || pinnedTabs.has(t.filePath)));
-  }, [activeTab, pinnedTabs]);
+  }, [activeTab, pinnedTabs, settleUnsavedTabs]);
 
   const trashFromSidebarRef = useRef<(filePath: string) => Promise<void>>(async () => {});
   const handleDeleteFile = useCallback(async () => {
@@ -3027,7 +3115,7 @@ function Home() {
           onCloseTabsToRight={async (filePath) => {
             const idx = tabsRef.current.findIndex((t) => t.filePath === filePath);
             const closing = tabsRef.current.filter((t, i) => i > idx && !pinnedTabs.has(t.filePath));
-            if (idx === -1 || !(await confirmDiscardUnsaved(closing))) return;
+            if (idx === -1 || !(await settleUnsavedTabs(closing))) return;
             setTabs((prev) => {
               const idx = prev.findIndex((t) => t.filePath === filePath);
               if (idx === -1) return prev;

@@ -9172,6 +9172,15 @@ body {
   border-color: color-mix(in srgb, var(--red, #f38ba8) 85%, var(--text-primary, #cdd6f4));
 }
 
+/* Beside a primary button (Save), the destructive choice is plain with red text. */
+.confirm-btn-danger-quiet {
+  color: var(--red, #f38ba8);
+}
+
+.confirm-btn-danger-quiet:hover {
+  border-color: var(--red, #f38ba8);
+}
+
 /* ============================================================
    Tab Pinning
    ============================================================ */
