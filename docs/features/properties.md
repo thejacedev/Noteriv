@@ -275,7 +275,7 @@ While the vault is being read, the panel says `Reading the vault…`. If no note
 
 ## Created and Modified
 
-Noteriv can fill in two properties for you: `created`, the date and time a note was made, and `modified`, the date and time it was last saved with changes. Go to Settings > General and switch on **Fill in created and modified**. It is off by default. The setting was added after 3.3.1.
+Noteriv can fill in two properties for you: `created`, the date and time a note was made, and `modified`, the date and time it was last saved with changes. Go to Settings > General and switch on **Fill in created and modified**. It is off by default. The setting was added in 3.4.0.
 
 With the setting on:
 

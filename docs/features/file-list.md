@@ -33,7 +33,7 @@ How the orders work:
 
 ## Titles in the File List
 
-A note is listed under its file name. If you give your notes short or numbered file names, such as the ones [unique notes](./file-settings.md#unique-notes) get, you can have the list show each note's `title` property instead. Go to Settings > General and switch on **Show titles in the file list**. It is off by default. The setting was added after 3.3.1.
+A note is listed under its file name. If you give your notes short or numbered file names, such as the ones [unique notes](./file-settings.md#unique-notes) get, you can have the list show each note's `title` property instead. Go to Settings > General and switch on **Show titles in the file list**. It is off by default. The setting was added in 3.4.0.
 
 A note with this at the top is then listed as `Database: classification / types`, though its file is still `202612152131.md`:
 
