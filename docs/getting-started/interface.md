@@ -57,6 +57,20 @@ Open files appear as tabs in the title bar, similar to a web browser or code edi
 
 Pinned tabs are visually distinguished and always stay at the left end of the tab bar. They persist across sessions and are protected from "Close All" and "Close Other" operations.
 
+### Closing tabs with unsaved changes
+
+When you close a note that has unsaved changes, Noteriv asks what to do with them:
+
+- **Save** saves the note, then closes the tab. It saves the way `Ctrl+S` does: a table of contents in the note is brought up to date, the version it replaces is kept in [File Recovery](../features/file-recovery.md), and "sync on save" runs if you have it on.
+- **Discard Changes** closes the tab and drops the changes.
+- **Cancel**, `Escape` or a click beside the dialog keeps the tab open.
+
+Save has focus when the dialog opens, so `Enter` saves. `Tab` and `Shift+Tab` move between the buttons. The Save button is there from 3.3.1 on; before, the dialog had only Cancel and Discard Changes.
+
+Closing several tabs at once (Close All Tabs, Close Other Tabs, Close Tabs to the Right) asks once, about every note among them with unsaved changes, and the button reads **Save All**.
+
+If a note changed on disk after you opened it, Save first asks whether to overwrite the version on disk. If a note is not saved, because you said no there or because it could not be written, no tab is closed and the status bar names the note.
+
 ### View mode buttons
 
 To the right of the tabs, three buttons let you switch the editor view mode:

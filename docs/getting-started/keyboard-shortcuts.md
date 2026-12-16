@@ -31,9 +31,9 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 
 ### File management details
 
-**Save** writes the current editor content to disk. If auto-save is enabled in Settings, files are saved automatically at the configured interval, but `Ctrl+S` lets you save immediately at any time. If GitHub sync with "sync on save" is enabled, saving also triggers a push to the remote repository.
+**Save** writes the current editor content to disk. If auto-save is enabled in Settings, files are saved automatically at the configured interval, but `Ctrl+S` lets you save immediately at any time. If GitHub sync with "sync on save" is enabled, saving also triggers a push to the remote repository. If the note changed on disk after you opened it, Save first asks whether to overwrite the version on disk; the version it replaces is kept in [File Recovery](../features/file-recovery.md). Up to 3.3.0 this question did not wait for the answer, and the note was saved at once.
 
-**Close tab** closes the active tab. If the file has unsaved changes, you are prompted to save or discard them. Pinned tabs are protected from close operations -- you must unpin them first, or use `Ctrl+W` directly on the pinned tab.
+**Close tab** closes the active tab. If the file has unsaved changes, you are asked whether to save them, discard them or keep the tab open: see [Closing tabs with unsaved changes](./interface.md#closing-tabs-with-unsaved-changes). Pinned tabs are protected from close operations -- you must unpin them first, or use `Ctrl+W` directly on the pinned tab.
 
 **Bookmark** adds the current note to your bookmarks panel for quick access. Press the same shortcut again to remove the bookmark. Folders, searches and headings can be bookmarked too: see [Bookmarks](../features/bookmarks.md).
 
