@@ -31,12 +31,15 @@ import { NEW_BASE, isBaseFile } from "@/lib/bases-data";
 import {
   EMPTY_LAYOUTS,
   fromStoredLayout,
+  openPanels,
+  panelsToWorkspace,
   parseLayouts,
   putLayout,
   removeLayout,
   renameLayout,
   serializeLayouts,
   toStoredLayout,
+  workspacePanels,
   type Layout,
   type LayoutStore,
 } from "@/lib/workspaces";
@@ -546,6 +549,9 @@ function Home() {
   // Timers
   const autoSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const workspaceSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The vault whose workspace file has been read. Until then the window still
+  // shows the vault before, so nothing is written to the new vault's file.
+  const workspaceLoadedFor = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   const syncVaultIdRef = useRef(syncVaultId);
   const sidebarCollapsedRef = useRef(sidebarCollapsed);
@@ -675,8 +681,34 @@ function Home() {
   // Workspace persistence
   // ============================================================
 
+  /** The side panels showing now, by name. */
+  const panelsShown = useMemo(() => openPanels({
+    outline: showOutline,
+    backlinks: showBacklinks,
+    footnotes: showFootnotes,
+    tags: showTagPane,
+    bookmarks: showBookmarks,
+    properties: showAllProperties,
+    lint: showLintPanel,
+    "note properties": showNoteProperties,
+    calendar: showCalendar,
+  }), [showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar]);
+
+  /** Show the side panels named and close the others. The bookmarks pane is left to the caller. */
+  const applyPanels = useCallback((open: readonly string[]) => {
+    setShowOutline(open.includes("outline"));
+    setShowBacklinks(open.includes("backlinks"));
+    setShowFootnotes(open.includes("footnotes"));
+    setShowTagPane(open.includes("tags"));
+    setShowAllProperties(open.includes("properties"));
+    setShowLintPanel(open.includes("lint"));
+    showNotePropertiesPane(open.includes("note properties"));
+    showCalendarPane(open.includes("calendar"));
+  }, [showNotePropertiesPane, showCalendarPane]);
+
   const saveWorkspace = useCallback(async () => {
     if (!window.electronAPI || !activeVault) return;
+    if (workspaceLoadedFor.current !== activeVault.id) return;
     const state: WorkspaceState = {
       openTabs: tabs.map((t) => t.filePath),
       activeTab,
@@ -687,9 +719,11 @@ function Home() {
       fileOrder,
       fileViewModes,
       pinnedTabs: Array.from(pinnedTabs),
+      // Each vault keeps its own side panels (issue 70).
+      ...panelsToWorkspace(panelsShown, bookmarksPane),
     };
     await window.electronAPI.saveWorkspace(activeVault.path, state);
-  }, [activeVault, tabs, activeTab, expandedFolders, sidebarCollapsed, sidebarWidth, viewMode, fileOrder, fileViewModes, pinnedTabs]);
+  }, [activeVault, tabs, activeTab, expandedFolders, sidebarCollapsed, sidebarWidth, viewMode, fileOrder, fileViewModes, pinnedTabs, panelsShown, bookmarksPane]);
 
   // Debounced workspace save
   const debounceSaveWorkspace = useCallback(() => {
@@ -701,6 +735,16 @@ function Home() {
   useEffect(() => {
     if (appState === "app") debounceSaveWorkspace();
   }, [appState, tabs.length, activeTab, expandedFolders, sidebarCollapsed, sidebarWidth, viewMode, fileOrder, fileViewModes, pinnedTabs, debounceSaveWorkspace]);
+
+  // A side panel opened or closed is written at once, as it was while the app
+  // kept it on its own: a panel opened just before the window is closed is
+  // there at the next start.
+  const saveWorkspaceNow = useRef(saveWorkspace);
+  useEffect(() => { saveWorkspaceNow.current = saveWorkspace; }, [saveWorkspace]);
+  const panelsKey = `${panelsShown.join(",")}|${bookmarksPane}`;
+  useEffect(() => {
+    if (appState === "app") void saveWorkspaceNow.current();
+  }, [appState, panelsKey]);
 
   /** Open tabs for a list of files, reading the notes among them. A file that is gone is left out. */
   const readTabs = useCallback(async (paths: string[]): Promise<TabState[]> => {
@@ -730,31 +774,49 @@ function Home() {
 
   const loadWorkspace = useCallback(async (vault: Vault) => {
     if (!window.electronAPI) return;
-    const ws = await window.electronAPI.loadWorkspace(vault.path);
-    if (!ws) return;
+    try {
+      const ws = await window.electronAPI.loadWorkspace(vault.path);
+      if (!ws) return;
 
-    // Restore UI state
-    const restoredSidebarCollapsed = ws.sidebarCollapsed ?? false;
-    manualSidebarCollapsedRef.current = restoredSidebarCollapsed;
-    sidebarCollapsedRef.current = restoredSidebarCollapsed;
-    responsiveSidebarRef.current = false;
-    setSidebarCollapsed(restoredSidebarCollapsed);
-    setSidebarWidth(Math.max(180, Math.min(520, ws.sidebarWidth ?? 250)));
-    setViewMode(ws.viewMode ?? "live");
-    setExpandedFolders(ws.expandedFolders ?? []);
-    setFileOrder(ws.fileOrder ?? {});
-    setFileViewModes(ws.fileViewModes ?? {});
-    // Versions up to 3.0.5 saved some tabs on Windows under a path with a
-    // forward slash, and the same note again under the path the file list
-    // gives it. Each note comes back once, under the file list's path.
-    setPinnedTabs(new Set(listedPaths(ws.pinnedTabs ?? [], vault.path)));
+      // Restore UI state
+      const restoredSidebarCollapsed = ws.sidebarCollapsed ?? false;
+      manualSidebarCollapsedRef.current = restoredSidebarCollapsed;
+      sidebarCollapsedRef.current = restoredSidebarCollapsed;
+      responsiveSidebarRef.current = false;
+      setSidebarCollapsed(restoredSidebarCollapsed);
+      setSidebarWidth(Math.max(180, Math.min(520, ws.sidebarWidth ?? 250)));
+      setViewMode(ws.viewMode ?? "live");
+      setExpandedFolders(ws.expandedFolders ?? []);
+      setFileOrder(ws.fileOrder ?? {});
+      setFileViewModes(ws.fileViewModes ?? {});
+      // Versions up to 3.0.5 saved some tabs on Windows under a path with a
+      // forward slash, and the same note again under the path the file list
+      // gives it. Each note comes back once, under the file list's path.
+      setPinnedTabs(new Set(listedPaths(ws.pinnedTabs ?? [], vault.path)));
 
-    // Restore tabs
-    const restoredTabs = await readTabs(listedPaths(ws.openTabs || [], vault.path));
-    const wasActive = ws.activeTab ? listedPath(ws.activeTab, vault.path) : null;
-    setTabs(restoredTabs);
-    setActiveTab(wasActive && restoredTabs.some((t) => t.filePath === wasActive) ? wasActive : restoredTabs[0]?.filePath || null);
-  }, [readTabs]);
+      // The vault's own side panels (issue 70). A file from 3.4.0 or before
+      // has none: the panels then stay as they are, and are kept for this
+      // vault from now on.
+      const panels = workspacePanels(ws);
+      if (panels) {
+        applyPanels(panels.open);
+        if (panels.bookmarksPane === null) {
+          setBookmarksPane(null);
+          try { localStorage.removeItem(BOOKMARKS_PANE_KEY); } catch {}
+        } else {
+          showBookmarksPane(panels.bookmarksPane);
+        }
+      }
+
+      // Restore tabs
+      const restoredTabs = await readTabs(listedPaths(ws.openTabs || [], vault.path));
+      const wasActive = ws.activeTab ? listedPath(ws.activeTab, vault.path) : null;
+      setTabs(restoredTabs);
+      setActiveTab(wasActive && restoredTabs.some((t) => t.filePath === wasActive) ? wasActive : restoredTabs[0]?.filePath || null);
+    } finally {
+      workspaceLoadedFor.current = vault.id;
+    }
+  }, [readTabs, applyPanels, showBookmarksPane]);
 
   // ============================================================
   // Initialization
@@ -1197,6 +1259,8 @@ function Home() {
   }, [tabs, settings.dateProperties, showModifiedStamp]);
 
   const handleSetupComplete = useCallback(async (vault: Vault) => {
+    // A new vault has no workspace to read: it keeps the window as it is.
+    workspaceLoadedFor.current = vault.id;
     setActiveVault(vault);
     if (window.electronAPI) setVaults(await window.electronAPI.getVaults());
     setShowSetupWizard(false);
@@ -1458,18 +1522,8 @@ function Home() {
     viewMode,
     sidebarCollapsed: manualSidebarCollapsedRef.current,
     sidebarWidth,
-    panels: [
-      showOutline ? "outline" : "",
-      showBacklinks ? "backlinks" : "",
-      showFootnotes ? "footnotes" : "",
-      showTagPane ? "tags" : "",
-      showBookmarks ? "bookmarks" : "",
-      showAllProperties ? "properties" : "",
-      showLintPanel ? "lint" : "",
-      showNoteProperties ? "note properties" : "",
-      showCalendar ? "calendar" : "",
-    ].filter(Boolean),
-  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar]);
+    panels: panelsShown,
+  }), [tabs, activeTab, splitTab, pinnedTabs, expandedFolders, fileViewModes, viewMode, sidebarWidth, panelsShown]);
 
   const saveLayoutAs = useCallback((name: string) => {
     if (!bookmarksVault) return;
@@ -1498,16 +1552,9 @@ function Home() {
     setTabs(restoredTabs);
     setActiveTab(layout.activeTab && open.has(layout.activeTab) ? layout.activeTab : restoredTabs[0]?.filePath ?? null);
     setSplitTab(layout.splitTab && open.has(layout.splitTab) ? layout.splitTab : null);
-    setShowOutline(layout.panels.includes("outline"));
-    setShowBacklinks(layout.panels.includes("backlinks"));
-    setShowFootnotes(layout.panels.includes("footnotes"));
-    setShowTagPane(layout.panels.includes("tags"));
+    applyPanels(layout.panels);
     // Layouts saved before the pane could be closed say nothing about it: those leave it as it is.
     if (layout.panels.includes("bookmarks")) setBookmarksPane(true);
-    setShowAllProperties(layout.panels.includes("properties"));
-    setShowLintPanel(layout.panels.includes("lint"));
-    showNotePropertiesPane(layout.panels.includes("note properties"));
-    showCalendarPane(layout.panels.includes("calendar"));
     changeLayouts((store) => (store.active === name ? store : { ...store, active: name }));
     setShowWorkspaces(false);
     const missing = layout.openTabs.length - restoredTabs.length;
@@ -1516,7 +1563,7 @@ function Home() {
         ? `Loaded the layout "${name}"; ${missing} of its ${missing === 1 ? "notes is" : "notes are"} no longer there`
         : `Loaded the layout "${name}"`
     );
-  }, [layoutStore, bookmarksVault, saveDirtyTabs, readTabs, changeLayouts, showStatusNote, showNotePropertiesPane, showCalendarPane]);
+  }, [layoutStore, bookmarksVault, saveDirtyTabs, readTabs, changeLayouts, showStatusNote, applyPanels]);
 
   const openBookmark = useCallback((bookmark: Bookmark) => {
     if (bookmark.kind === "file") {

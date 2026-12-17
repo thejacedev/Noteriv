@@ -42,7 +42,7 @@ A heading bookmark finds its heading by its text. If you reword the heading, rem
 
 The bookmarks panel is on the right side of the window. Open and close it with the **Bookmarks** button, a star, in the ribbon on the left edge of the window, or with **Toggle Bookmarks Pane** in the command palette (`Ctrl+Shift+P`). The X in the panel's header closes it too. All three are there since 3.2.0.
 
-Until you open or close the panel yourself, it shows itself whenever the vault has at least one bookmark or group, and is hidden when there are none. Once you have opened or closed it by hand, it stays that way, also after a restart. While it is closed, a line in the status bar tells you that a bookmark was added or removed.
+Until you open or close the panel yourself, it shows itself whenever the vault has at least one bookmark or group, and is hidden when there are none. Once you have opened or closed it by hand, it stays that way in that vault, also after a restart. Up to 3.4.0 opening or closing it by hand did so for every vault. See [Each Vault Opens the Way You Left It](./workspaces.md#each-vault-opens-the-way-you-left-it). While it is closed, a line in the status bar tells you that a bookmark was added or removed.
 
 In versions up to 3.1.0 the panel cannot be opened or closed. It is shown whenever the vault has a bookmark or a group, and also while the tag pane is open, where an empty panel could take half the window.
 

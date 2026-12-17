@@ -236,7 +236,7 @@ The outline panel, the table of contents and the **Bookmark the Heading Under th
 
 ## Note Properties Panel
 
-The Note properties panel shows the properties of the open note in a panel on the right side of the window, instead of above the note. Open it with the properties button in the ribbon, or run **Toggle Note Properties** from the command palette. The button or the command closes it again. Noteriv remembers whether it was open and shows it again at the next start.
+The Note properties panel shows the properties of the open note in a panel on the right side of the window, instead of above the note. Open it with the properties button in the ribbon, or run **Toggle Note Properties** from the command palette. The button or the command closes it again. Each vault remembers whether it was open, and shows it again when you switch back to that vault and at the next start. Up to 3.4.0 it was open or closed for every vault at once. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
 
 The panel holds the same editor as the one above the note: the type button, the name, the value and the X on each row, and **Add property** at the bottom. Everything in [Properties Editor](#properties-editor) applies, with these differences:
 

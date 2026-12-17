@@ -5,13 +5,17 @@ import {
   describeLayout,
   fromStoredLayout,
   layoutNames,
+  openPanels,
+  panelsToWorkspace,
   parseLayouts,
   putLayout,
   removeLayout,
   renameLayout,
   serializeLayouts,
   toStoredLayout,
+  workspacePanels,
   type Layout,
+  type PanelName,
 } from "../workspaces";
 
 const layout: Layout = {
@@ -112,5 +116,60 @@ describe("the layouts file", () => {
     expect(describeLayout(layout)).toBe("3 notes open, split, outline, backlinks");
     expect(describeLayout({ ...layout, openTabs: ["/v/A.md"], splitTab: null, panels: [] })).toBe("1 note open");
     expect(describeLayout({ ...layout, openTabs: [], splitTab: null, panels: [] })).toBe("No notes open");
+  });
+});
+
+describe("the side panels in the vault's workspace file (issue 70)", () => {
+  const none: Record<PanelName, boolean> = {
+    outline: false,
+    backlinks: false,
+    footnotes: false,
+    tags: false,
+    bookmarks: false,
+    properties: false,
+    lint: false,
+    "note properties": false,
+    calendar: false,
+  };
+
+  it("names the panels that are showing, in a fixed order", () => {
+    expect(openPanels({ ...none, calendar: true, outline: true, "note properties": true })).toEqual([
+      "outline",
+      "note properties",
+      "calendar",
+    ]);
+    expect(openPanels(none)).toEqual([]);
+  });
+
+  it("round-trips the panels and the bookmarks pane", () => {
+    const open = openPanels({ ...none, calendar: true, backlinks: true });
+    for (const pane of [true, false, null]) {
+      const saved = JSON.parse(JSON.stringify({ openTabs: [], ...panelsToWorkspace(open, pane) }));
+      expect(workspacePanels(saved)).toEqual({ open: ["backlinks", "calendar"], bookmarksPane: pane });
+    }
+  });
+
+  it("keeps the bookmarks pane apart, so a pane that shows itself is not written as opened by hand", () => {
+    const written = panelsToWorkspace(["bookmarks", "calendar"], null);
+    expect(written).toEqual({ panels: ["calendar"] });
+    expect(workspacePanels({ panels: ["bookmarks", "calendar"] })).toEqual({ open: ["calendar"], bookmarksPane: null });
+    expect(panelsToWorkspace([], false)).toEqual({ panels: [], bookmarksPane: "closed" });
+  });
+
+  it("tells a file with no panels from one with every panel closed", () => {
+    // Written up to 3.4.0: nothing about panels, so they stay as they are.
+    expect(workspacePanels({ openTabs: ["/v/a.md"], activeTab: "/v/a.md", sidebarCollapsed: false, viewMode: "live" })).toBeNull();
+    // Written since: an empty list closes them all.
+    expect(workspacePanels({ openTabs: [], panels: [] })).toEqual({ open: [], bookmarksPane: null });
+  });
+
+  it("reads a damaged file without failing", () => {
+    expect(workspacePanels(null)).toBeNull();
+    expect(workspacePanels("panels")).toBeNull();
+    expect(workspacePanels({ panels: "calendar" })).toBeNull();
+    expect(workspacePanels({ panels: [7, null, "calendar", "calendar", "a plugin", "lint"], bookmarksPane: "maybe" })).toEqual({
+      open: ["lint", "calendar"],
+      bookmarksPane: null,
+    });
   });
 });

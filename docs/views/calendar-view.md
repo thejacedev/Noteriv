@@ -14,7 +14,7 @@ This page is an overview. [Daily Notes: Calendar](../features/daily-notes.md#cal
 - **Ribbon**: click the calendar button on the left edge of the window. It is lit while the panel is open, and a second click closes it.
 - **Command palette** (`Ctrl+Shift+P`): run **Toggle Calendar**.
 
-Noteriv remembers whether the panel was open and shows it again at the next start. A saved layout remembers it too.
+Each vault remembers whether the panel was open, and shows it again when you switch back to that vault and at the next start. Up to 3.4.0 it was open or closed for every vault at once. A saved layout remembers it too. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
 
 ## What the Calendar Reads
 

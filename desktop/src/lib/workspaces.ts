@@ -171,6 +171,61 @@ export function renameLayout(store: LayoutStore, from: string, to: string): Layo
   return { layouts, active: store.active === from ? clean : store.active };
 }
 
+/** The side panels, by the names layouts and the vault's workspace file give them, in the order they are listed. */
+export const PANEL_NAMES = [
+  "outline",
+  "backlinks",
+  "footnotes",
+  "tags",
+  "bookmarks",
+  "properties",
+  "lint",
+  "note properties",
+  "calendar",
+] as const;
+
+export type PanelName = (typeof PANEL_NAMES)[number];
+
+/** The names of the panels that are showing. */
+export function openPanels(shown: Record<PanelName, boolean>): PanelName[] {
+  return PANEL_NAMES.filter((name) => shown[name]);
+}
+
+/**
+ * The side panels as the vault's own workspace file keeps them (issue 70),
+ * so that each vault opens with its own panels.
+ */
+export interface WorkspacePanels {
+  /** The panels to show. The bookmarks pane is never among them: it follows bookmarksPane. */
+  open: PanelName[];
+  /** The bookmarks pane, once opened or closed by hand. Null: it shows itself when the vault has bookmarks. */
+  bookmarksPane: boolean | null;
+}
+
+/** What the vault's workspace file keeps of the panels showing now. */
+export function panelsToWorkspace(
+  open: readonly PanelName[],
+  bookmarksPane: boolean | null
+): { panels: PanelName[]; bookmarksPane?: "open" | "closed" } {
+  const panels = open.filter((name) => name !== "bookmarks");
+  return bookmarksPane === null ? { panels } : { panels, bookmarksPane: bookmarksPane ? "open" : "closed" };
+}
+
+/**
+ * The panels kept in a vault's workspace file. Null when the file has no list
+ * of them, as files written up to 3.4.0 do: the panels then stay as they are.
+ */
+export function workspacePanels(ws: unknown): WorkspacePanels | null {
+  if (!ws || typeof ws !== "object") return null;
+  const r = ws as Record<string, unknown>;
+  if (!Array.isArray(r.panels)) return null;
+  const listed = r.panels as unknown[];
+  return {
+    open: PANEL_NAMES.filter((name) => name !== "bookmarks" && listed.includes(name)),
+    bookmarksPane: r.bookmarksPane === "open" ? true : r.bookmarksPane === "closed" ? false : null,
+  };
+}
+
 /** A line that says what a layout holds, for the list of layouts. */
 export function describeLayout(layout: Layout): string {
   const count = layout.openTabs.length;

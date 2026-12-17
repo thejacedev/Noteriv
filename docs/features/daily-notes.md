@@ -42,7 +42,7 @@ Daily notes you already have elsewhere in the vault, such as in the vault root o
 
 The calendar is a panel on the right side of the window that shows a month of your vault. It stays open beside your notes while you work. Up to 3.2.1 the calendar was a dialog that closed after each pick.
 
-Open it with the calendar button in the ribbon, or run **Toggle Calendar** from the command palette (`Ctrl+Shift+P`). The button or the command closes it again. Noteriv remembers whether it was open and shows it again at the next start.
+Open it with the calendar button in the ribbon, or run **Toggle Calendar** from the command palette (`Ctrl+Shift+P`). The button or the command closes it again. Each vault remembers whether it was open, and shows it again when you switch back to that vault and at the next start. Up to 3.4.0 it was open or closed for every vault at once. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
 
 ### What a Day Shows
 

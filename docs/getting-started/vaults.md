@@ -52,7 +52,7 @@ You can also create a vault from an existing folder that already contains markdo
 
 ## Switching between vaults
 
-Click the vault name in the sidebar to open the vault switcher. It shows all your vaults with their names and file paths. Click any vault to switch to it. Noteriv saves the state of your current vault (open tabs, sidebar expansion, scroll position) and restores the state of the vault you switch to.
+Click the vault name in the sidebar to open the vault switcher. It shows all your vaults with their names and file paths. Click any vault to switch to it. Noteriv saves the state of your current vault (the open tabs, the file list and, since the version after 3.4.0, the side panels) and restores the state of the vault you switch to. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
 
 You can also switch vaults from the command palette (`Ctrl+Shift+P`) by searching for the vault name.
 

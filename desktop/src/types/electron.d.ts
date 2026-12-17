@@ -67,6 +67,8 @@ interface WorkspaceState {
   fileOrder?: Record<string, string[]>; // dir path -> ordered file/folder names
   fileViewModes?: Record<string, "live" | "source" | "view">; // per-file default view modes
   pinnedTabs?: string[]; // file paths of pinned tabs
+  panels?: string[]; // the side panels that are open, by the names layouts use; absent up to 3.4.0
+  bookmarksPane?: "open" | "closed"; // the bookmarks pane, once opened or closed by hand
 }
 
 interface ElectronAPI {
