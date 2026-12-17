@@ -155,7 +155,7 @@ Things to know:
 - **The first time.** A vault you open for the first time since the update, and a new vault, have no panels of their own yet. They keep the panels that are open, and remember their own from then on.
 - **The bookmarks pane.** Until you open or close it by hand in a vault, it shows itself when that vault has bookmarks. See [Bookmarks](./bookmarks.md#bookmarks-panel).
 - **What is not kept.** The split is not kept, so it is gone after a restart. Neither are panels added by plugins, nor the cursor and scroll position in each note.
-- **On this device.** All of this is kept in `.noteriv/workspace.json`, beside the open tabs. Folder sync and WebDAV sync never send that file to your other devices, so each device keeps its own. See [What Syncs](../sync/what-syncs.md).
+- **On this device.** All of this is kept in `.noteriv/workspace.json`, beside the open tabs. Folder sync and WebDAV sync never send that file to your other devices, and from the version after 3.4.0 on neither does Git sync, so each device keeps its own. See [What Syncs](../sync/what-syncs.md) and [This Device's Own Files](../sync/git-sync.md#this-device-s-own-files).
 
 A saved layout is still the way to keep several arrangements in one vault and switch between them.
 

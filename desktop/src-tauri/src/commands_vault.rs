@@ -30,6 +30,13 @@ pub async fn vault_create(data: CreateVaultInput) -> Vault {
     store::create_vault(data)
 }
 
+/// The user's home folder, for the setup to offer `<home>/Noteriv/<name>`
+/// as a vault's place. The page has no other way to know it.
+#[tauri::command]
+pub async fn vault_home_folder() -> Option<String> {
+    crate::paths::home_dir().map(|home| home.to_string_lossy().into_owned())
+}
+
 #[derive(Debug, Deserialize)]
 pub struct UpdateVaultInput {
     pub id: String,

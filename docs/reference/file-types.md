@@ -388,6 +388,6 @@ Daily notes are stored in a `Daily/` folder at the vault root. Filenames follow 
 
 ## Git and Sync
 
-If your vault is synced with GitHub, a `.git/` directory is present at the vault root (managed by git, not Noteriv). The `.noteriv/` directory is included in git sync by default, so your plugins, themes, snippets, and flashcard review data are synced across devices.
+If your vault is synced with GitHub, a `.git/` directory is present at the vault root (managed by git, not Noteriv). The `.noteriv/` directory is included in git sync by default, so your plugins, themes, snippets, and flashcard review data are synced across devices. Two of its files are not: `workspace.json` and `debug.log` describe the device, and Git sync keeps them out of commits from the version after 3.4.0 on. See [This Device's Own Files](../sync/git-sync.md#this-device-s-own-files).
 
 The `.noteriv/trash/` directory is typically excluded from git sync to avoid syncing deleted files. You can configure this in your `.gitignore`.

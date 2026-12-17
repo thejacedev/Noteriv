@@ -19,7 +19,7 @@ On the desktop, Noteriv calls the system `git` binary to run standard git comman
 | Download a file | `git pull` | `GET /repos/:owner/:repo/contents/:path` |
 | Upload a file | `git add` + `git commit` + `git push` | `PUT /repos/:owner/:repo/contents/:path` |
 | Delete remote file | `git rm` + `git commit` + `git push` | Not supported (files persist on remote) |
-| Authentication | Temporary `GIT_ASKPASS` script | `Authorization: Bearer <token>` header |
+| Authentication | `Authorization: Basic` header that git adds, set in git's environment | `Authorization: Bearer <token>` header |
 
 The trade-off is that mobile sync is slower for large vaults (each file requires an individual API request) and does not support advanced git features like branching, merging, or rebasing. It is designed for the common case: syncing a personal vault between your phone and your computer.
 

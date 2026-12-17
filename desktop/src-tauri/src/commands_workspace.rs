@@ -42,6 +42,9 @@ pub async fn workspace_save(app: tauri::AppHandle, args: WorkspaceSaveInput) -> 
     if !allowed(&app, &args.vault_path) {
         return false;
     }
+    // Git sync sets this file aside while it pulls and then puts this
+    // machine's copy back. A save in between would be undone; it waits.
+    let _guard = crate::commands_fs::lock_file_mutations();
     let dir = Path::new(&args.vault_path).join(".noteriv");
     if fs::create_dir_all(&dir).is_err() {
         return false;

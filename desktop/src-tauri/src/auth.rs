@@ -109,9 +109,10 @@ pub struct GitCredentials {
 }
 
 impl GitCredentials {
-    /// Build an authenticated HTTPS clone/pull/push URL for `remote`.
-    pub fn auth_url(&self, remote: &str) -> String {
-        make_auth_url(remote, &self.username, &self.token)
+    /// The git settings that log in to `remote`, for git to read from its
+    /// environment. See `git_auth_config`.
+    pub fn git_config(&self, remote: &str) -> Vec<(String, String)> {
+        git_auth_config(remote, &self.username, &self.token)
     }
 }
 
@@ -390,24 +391,65 @@ fn ssh_to_https(remote: &str) -> Option<String> {
     None
 }
 
-/// Build an authenticated git URL (`https://USERNAME:TOKEN@host/...`). The
-/// username defaults to "oauth2" (works for GitHub and GitLab); pass a login
-/// for Gitea/Forgejo or "x-token-auth" for Bitbucket. If `remote_url` is SSH,
-/// rewrite to HTTPS first — PATs can't auth SSH.
-pub fn make_auth_url(remote_url: &str, username: &str, token: &str) -> String {
+/// The start of an SSH address, the way `url.<base>.insteadOf` matches it:
+/// `git@host:` or `ssh://git@host/`.
+fn ssh_prefix(remote: &str) -> Option<String> {
+    if let Some(rest) = remote.strip_prefix("git@") {
+        let host = &rest[..rest.find(':')?];
+        return Some(format!("git@{host}:"));
+    }
+    if let Some(rest) = remote.strip_prefix("ssh://git@") {
+        let host = &rest[..rest.find('/')?];
+        return Some(format!("ssh://git@{host}/"));
+    }
+    None
+}
+
+/// The git settings that log in to an HTTPS remote with a token, as
+/// `(key, value)` pairs.
+///
+/// Up to 3.4.0 the token went into the address git was called with
+/// (`https://oauth2:TOKEN@host/...`). Git writes a pull's arguments into the
+/// vault's reflog, so the token was kept in `.git/logs` in plain text, and
+/// while git ran any program could read it from the process list. A remote
+/// named by its address also never moved `origin/<branch>`.
+///
+/// Now git adds a Basic `Authorization` header itself, for this host only,
+/// and the setting reaches it through its environment (`GIT_CONFIG_COUNT`),
+/// which other users' programs cannot read.
+///
+/// The username defaults to "oauth2" (GitHub and GitLab); Gitea and Forgejo
+/// want the login, Bitbucket "x-token-auth". A token cannot log in over SSH,
+/// so an SSH remote is reached over HTTPS while a token is saved, as before.
+/// Plain `http://` gets nothing: the token is not sent unencrypted.
+pub fn git_auth_config(remote_url: &str, username: &str, token: &str) -> Vec<(String, String)> {
     if token.is_empty() {
-        return remote_url.to_string();
+        return Vec::new();
     }
-    let working = ssh_to_https(remote_url).unwrap_or_else(|| remote_url.to_string());
-    if let Ok(mut url) = url::Url::parse(&working) {
-        if url.scheme() == "https" {
-            let user = if username.is_empty() { "oauth2" } else { username };
-            let _ = url.set_username(user);
-            let _ = url.set_password(Some(token));
-            return url.to_string();
-        }
+    let https = ssh_to_https(remote_url).unwrap_or_else(|| remote_url.to_string());
+    let Ok(url) = url::Url::parse(&https) else {
+        return Vec::new();
+    };
+    let Some(host) = url.host_str() else {
+        return Vec::new();
+    };
+    if url.scheme() != "https" {
+        return Vec::new();
     }
-    remote_url.to_string()
+    let base = match url.port() {
+        Some(port) => format!("https://{host}:{port}/"),
+        None => format!("https://{host}/"),
+    };
+    let user = if username.is_empty() { "oauth2" } else { username };
+    let basic = B64.encode(format!("{user}:{token}"));
+    let mut config = vec![(
+        format!("http.{base}.extraHeader"),
+        format!("Authorization: Basic {basic}"),
+    )];
+    if let Some(prefix) = ssh_prefix(remote_url) {
+        config.push((format!("url.{base}.insteadOf"), prefix));
+    }
+    config
 }
 
 pub fn credentials_for_vault(vault_id: Option<&str>) -> Option<GitCredentials> {
@@ -416,19 +458,28 @@ pub fn credentials_for_vault(vault_id: Option<&str>) -> Option<GitCredentials> {
 
 #[cfg(test)]
 mod tests {
-    use super::make_auth_url;
+    use super::git_auth_config;
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+
+    fn header(login: &str) -> String {
+        format!("Authorization: Basic {}", B64.encode(login))
+    }
+
+    fn pair(key: &str, value: &str) -> (String, String) {
+        (key.to_string(), value.to_string())
+    }
 
     #[test]
-    fn empty_token_leaves_url_untouched() {
-        assert_eq!(make_auth_url("https://github.com/u/r.git", "", ""), "https://github.com/u/r.git");
+    fn empty_token_sets_nothing() {
+        assert!(git_auth_config("https://github.com/u/r.git", "", "").is_empty());
     }
 
     #[test]
     fn blank_username_defaults_to_oauth2() {
         // Works for GitHub and GitLab.
         assert_eq!(
-            make_auth_url("https://gitlab.com/u/r.git", "", "glpat-xyz"),
-            "https://oauth2:glpat-xyz@gitlab.com/u/r.git"
+            git_auth_config("https://gitlab.com/u/r.git", "", "glpat-xyz"),
+            [pair("http.https://gitlab.com/.extraHeader", &header("oauth2:glpat-xyz"))]
         );
     }
 
@@ -436,32 +487,54 @@ mod tests {
     fn explicit_username_is_used() {
         // Gitea/Forgejo want <login>:<token>.
         assert_eq!(
-            make_auth_url("https://forgejo.example.com/u/r.git", "alice", "tok"),
-            "https://alice:tok@forgejo.example.com/u/r.git"
+            git_auth_config("https://forgejo.example.com/u/r.git", "alice", "tok"),
+            [pair("http.https://forgejo.example.com/.extraHeader", &header("alice:tok"))]
         );
     }
 
     #[test]
     fn bitbucket_token_username() {
         assert_eq!(
-            make_auth_url("https://bitbucket.org/u/r.git", "x-token-auth", "tok"),
-            "https://x-token-auth:tok@bitbucket.org/u/r.git"
+            git_auth_config("https://bitbucket.org/u/r.git", "x-token-auth", "tok"),
+            [pair("http.https://bitbucket.org/.extraHeader", &header("x-token-auth:tok"))]
         );
     }
 
     #[test]
-    fn ssh_remote_rewritten_to_https_when_token_present() {
+    fn ssh_remote_is_reached_over_https_when_a_token_is_saved() {
         assert_eq!(
-            make_auth_url("git@gitlab.com:u/r.git", "", "tok"),
-            "https://oauth2:tok@gitlab.com/u/r.git"
+            git_auth_config("git@gitlab.com:u/r.git", "", "tok"),
+            [
+                pair("http.https://gitlab.com/.extraHeader", &header("oauth2:tok")),
+                pair("url.https://gitlab.com/.insteadOf", "git@gitlab.com:"),
+            ]
+        );
+        assert_eq!(
+            git_auth_config("ssh://git@gitlab.com/u/r.git", "", "tok"),
+            [
+                pair("http.https://gitlab.com/.extraHeader", &header("oauth2:tok")),
+                pair("url.https://gitlab.com/.insteadOf", "ssh://git@gitlab.com/"),
+            ]
         );
     }
 
     #[test]
-    fn self_hosted_host_preserved() {
+    fn self_hosted_host_and_port_preserved() {
         assert_eq!(
-            make_auth_url("https://git.mycorp.internal/team/notes.git", "ci", "tok"),
-            "https://ci:tok@git.mycorp.internal/team/notes.git"
+            git_auth_config("https://git.mycorp.internal:8443/team/notes.git", "ci", "tok"),
+            [pair("http.https://git.mycorp.internal:8443/.extraHeader", &header("ci:tok"))]
         );
+    }
+
+    #[test]
+    fn plain_http_gets_no_token() {
+        assert!(git_auth_config("http://git.lan/team/notes.git", "ci", "tok").is_empty());
+    }
+
+    #[test]
+    fn the_token_is_never_in_a_key() {
+        for (key, _) in git_auth_config("git@github.com:u/r.git", "u", "ghp_SECRET") {
+            assert!(!key.contains("SECRET"), "{key}");
+        }
     }
 }

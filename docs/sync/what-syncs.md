@@ -9,7 +9,7 @@ order: 6
 
 These options are in the desktop app and were added after 2.4.13. Versions up to 2.4.13 have none of them: what they sync is fixed.
 
-Git sync is not affected by anything on this page. What it commits is decided by the vault's `.gitignore` file: see [Git Sync](./git-sync.md).
+Git sync is not affected by anything on this page. What it commits is decided by the vault's `.gitignore` file: see [Git Sync](./git-sync.md). Git sync also leaves out `.noteriv/workspace.json` (the tabs and side panels open on this device) and `.noteriv/debug.log`, from the version after 3.4.0 on: see [This Device's Own Files](./git-sync.md#this-device-s-own-files).
 
 ## The Options
 

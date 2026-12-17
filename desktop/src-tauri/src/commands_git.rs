@@ -1,6 +1,6 @@
 // Shells out to the `git` binary. Mirrors desktop/main/sync/git.js exactly.
 
-use crate::auth::credentials_for_vault;
+use crate::auth::{credentials_for_vault, GitCredentials};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -34,9 +34,14 @@ struct GitRunResult {
     stderr: String,
 }
 
-/// Run `git <args>` in `cwd`. If `token` is given, uses GIT_ASKPASS so push/pull/clone
-/// can authenticate over HTTPS without leaking the token to the URL or process tree.
-fn run_git(args: &[&str], cwd: &Path, token: Option<&str>) -> GitRunResult {
+/// The git settings that log in to a remote, as `(key, value)` pairs (see
+/// `crate::auth::git_auth_config`).
+type GitAuth = [(String, String)];
+
+/// Run `git <args>` in `cwd`. `auth` logs in to the remote over HTTPS. It
+/// reaches git through its environment, never its arguments: those can be
+/// read by any program while git runs, and a pull writes them into the reflog.
+fn run_git(args: &[&str], cwd: &Path, auth: Option<&GitAuth>) -> GitRunResult {
     let mut cmd = Command::new("git");
 
     // The release build on Windows has no console, and Windows opens a new
@@ -51,16 +56,13 @@ fn run_git(args: &[&str], cwd: &Path, token: Option<&str>) -> GitRunResult {
     }
 
     // Disable every credential helper (libsecret, manager, store, gnome-keyring,
-    // etc.) and any custom askpass for THIS invocation. We pass auth via
-    // GIT_ASKPASS + URL when we have a token; if we don't, git must fail fast
-    // instead of popping the system credential helper's GUI prompt.
+    // etc.) and any askpass for THIS invocation. A saved token is the only
+    // login git gets; without one it must fail fast instead of popping the
+    // system credential helper's GUI prompt.
     cmd.args(&["-c", "credential.helper="]);
     cmd.args(&["-c", "core.askPass="]);
     cmd.args(&["-c", "credential.modalPrompt=false"]);
     cmd.args(args).current_dir(cwd);
-
-    let mut env_overrides: Vec<(String, String)> = Vec::new();
-    let mut askpass_to_clean: Option<PathBuf> = None;
 
     // Disable interactive SSH/terminal prompts. Also blank SSH_ASKPASS so any
     // SSH-based fallback can't pop ssh-askpass either.
@@ -70,54 +72,76 @@ fn run_git(args: &[&str], cwd: &Path, token: Option<&str>) -> GitRunResult {
     );
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.env("SSH_ASKPASS", "");
+    cmd.env_remove("GIT_ASKPASS");
     cmd.env("DISPLAY", std::env::var("DISPLAY").unwrap_or_default());
     // Some GNOME setups inject `seahorse` as the default SSH askpass; clear it.
     cmd.env_remove("SSH_ASKPASS_REQUIRE");
+    // Git never waits for an editor here: a rebase this app continues keeps
+    // the message it has. ":" is the value git itself takes as "no editor".
+    cmd.env("GIT_EDITOR", ":");
 
-    if let Some(t) = token {
-        let pid = std::process::id();
-        let tmp = env::temp_dir();
-        let is_win = cfg!(target_os = "windows");
-        let askpass = if is_win {
-            tmp.join(format!("noteriv-askpass-{pid}.bat"))
-        } else {
-            tmp.join(format!("noteriv-askpass-{pid}.sh"))
-        };
-
-        let body = if is_win {
-            format!("@echo {t}\r\n")
-        } else {
-            format!("#!/bin/sh\necho \"{t}\"\n")
-        };
-        if fs::write(&askpass, body).is_ok() {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&askpass, fs::Permissions::from_mode(0o700));
-            }
-            env_overrides.push(("GIT_ASKPASS".into(), askpass.to_string_lossy().into_owned()));
-            env_overrides.push(("GIT_TERMINAL_PROMPT".into(), "0".into()));
-            askpass_to_clean = Some(askpass);
-        }
+    if let Some(config) = auth.filter(|config| !config.is_empty()) {
+        set_login(&mut cmd, config, git_reads_config_count());
     }
 
-    for (k, v) in &env_overrides {
-        cmd.env(k, v);
-    }
-
-    let timeout = if token.is_some() {
+    let timeout = if auth.is_some() {
         Duration::from_secs(60)
     } else {
         Duration::from_secs(30)
     };
 
-    let result = run_with_timeout(cmd, timeout);
+    run_with_timeout(cmd, timeout)
+}
 
-    if let Some(p) = askpass_to_clean {
-        let _ = fs::remove_file(p);
+/// Hands `config` to git as settings in its environment.
+///
+/// Git 2.31 and later read `GIT_CONFIG_COUNT` and the numbered keys and
+/// values after it; any the environment already holds stay in front. Older
+/// git only reads `GIT_CONFIG_PARAMETERS`, the variable its own `-c` option fills in for the
+/// programs it starts, as `'key=value'` entries.
+fn set_login(cmd: &mut Command, config: &GitAuth, count_vars: bool) {
+    if count_vars {
+        let first = env::var("GIT_CONFIG_COUNT")
+            .ok()
+            .and_then(|n| n.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        for (i, (key, value)) in config.iter().enumerate() {
+            cmd.env(format!("GIT_CONFIG_KEY_{}", first + i), key);
+            cmd.env(format!("GIT_CONFIG_VALUE_{}", first + i), value);
+        }
+        cmd.env("GIT_CONFIG_COUNT", (first + config.len()).to_string());
+    } else {
+        let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''").replace('!', "'\\!'"));
+        let mut entries: Vec<String> = env::var("GIT_CONFIG_PARAMETERS")
+            .ok()
+            .filter(|old| !old.trim().is_empty())
+            .into_iter()
+            .collect();
+        entries.extend(config.iter().map(|(key, value)| quote(&format!("{key}={value}"))));
+        cmd.env("GIT_CONFIG_PARAMETERS", entries.join(" "));
     }
+}
 
-    result
+/// True when the installed git reads `GIT_CONFIG_COUNT` (2.31 or later).
+/// Asked once; a version that cannot be read counts as new.
+fn git_reads_config_count() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| {
+        let r = run_git(&["--version"], &env::temp_dir(), None);
+        git_version_reads_config_count(&r.stdout)
+    })
+}
+
+/// For `git --version` output such as `git version 2.24.3 (Apple Git-128)`.
+fn git_version_reads_config_count(version: &str) -> bool {
+    let Some(number) = version.split_whitespace().nth(2) else {
+        return true;
+    };
+    let mut parts = number.split('.').map(|part| part.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(major), Some(minor)) => (major, minor) >= (2, 31),
+        _ => true,
+    }
 }
 
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> GitRunResult {
@@ -219,7 +243,24 @@ fn git_error(r: &GitRunResult) -> String {
     if r.stderr.is_empty() {
         "git command failed".into()
     } else {
-        redact_credentials(&r.stderr)
+        redact_credentials(&login_refused(&r.stderr))
+    }
+}
+
+/// Git asks for a username when the remote turns the login down (a wrong or
+/// expired token, or none saved), and with prompts off it says only that it
+/// "could not read Username". Said the way git says it for a login in the
+/// address, which is what the help for sync failures looks for.
+fn login_refused(stderr: &str) -> std::borrow::Cow<'_, str> {
+    let asked = ["could not read Username for '", "could not read Password for '"]
+        .iter()
+        .find_map(|asked| stderr.split_once(asked).map(|(_, rest)| rest));
+    match asked.and_then(|rest| rest.split_once('\'')) {
+        Some((remote, _)) => format!(
+            "fatal: Authentication failed for '{remote}': the remote did not accept the saved token, or none is saved"
+        )
+        .into(),
+        None => stderr.into(),
     }
 }
 
@@ -394,6 +435,285 @@ fn current_branch(dir: &Path) -> String {
     "main".into()
 }
 
+/// A vault folder as the page names it, with a leading `~` made the home
+/// folder. Git is never run in a folder given by a relative path: that would
+/// be taken from the folder the app was started in, which on Windows is where
+/// it is installed. Up to 3.4.0 a clone with the setup's default location
+/// went to `<that folder>/~/Noteriv/<name>` while the vault pointed at an
+/// empty folder in the home folder.
+fn vault_dir(dir: &str) -> Result<PathBuf, String> {
+    let path = crate::paths::expand_tilde(dir);
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(format!("\"{dir}\" is not a full folder path."))
+    }
+}
+
+/// True once the vault's branch has a commit.
+fn has_commit(dir: &Path) -> bool {
+    run_git(&["rev-parse", "--quiet", "--verify", "HEAD"], dir, None).success
+}
+
+/// The address of the vault's `origin`, when it has one.
+fn origin_url(dir: &Path) -> Option<String> {
+    let r = run_git(&["remote", "get-url", "origin"], dir, None);
+    (r.success && !r.stdout.is_empty()).then_some(r.stdout)
+}
+
+/// The vault's saved login as git settings for `remote`, when there is one
+/// that applies to it.
+fn login_for(remote: &str, creds: Option<&GitCredentials>) -> Option<Vec<(String, String)>> {
+    let config = creds?.git_config(remote);
+    (!config.is_empty()).then_some(config)
+}
+
+/// Takes a login out of every line of the vault's reflogs.
+///
+/// Up to 3.4.0 a pull named the remote by an address that held the token,
+/// and git wrote that command into `.git/logs/HEAD` and the branch's log:
+/// `pull --rebase https://oauth2:TOKEN@github.com/...: Fast-forward`. Only
+/// the address is changed, to `https://***@github.com/...`, and only in lines
+/// that hold one with a login. The entries stay, because the reflog is how a
+/// lost commit is found again. Expiring the reflogs instead would also empty
+/// the stash list, which is where a pull keeps changes it could not put back.
+fn scrub_reflogs(dir: &Path) {
+    let r = run_git(&["rev-parse", "--git-path", "logs"], dir, None);
+    if r.success && !r.stdout.is_empty() {
+        scrub_log_files(&dir.join(&r.stdout));
+    }
+}
+
+fn scrub_log_files(folder: &Path) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            scrub_log_files(&path);
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let clean: String = text
+            .split_inclusive('\n')
+            .map(redact_credentials)
+            .collect();
+        if clean != text {
+            // Written beside the log and moved over it, so a crash leaves
+            // either the old log or the new one, never half of one.
+            let tmp = path.with_extension("noteriv-scrub");
+            if fs::write(&tmp, &clean).is_ok() && fs::rename(&tmp, &path).is_err() {
+                let _ = fs::remove_file(&tmp);
+            }
+        }
+    }
+}
+
+/// This device's own files in a vault: its open tabs and side panels, and
+/// the debug log. They hold this machine's paths and change all the time.
+///
+/// Up to 3.4.0 Git sync committed them, so two machines overwrote each
+/// other's tabs (another machine's paths then opened as broken tabs), and the
+/// copy a pull set aside in the stash no longer fitted when it came back,
+/// which left `noteriv-sync-stash` entries and a failed sync. They are now
+/// kept out of commits on every machine (see `DeviceFiles`).
+const DEVICE_FILES: &[&str] = &[".noteriv/workspace.json", ".noteriv/debug.log"];
+
+/// True for one of `DEVICE_FILES`, as git names it from the top of the repository.
+fn is_device_file(path: &str) -> bool {
+    DEVICE_FILES
+        .iter()
+        .any(|file| path == *file || path.ends_with(&format!("/{file}")))
+}
+
+/// Lists `DEVICE_FILES` in the repository's `info/exclude`, which git reads
+/// on this machine only and never commits, so `git add -A` passes them by.
+fn exclude_device_files(dir: &Path) {
+    let r = run_git(&["rev-parse", "--git-path", "info/exclude"], dir, None);
+    if !r.success || r.stdout.is_empty() {
+        return;
+    }
+    let path = dir.join(&r.stdout);
+    let mut text = fs::read_to_string(&path).unwrap_or_default();
+    let missing: Vec<String> = DEVICE_FILES
+        .iter()
+        .map(|file| format!("**/{file}"))
+        .filter(|rule| !text.lines().any(|line| line.trim() == rule))
+        .collect();
+    if missing.is_empty() {
+        return;
+    }
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str("# Noteriv: this device's own files, never synced\n");
+    for rule in missing {
+        text.push_str(&rule);
+        text.push('\n');
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&path, text);
+}
+
+/// `DEVICE_FILES` set aside for a pull, and put back when it is over.
+///
+/// A vault synced before 3.4.1 still has them in its history, and a machine
+/// on an older version keeps committing its own copy. So for the length of
+/// a pull they are made exactly what the last commit holds: the stash then
+/// leaves them alone, and a pull that changes or brings them back finds
+/// nothing of this device's in the way (git writes over an ignored file
+/// without asking). Afterwards this device's copy goes back on disk as it
+/// was, and they leave the index: where the last commit still holds them,
+/// the next commit takes them out of the history.
+struct DeviceFiles<'a> {
+    dir: &'a Path,
+    /// Each file as it was on disk, or None where there was none.
+    saved: Vec<(&'static str, Option<Vec<u8>>)>,
+    done: bool,
+}
+
+impl<'a> DeviceFiles<'a> {
+    fn set_aside(dir: &'a Path) -> Self {
+        exclude_device_files(dir);
+        let saved = DEVICE_FILES
+            .iter()
+            .map(|file| (*file, fs::read(dir.join(file)).ok()))
+            .collect();
+        let mut listed = vec!["ls-tree", "--name-only", "HEAD", "--"];
+        listed.extend(DEVICE_FILES);
+        let in_head = run_git(&listed, dir, None);
+        let committed: Vec<&str> = DEVICE_FILES
+            .iter()
+            .copied()
+            .filter(|file| in_head.success && in_head.stdout.lines().any(|l| l == *file))
+            .collect();
+        let others: Vec<&str> = DEVICE_FILES
+            .iter()
+            .copied()
+            .filter(|file| !committed.contains(file))
+            .collect();
+        if !committed.is_empty() {
+            let mut args = vec!["checkout", "HEAD", "--"];
+            args.extend(&committed);
+            let _ = run_git(&args, dir, None);
+        }
+        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
+        args.extend(&others);
+        let _ = run_git(&args, dir, None);
+        for file in others {
+            let _ = fs::remove_file(dir.join(file));
+        }
+        DeviceFiles { dir, saved, done: false }
+    }
+
+    fn put_back(&mut self) {
+        if self.done {
+            return;
+        }
+        self.done = true;
+        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
+        args.extend(DEVICE_FILES);
+        let _ = run_git(&args, self.dir, None);
+        for (file, bytes) in &self.saved {
+            let path = self.dir.join(file);
+            match bytes {
+                Some(bytes) => {
+                    if fs::read(&path).ok().as_ref() != Some(bytes) {
+                        if let Some(parent) = path.parent() {
+                            let _ = fs::create_dir_all(parent);
+                        }
+                        let _ = fs::write(&path, bytes);
+                    }
+                }
+                None => {
+                    let _ = fs::remove_file(&path);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for DeviceFiles<'_> {
+    fn drop(&mut self) {
+        self.put_back();
+    }
+}
+
+/// `git pull --rebase origin <branch>`, by the remote's name, so git keeps
+/// `origin/<branch>` up to date and the reflog holds no address.
+///
+/// A rebase that stops only on `DEVICE_FILES` goes on without them. That
+/// happens while another machine still commits its tabs and a commit here
+/// that took them out, or changed them, is replayed on top: they leave the
+/// history either way, so whose copy git had is beside the point.
+fn pull_rebase(dir: &Path, branch: &str, auth: Option<&GitAuth>) -> GitRunResult {
+    let mut pull = run_git(&["pull", "--rebase", "origin", branch], dir, auth);
+    // One round per replayed commit; the bound only guards against a loop.
+    for _ in 0..1000 {
+        if pull.success || !rebase_in_progress(dir) {
+            break;
+        }
+        let unmerged = unmerged_paths(dir);
+        if unmerged.is_empty() || !unmerged.iter().all(|path| is_device_file(path)) {
+            break;
+        }
+        let mut args = vec!["rm", "--cached", "-q", "--"];
+        args.extend(unmerged.iter().map(String::as_str));
+        let _ = run_git(&args, dir, None);
+        let next = run_git(&["rebase", "--continue"], dir, None);
+        // A commit that held nothing else is left with nothing in it.
+        pull = if !next.success && rebase_in_progress(dir) && unmerged_paths(dir).is_empty() {
+            run_git(&["rebase", "--skip"], dir, None)
+        } else {
+            next
+        };
+    }
+    pull
+}
+
+/// For a vault that has a remote but no commit yet: a new, empty vault that
+/// was given the address of notes kept elsewhere.
+///
+/// Its first pull used to stop on the `.gitignore` this app writes into
+/// every repository it makes ("untracked working tree files would be
+/// overwritten by merge"), and so did every sync after it, so the vault
+/// stayed empty. Now the remote's branch becomes the vault's history without
+/// a checkout: files on disk stay as they are, the remote's files that are
+/// missing are written, and a file on both sides with other text counts as
+/// changed here (the next commit keeps this one; the remote's stays in the
+/// history). An empty remote leaves the vault as it is.
+fn adopt_remote_branch(dir: &Path, auth: Option<&GitAuth>) -> Result<(), String> {
+    let heads = run_git(&["ls-remote", "--symref", "origin", "HEAD"], dir, auth);
+    if !heads.success {
+        return Err(format!("Sync failed while pulling: {}", git_error(&heads)));
+    }
+    let Some(branch) = heads.stdout.lines().find_map(|line| {
+        let rest = line.strip_prefix("ref: refs/heads/")?;
+        Some(rest.split('\t').next().unwrap_or(rest).to_string())
+    }) else {
+        return Ok(());
+    };
+    // The vault's branch takes the remote's name: `git init` may have
+    // called it something else.
+    ok_or_err(run_git(&["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")], dir, None))?;
+    let fetch = run_git(&["fetch", "origin", &branch], dir, auth);
+    if !fetch.success {
+        if remote_branch_missing(&fetch) {
+            return Ok(());
+        }
+        return Err(format!("Sync failed while pulling: {}", git_error(&fetch)));
+    }
+    ok_or_err(run_git(&["reset", "-q", "FETCH_HEAD"], dir, None))?;
+    // `-q` passes over the files that are already on disk.
+    let _ = run_git(&["checkout-index", "--all", "-q"], dir, None);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn git_is_installed() -> bool {
     run_git(&["--version"], &env::current_dir().unwrap_or(PathBuf::from(".")), None).success
@@ -401,12 +721,15 @@ pub async fn git_is_installed() -> bool {
 
 #[tauri::command]
 pub async fn git_is_repo(dir: String) -> bool {
-    run_git(&["rev-parse", "--is-inside-work-tree"], Path::new(&dir), None).success
+    let Ok(p) = vault_dir(&dir) else {
+        return false;
+    };
+    run_git(&["rev-parse", "--is-inside-work-tree"], &p, None).success
 }
 
 #[tauri::command]
 pub async fn git_init(dir: String) -> Result<bool, String> {
-    let p = Path::new(&dir);
+    let p = &vault_dir(&dir)?;
     let already = run_git(&["rev-parse", "--is-inside-work-tree"], p, None).success;
     if !already {
         let r = run_git(&["init"], p, None);
@@ -418,6 +741,7 @@ pub async fn git_init(dir: String) -> Result<bool, String> {
     if !gi.exists() {
         let _ = fs::write(&gi, ".DS_Store\nThumbs.db\n.trash/\n*.tmp\n");
     }
+    exclude_device_files(p);
     Ok(true)
 }
 
@@ -429,7 +753,7 @@ pub struct SetRemoteInput {
 
 #[tauri::command]
 pub async fn git_set_remote(args: SetRemoteInput) -> Result<bool, String> {
-    let p = Path::new(&args.dir);
+    let p = &vault_dir(&args.dir)?;
     let url = args.url.trim().trim_end_matches('/');
     let existing = run_git(&["remote", "get-url", "origin"], p, None);
     if url.is_empty() {
@@ -450,7 +774,10 @@ pub async fn git_set_remote(args: SetRemoteInput) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn git_status(dir: String) -> GitStatus {
-    let p = Path::new(&dir);
+    let Ok(p) = vault_dir(&dir) else {
+        return GitStatus::default();
+    };
+    let p = p.as_path();
     let is_repo = run_git(&["rev-parse", "--is-inside-work-tree"], p, None).success;
     if !is_repo {
         return GitStatus::default();
@@ -510,22 +837,26 @@ pub struct GitSyncInput {
 #[tauri::command]
 pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
     let _guard = crate::commands_fs::lock_file_mutations();
-    let p = Path::new(&args.dir);
+    let p = vault_dir(&args.dir)?;
     let creds = credentials_for_vault(args.vault_id.as_deref());
-    let token_ref = creds.as_ref().map(|c| c.token.as_str());
+    sync_vault(&p, args.message, creds.as_ref())
+}
 
-    let msg = args.message.unwrap_or_else(|| {
+fn sync_vault(
+    p: &Path,
+    message: Option<String>,
+    creds: Option<&GitCredentials>,
+) -> Result<bool, String> {
+    let msg = message.unwrap_or_else(|| {
         format!("Sync notes {}", Utc::now().format("%Y-%m-%d"))
     });
 
-    let branch = current_branch(p);
+    scrub_reflogs(p);
+    let mut branch = current_branch(p);
     repair_upstream(p, &branch);
-    let remote_r = run_git(&["remote", "get-url", "origin"], p, None);
-    let remote = if remote_r.success {
-        Some(remote_r.stdout.clone())
-    } else {
-        None
-    };
+    let remote = origin_url(p);
+    let login = remote.as_deref().and_then(|r| login_for(r, creds));
+    let auth = login.as_deref();
 
     // Recover from a rebase a previous sync (or a crash) left half-finished.
     // Without this, the add/commit below would stack commits onto a detached
@@ -534,12 +865,13 @@ pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
         let _ = run_git(&["rebase", "--abort"], p, None);
     }
     settle_leftover_conflict(p);
+    let mut device_files = DeviceFiles::set_aside(p);
 
-    if let Some(r) = remote.as_deref() {
-        let pull_url = match &creds {
-            Some(c) => c.auth_url(r),
-            None => "origin".into(),
-        };
+    if remote.is_some() {
+        if !has_commit(p) {
+            adopt_remote_branch(p, auth)?;
+            branch = current_branch(p);
+        }
         let has_changes = run_git(&["status", "--porcelain"], p, None);
         let stash = if has_changes.success && !has_changes.stdout.is_empty() {
             stash_local_changes(p, "noteriv-sync-stash").map_err(|e| {
@@ -548,7 +880,7 @@ pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
         } else {
             None
         };
-        let pull = run_git(&["pull", "--rebase", &pull_url, &branch], p, token_ref);
+        let pull = pull_rebase(p, &branch, auth);
         // A conflicting rebase stops mid-way and leaves HEAD detached. Don't
         // commit on top of it: abort, restore the stash, and surface the
         // conflict so the user knows sync needs manual attention.
@@ -582,19 +914,14 @@ pub async fn git_sync(args: GitSyncInput) -> Result<bool, String> {
         );
     }
 
+    device_files.put_back();
     ok_or_err(run_git(&["add", "-A"], p, None))?;
     let st = run_git(&["status", "--porcelain"], p, None);
     if st.success && !st.stdout.is_empty() {
         ok_or_err(run_git(&["commit", "-m", &msg], p, None))?;
     }
-    if let Some(r) = remote.as_deref() {
-        let push_url = match &creds {
-            Some(c) => c.auth_url(r),
-            None => "origin".into(),
-        };
-        // No `-u`: with an authenticated URL it would store the token in
-        // .git/config as the branch's upstream.
-        let push = run_git(&["push", &push_url, &branch], p, token_ref);
+    if remote.is_some() {
+        let push = run_git(&["push", "origin", &branch], p, auth);
         if !push.success {
             return Err(format!("Sync failed while pushing: {}", git_error(&push)));
         }
@@ -612,33 +939,34 @@ pub struct GitDirVaultInput {
 #[tauri::command]
 pub async fn git_pull(args: GitDirVaultInput) -> Result<bool, String> {
     let _guard = crate::commands_fs::lock_file_mutations();
-    let p = Path::new(&args.dir);
+    let p = vault_dir(&args.dir)?;
     let creds = credentials_for_vault(args.vault_id.as_deref());
-    let branch = current_branch(p);
+    pull_vault(&p, creds.as_ref())
+}
+
+fn pull_vault(p: &Path, creds: Option<&GitCredentials>) -> Result<bool, String> {
+    scrub_reflogs(p);
+    let remote = run_git(&["remote", "get-url", "origin"], p, None);
+    if !remote.success {
+        return Err(git_error(&remote));
+    }
+    let login = login_for(&remote.stdout, creds);
+    let auth = login.as_deref();
+    let mut branch = current_branch(p);
     repair_upstream(p, &branch);
     settle_leftover_conflict(p);
+    let _device_files = DeviceFiles::set_aside(p);
+    if !has_commit(p) {
+        adopt_remote_branch(p, auth)?;
+        branch = current_branch(p);
+    }
     let has_changes = run_git(&["status", "--porcelain"], p, None);
     let stash = if has_changes.success && !has_changes.stdout.is_empty() {
         stash_local_changes(p, "noteriv-pull-stash")?
     } else {
         None
     };
-    let result = if let Some(c) = creds.as_ref() {
-        let remote = match run_git(&["remote", "get-url", "origin"], p, None) {
-            r if r.success => r.stdout,
-            r => {
-                // Nothing was pulled, so the changes go straight back.
-                if let Some(stash) = stash.as_deref() {
-                    let _ = restore_local_changes(p, stash);
-                }
-                return Err(git_error(&r));
-            }
-        };
-        let auth = c.auth_url(&remote);
-        run_git(&["pull", &auth, &branch, "--rebase"], p, Some(&c.token))
-    } else {
-        run_git(&["pull", "origin", &branch, "--rebase"], p, None)
-    };
+    let result = pull_rebase(p, &branch, auth);
     // A rebase that stopped on a conflict is undone first, as in `git_sync`:
     // the changes that were set aside only fit on the commit they came from.
     if !result.success && rebase_in_progress(p) {
@@ -661,15 +989,16 @@ pub async fn git_pull(args: GitDirVaultInput) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn git_fetch(args: GitDirVaultInput) -> Result<bool, String> {
-    let p = Path::new(&args.dir);
+    let p = &vault_dir(&args.dir)?;
     let creds = credentials_for_vault(args.vault_id.as_deref());
-    let res = if let Some(c) = creds.as_ref() {
-        let remote = ok_or_err(run_git(&["remote", "get-url", "origin"], p, None))?;
-        let auth = c.auth_url(&remote);
-        run_git(&["fetch", &auth], p, Some(&c.token))
-    } else {
-        run_git(&["fetch", "origin"], p, None)
+    let login = match creds.as_ref() {
+        Some(c) => {
+            let remote = ok_or_err(run_git(&["remote", "get-url", "origin"], p, None))?;
+            login_for(&remote, Some(c))
+        }
+        None => None,
     };
+    let res = run_git(&["fetch", "origin"], p, login.as_deref());
     if !res.success {
         return Err(git_error(&res));
     }
@@ -685,7 +1014,10 @@ pub struct GitLogInput {
 
 #[tauri::command]
 pub async fn git_log(args: GitLogInput) -> Vec<GitLogEntry> {
-    let p = Path::new(&args.dir);
+    let Ok(p) = vault_dir(&args.dir) else {
+        return Vec::new();
+    };
+    let p = p.as_path();
     let count = args.count.unwrap_or(20);
     let r = run_git(
         &[
@@ -727,7 +1059,12 @@ pub struct GitCloneInput {
 
 #[tauri::command]
 pub async fn git_clone(args: GitCloneInput) -> Result<bool, String> {
-    let target = PathBuf::from(&args.dir);
+    let target = vault_dir(&args.dir)?;
+    let creds = credentials_for_vault(args.vault_id.as_deref());
+    clone_vault(&args.url, &target, creds.as_ref())
+}
+
+fn clone_vault(url: &str, target: &Path, creds: Option<&GitCredentials>) -> Result<bool, String> {
     let parent = target
         .parent()
         .ok_or_else(|| "invalid clone target".to_string())?;
@@ -737,17 +1074,16 @@ pub async fn git_clone(args: GitCloneInput) -> Result<bool, String> {
         .ok_or_else(|| "invalid clone target name".to_string())?;
     let _ = fs::create_dir_all(parent);
 
-    let creds = credentials_for_vault(args.vault_id.as_deref());
-    if let Some(c) = creds.as_ref() {
-        let auth = c.auth_url(&args.url);
-        ok_or_err(run_git(&["clone", &auth, &folder_name], parent, Some(&c.token)))?;
-        ok_or_err(run_git(
-            &["remote", "set-url", "origin", &args.url],
-            &target,
-            None,
-        ))?;
-    } else {
-        ok_or_err(run_git(&["clone", &args.url, &folder_name], parent, None))?;
+    let login = login_for(url, creds);
+    let clone = run_git(&["clone", "--", url, &folder_name], parent, login.as_deref());
+    if !clone.success {
+        return Err(git_error(&clone));
+    }
+    exclude_device_files(target);
+    // Another machine's tabs and log, from a vault synced before 3.4.1: its
+    // paths mean nothing here. Their removal is committed by the first sync.
+    for file in DEVICE_FILES {
+        let _ = fs::remove_file(target.join(file));
     }
     Ok(true)
 }
@@ -776,8 +1112,11 @@ fn pathdiff(base: &Path, target: &Path) -> String {
 
 #[tauri::command]
 pub async fn git_file_log(args: GitFileLogInput) -> Vec<GitLogEntry> {
-    let p = Path::new(&args.dir);
-    let rel = relative_unix(Path::new(&args.dir), Path::new(&args.file_path));
+    let Ok(p) = vault_dir(&args.dir) else {
+        return Vec::new();
+    };
+    let p = p.as_path();
+    let rel = relative_unix(p, Path::new(&args.file_path));
     let r = run_git(
         &[
             "log",
@@ -820,8 +1159,9 @@ pub struct GitShowFileInput {
 
 #[tauri::command]
 pub async fn git_show_file(args: GitShowFileInput) -> Option<String> {
-    let p = Path::new(&args.dir);
-    let rel = relative_unix(Path::new(&args.dir), Path::new(&args.file_path));
+    let p = vault_dir(&args.dir).ok()?;
+    let p = p.as_path();
+    let rel = relative_unix(p, Path::new(&args.file_path));
     let r = run_git(&["show", &format!("{}:{}", args.hash, rel)], p, None);
     if r.success {
         Some(r.stdout)
@@ -966,19 +1306,21 @@ mod tests {
         }))
     }
 
-    const STATE: &str = ".noteriv/workspace.json";
+    // A note the app writes often, such as a board. Up to 3.4.0 these tests
+    // used `.noteriv/workspace.json`, which sync now sets aside (see
+    // `DeviceFiles`), so a note stands in for it.
+    const STATE: &str = "Board.md";
     const CURRENT_STATE: &str = "{\"tabs\":[\"current\"]}\n";
 
     /// A vault with a remote that is up to date, and on its stash list an
     /// entry some earlier run left behind. That entry changes the same line of
-    /// the app's state file as a later commit, so it no longer fits.
+    /// a note as a later commit, so it no longer fits.
     /// Returns the vault, the remote and the id of the old stash.
     fn vault_with_an_old_stash(name: &str) -> (Scratch, Scratch, String) {
         let dir = vault(name);
         let remote = scratch(&format!("{name}-bare"));
         assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
         git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
-        fs::create_dir_all(dir.join(".noteriv")).unwrap();
         fs::write(dir.join(STATE), "{\"tabs\":[\"first\"]}\n").unwrap();
         git(&dir, &["add", "-A"]);
         assert!(git(&dir, &["commit", "-m", "state"]).success);
@@ -1235,5 +1577,517 @@ mod tests {
         );
         assert_eq!(set("  "), Ok(true));
         assert!(!git(&dir, &["remote", "get-url", "origin"]).success);
+    }
+
+    // ---- The folder a git command runs in (bug: a clone into `~`) ----
+
+    #[test]
+    fn a_vault_folder_must_be_a_full_path() {
+        assert!(vault_dir("Noteriv/Main").is_err());
+        assert!(vault_dir("./x").is_err());
+        let home = vault_dir("~/Noteriv/Main").expect("the home folder is known in tests");
+        assert!(home.is_absolute() && home.ends_with("Noteriv/Main"), "{home:?}");
+        assert!(!home.to_string_lossy().contains('~'), "{home:?}");
+        let full = std::env::temp_dir().join("x");
+        assert_eq!(vault_dir(&full.to_string_lossy()), Ok(full));
+    }
+
+    #[test]
+    fn a_clone_to_a_relative_folder_is_refused_and_makes_no_folder() {
+        let name = format!("noteriv-relative-{}", std::process::id());
+        let r = tauri::async_runtime::block_on(git_clone(GitCloneInput {
+            url: "https://example.invalid/a.git".into(),
+            dir: format!("{name}/Main"),
+            vault_id: None,
+        }));
+        assert!(r.is_err());
+        assert!(!Path::new(&name).exists());
+    }
+
+    // ---- The login (bug: the token in the reflog) ----
+
+    #[test]
+    fn a_login_reaches_git_through_its_environment() {
+        let dir = vault("login-env");
+        let login = crate::auth::git_auth_config("https://git.example.com/a/b.git", "alice", "SECRET");
+        let seen = run_git(
+            &["config", "--get-urlmatch", "http.extraHeader", "https://git.example.com/a/b.git"],
+            &dir,
+            Some(&login),
+        );
+        assert!(seen.success, "{}", seen.stderr);
+        assert_eq!(seen.stdout, login[0].1);
+        // Nothing of it in the repository's own settings.
+        let config = fs::read_to_string(dir.join(".git/config")).unwrap();
+        assert!(!config.contains("extraHeader"), "{config}");
+    }
+
+    #[test]
+    fn older_git_gets_the_login_the_way_its_own_dash_c_passes_it_on() {
+        let dir = vault("login-legacy");
+        let login = crate::auth::git_auth_config("https://git.example.com/a/b.git", "o'neil!", "SECRET");
+        let mut cmd = Command::new("git");
+        cmd.args(["config", "--get-urlmatch", "http.extraHeader", "https://git.example.com/a/b.git"])
+            .current_dir(&*dir)
+            .env_remove("GIT_CONFIG_COUNT");
+        set_login(&mut cmd, &login, false);
+        let seen = run_with_timeout(cmd, Duration::from_secs(30));
+        assert!(seen.success, "{}", seen.stderr);
+        assert_eq!(seen.stdout, login[0].1);
+    }
+
+    #[test]
+    fn a_refused_login_is_reported_as_one() {
+        let refused = GitRunResult {
+            success: false,
+            stdout: String::new(),
+            stderr: "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled".into(),
+        };
+        let message = git_error(&refused);
+        assert!(message.starts_with("fatal: Authentication failed for 'https://git.example.com'"), "{message}");
+        let other = GitRunResult { stderr: "fatal: repository not found".into(), ..refused };
+        assert_eq!(git_error(&other), "fatal: repository not found");
+    }
+
+    #[test]
+    fn which_git_reads_config_count() {
+        assert!(!git_version_reads_config_count("git version 2.24.3 (Apple Git-128)"));
+        assert!(!git_version_reads_config_count("git version 2.30.2"));
+        assert!(git_version_reads_config_count("git version 2.31.0"));
+        assert!(git_version_reads_config_count("git version 2.45.1.windows.1"));
+        assert!(git_version_reads_config_count("git version 3.0.0"));
+        assert!(git_version_reads_config_count("something else"));
+    }
+
+    #[test]
+    fn an_ssh_remote_is_reached_over_https_while_a_token_is_saved() {
+        let dir = vault("login-ssh");
+        let login = crate::auth::git_auth_config("git@gitlab.com:team/notes.git", "", "SECRET");
+        git(&dir, &["remote", "add", "origin", "git@gitlab.com:team/notes.git"]);
+        let url = run_git(&["ls-remote", "--get-url", "origin"], &dir, Some(&login));
+        assert_eq!(url.stdout, "https://gitlab.com/team/notes.git");
+        assert_eq!(git(&dir, &["ls-remote", "--get-url", "origin"]).stdout, "git@gitlab.com:team/notes.git");
+    }
+
+    /// Every file under `.git` that holds `needle`.
+    fn files_holding(dir: &Path, needle: &str) -> Vec<PathBuf> {
+        fn walk(folder: &Path, needle: &[u8], found: &mut Vec<PathBuf>) {
+            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, needle, found);
+                } else if let Ok(bytes) = fs::read(&path) {
+                    if bytes.windows(needle.len()).any(|w| w == needle) {
+                        found.push(path);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(&dir.join(".git"), needle.as_bytes(), &mut found);
+        found
+    }
+
+    #[test]
+    fn sync_takes_a_token_out_of_old_reflog_lines_and_keeps_the_entries() {
+        let (dir, _remote, stash) = vault_with_an_old_stash("scrub");
+        let head = git(&dir, &["rev-parse", "HEAD"]).stdout;
+        // What a pull up to 3.4.0 wrote.
+        let line = format!(
+            "{head} {head} Test <test@example.com> 1765900000 +0000\tpull --rebase https://oauth2:ghp_SECRET@github.com/u/notes.git main: Fast-forward\n"
+        );
+        for log in [".git/logs/HEAD", ".git/logs/refs/heads/main"] {
+            let mut text = fs::read_to_string(dir.join(log)).unwrap();
+            text.push_str(&line);
+            fs::write(dir.join(log), text).unwrap();
+        }
+        let entries = git(&dir, &["reflog"]).stdout.lines().count();
+        assert_eq!(files_holding(&dir, "ghp_SECRET").len(), 2);
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(files_holding(&dir, "ghp_SECRET"), Vec::<PathBuf>::new());
+        let reflog = git(&dir, &["reflog"]).stdout;
+        assert!(reflog.contains("pull --rebase https://***@github.com/u/notes.git main"), "{reflog}");
+        assert!(reflog.lines().count() >= entries, "{reflog}");
+        // The stash list is a reflog too, and stays whole.
+        assert_eq!(git(&dir, &["rev-parse", "refs/stash"]).stdout, stash);
+    }
+
+    #[test]
+    fn sync_and_pull_move_origin_along() {
+        let dir = vault("tracking");
+        let remote = scratch("tracking-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        fs::write(dir.join("a.md"), "a").unwrap();
+        assert_eq!(sync(&dir), Ok(true));
+        assert_eq!(
+            git(&dir, &["rev-parse", "origin/main"]).stdout,
+            git(&dir, &["rev-parse", "HEAD"]).stdout
+        );
+        let other = peer(&remote, "tracking-other");
+        commit_on(&other, "b.md", "b");
+        assert_eq!(pull(&dir), Ok(true));
+        assert_eq!(
+            git(&dir, &["rev-parse", "origin/main"]).stdout,
+            git(&dir, &["rev-parse", "HEAD"]).stdout
+        );
+    }
+
+    // ---- This device's own files (bug: tabs synced between machines) ----
+
+    const TABS: &str = ".noteriv/workspace.json";
+    const LOG: &str = ".noteriv/debug.log";
+
+    /// A second clone of `remote`, the way a machine on an older version
+    /// keeps it: plain git, which commits whatever it has.
+    fn peer(remote: &Path, name: &str) -> Scratch {
+        let other = scratch(name);
+        assert!(git(&other, &["clone", &remote.to_string_lossy(), "."]).success);
+        git(&other, &["config", "user.email", "other@example.com"]);
+        git(&other, &["config", "user.name", "Other"]);
+        other
+    }
+
+    /// Pull, write `file`, commit everything and push, as such a machine's sync does.
+    fn commit_on(dir: &Path, file: &str, text: &str) {
+        let pull = git(dir, &["pull", "--rebase", "origin", "main"]);
+        assert!(pull.success || remote_branch_missing(&pull), "{}", pull.stderr);
+        if let Some(parent) = dir.join(file).parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(dir.join(file), text).unwrap();
+        git(dir, &["add", "-A"]);
+        assert!(git(dir, &["commit", "-m", &format!("{file}: {text}")]).success);
+        assert!(git(dir, &["push", "origin", "main"]).success);
+    }
+
+    fn write(dir: &Path, file: &str, text: &str) {
+        fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+        fs::write(dir.join(file), text).unwrap();
+    }
+
+    fn read(dir: &Path, file: &str) -> Option<String> {
+        fs::read_to_string(dir.join(file)).ok()
+    }
+
+    fn on_remote_or_none(remote: &Path, path: &str) -> Option<String> {
+        let r = git(remote, &["show", &format!("main:{path}")]);
+        r.success.then_some(r.stdout)
+    }
+
+    fn assert_settled(dir: &Path) {
+        assert_eq!(unmerged(dir), "");
+        assert!(!rebase_in_progress(dir));
+        assert!(top_stash(dir).is_none(), "a stash was left: {:?}", top_stash(dir));
+    }
+
+    /// A vault with a remote, both holding the tabs file and the debug log
+    /// the way a vault synced before 3.4.1 does.
+    fn vault_that_synced_its_tabs(name: &str) -> (Scratch, Scratch) {
+        let dir = vault(name);
+        let remote = scratch(&format!("{name}-bare"));
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        write(&dir, TABS, "{\"tabs\":[\"/home/me/notes/a.md\"]}");
+        write(&dir, LOG, "<<<<<<< Updated upstream\n");
+        git(&dir, &["add", "-A"]);
+        assert!(git(&dir, &["commit", "-m", "tabs"]).success);
+        assert!(git(&dir, &["push", "origin", "main"]).success);
+        (dir, remote)
+    }
+
+    #[test]
+    fn device_files_never_reach_a_commit() {
+        let dir = vault("device-new");
+        let remote = scratch("device-new-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        write(&dir, TABS, "mine");
+        write(&dir, LOG, "log");
+        write(&dir, ".noteriv/bookmarks.json", "{}");
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(on_remote_or_none(&remote, TABS), None);
+        assert_eq!(on_remote_or_none(&remote, LOG), None);
+        // Settings that belong to the vault still travel.
+        assert_eq!(on_remote_or_none(&remote, ".noteriv/bookmarks.json").as_deref(), Some("{}"));
+        assert_eq!(read(&dir, TABS).as_deref(), Some("mine"));
+        assert_eq!(read(&dir, LOG).as_deref(), Some("log"));
+        let exclude = fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
+        assert!(exclude.contains("**/.noteriv/workspace.json"), "{exclude}");
+        // Written once, not on every run.
+        assert_eq!(sync(&dir), Ok(true));
+        let again = fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
+        assert_eq!(again, exclude);
+        assert_eq!(git(&dir, &["status", "--porcelain"]).stdout, "");
+    }
+
+    #[test]
+    fn sync_takes_device_files_out_of_the_history_and_keeps_this_copy() {
+        let (dir, remote) = vault_that_synced_its_tabs("device-tracked");
+        write(&dir, TABS, "this machine's tabs");
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_settled(&dir);
+        assert_eq!(on_remote_or_none(&remote, TABS), None);
+        assert_eq!(on_remote_or_none(&remote, LOG), None);
+        assert_eq!(read(&dir, TABS).as_deref(), Some("this machine's tabs"));
+        assert_eq!(read(&dir, LOG).as_deref(), Some("<<<<<<< Updated upstream\n"));
+        assert_eq!(git(&dir, &["status", "--porcelain"]).stdout, "");
+    }
+
+    // The machines a person uses are rarely updated on the same day. One on
+    // an older version keeps committing its own tabs; this one must never
+    // stop on them, and keeps its own.
+    #[test]
+    fn a_machine_on_an_older_version_never_stops_this_one() {
+        let (dir, remote) = vault_that_synced_its_tabs("device-old-peer");
+        let old = peer(&remote, "device-old-peer-other");
+        for round in 0..3 {
+            commit_on(&old, TABS, &format!("old machine, round {round}"));
+            let mine = format!("this machine, round {round}");
+            write(&dir, TABS, &mine);
+            write(&dir, "note.md", &format!("edited in round {round}"));
+
+            assert_eq!(sync(&dir), Ok(true), "round {round}");
+
+            assert_settled(&dir);
+            assert_eq!(read(&dir, TABS), Some(mine), "round {round}");
+            assert_eq!(on_remote(&remote, "note.md"), format!("edited in round {round}"));
+            assert_eq!(on_remote_or_none(&remote, TABS), None, "round {round}");
+        }
+    }
+
+    // A sync whose push did not go through leaves its commit, which took the
+    // tabs out, to be replayed by the next pull over the other machine's
+    // newer tabs: git stops the rebase there on a modify/delete conflict.
+    #[test]
+    fn a_replayed_commit_that_took_the_tabs_out_does_not_stop_the_pull() {
+        let (dir, remote) = vault_that_synced_its_tabs("device-replay");
+        let old = peer(&remote, "device-replay-other");
+        exclude_device_files(&dir);
+        git(&dir, &["rm", "--cached", "-q", "--", TABS, LOG]);
+        write(&dir, "note.md", "a local edit");
+        git(&dir, &["add", "-A"]);
+        assert!(git(&dir, &["commit", "-m", "not pushed"]).success);
+        commit_on(&old, TABS, "old machine's newer tabs");
+        write(&dir, TABS, "this machine's tabs");
+
+        assert_eq!(pull(&dir), Ok(true));
+        assert_settled(&dir);
+        assert_eq!(read(&dir, TABS).as_deref(), Some("this machine's tabs"));
+        assert_eq!(read(&dir, "note.md").as_deref(), Some("a local edit"));
+
+        assert_eq!(sync(&dir), Ok(true));
+        assert_settled(&dir);
+        assert_eq!(on_remote(&remote, "note.md"), "a local edit");
+        assert_eq!(on_remote_or_none(&remote, TABS), None);
+    }
+
+    #[test]
+    fn pull_keeps_this_device_tabs_when_the_other_changed_theirs() {
+        let (dir, remote) = vault_that_synced_its_tabs("device-pull");
+        let old = peer(&remote, "device-pull-other");
+        commit_on(&old, TABS, "theirs");
+        commit_on(&old, "from elsewhere.md", "theirs");
+        write(&dir, TABS, "mine");
+
+        assert_eq!(pull(&dir), Ok(true));
+
+        assert_settled(&dir);
+        assert_eq!(read(&dir, TABS).as_deref(), Some("mine"));
+        assert_eq!(read(&dir, "from elsewhere.md").as_deref(), Some("theirs"));
+    }
+
+    #[test]
+    fn a_clone_leaves_out_the_other_machine_tabs() {
+        let (_dir, remote) = vault_that_synced_its_tabs("device-clone");
+        let parent = scratch("device-clone-target");
+        let target = parent.join("Main");
+
+        assert_eq!(clone_vault(&remote.to_string_lossy(), &target, None), Ok(true));
+
+        assert_eq!(read(&target, TABS), None);
+        assert_eq!(read(&target, LOG), None);
+        assert_eq!(read(&target, "note.md").as_deref(), Some("hello"));
+        let exclude = fs::read_to_string(target.join(".git/info/exclude")).unwrap();
+        assert!(exclude.contains("**/.noteriv/debug.log"), "{exclude}");
+    }
+
+    // ---- A new vault given a remote that already has notes ----
+
+    /// What the app leaves when a new, empty vault is given a remote in
+    /// Settings: `git_init` (a repository and a `.gitignore`), then the remote.
+    fn new_vault_for(remote: &Path, name: &str, branch: &str) -> Scratch {
+        let dir = scratch(name);
+        assert!(git(&dir, &["init", "-b", branch]).success);
+        git(&dir, &["config", "user.email", "test@example.com"]);
+        git(&dir, &["config", "user.name", "Test"]);
+        let init = tauri::async_runtime::block_on(git_init(dir.to_string_lossy().into_owned()));
+        assert_eq!(init, Ok(true));
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        dir
+    }
+
+    #[test]
+    fn a_clone_goes_into_the_empty_folder_a_new_vault_leaves() {
+        let (_first, remote) = remote_with_notes("clone-into-new");
+        let home = scratch("clone-into-new-home");
+        // What creating the vault does before the setup clones into it.
+        let target = home.join("Noteriv").join("Main");
+        fs::create_dir_all(&target).unwrap();
+
+        assert_eq!(clone_vault(&remote.to_string_lossy(), &target, None), Ok(true));
+
+        assert_eq!(read(&target, "Note.md").as_deref(), Some("from the first machine"));
+        assert_eq!(read(&target, TABS), None);
+        // The other machine's tabs are gone from the folder; the first sync
+        // commits their removal. Nothing else differs from the remote.
+        assert_eq!(
+            git(&target, &["status", "--porcelain"]).stdout,
+            format!("D {TABS}")
+        );
+        let left_over: Vec<_> = fs::read_dir(&*home).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left_over, vec![std::ffi::OsString::from("Noteriv")]);
+    }
+
+    #[test]
+    fn a_clone_into_a_folder_that_holds_notes_is_refused_and_leaves_them() {
+        let (_first, remote) = remote_with_notes("clone-into-full");
+        let target = scratch("clone-into-full-target").join("Main");
+        write(&target, "Mine.md", "already here");
+
+        let result = clone_vault(&remote.to_string_lossy(), &target, None);
+
+        assert!(result.is_err(), "{result:?}");
+        assert_eq!(read(&target, "Mine.md").as_deref(), Some("already here"));
+        assert!(!target.join(".git").exists());
+        assert_eq!(read(&target, "Note.md"), None);
+    }
+
+    /// A remote that another machine filled the way the app does.
+    fn remote_with_notes(name: &str) -> (Scratch, Scratch) {
+        let first = scratch(&format!("{name}-first"));
+        assert!(git(&first, &["init", "-b", "main"]).success);
+        let init = tauri::async_runtime::block_on(git_init(first.to_string_lossy().into_owned()));
+        assert_eq!(init, Ok(true));
+        git(&first, &["config", "user.email", "first@example.com"]);
+        git(&first, &["config", "user.name", "First"]);
+        write(&first, "Note.md", "from the first machine");
+        write(&first, "Shared.md", "the remote's text");
+        write(&first, TABS, "the first machine's tabs, from before 3.4.1");
+        git(&first, &["add", "-A", "-f"]);
+        assert!(git(&first, &["commit", "-m", "notes"]).success);
+        let remote = scratch(&format!("{name}-bare"));
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&first, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        assert!(git(&first, &["push", "origin", "main"]).success);
+        (first, remote)
+    }
+
+    #[test]
+    fn a_new_vault_given_an_existing_remote_gets_its_notes() {
+        let (_first, remote) = remote_with_notes("adopt-sync");
+        // `git init` may name the branch otherwise than the remote does.
+        let dir = new_vault_for(&remote, "adopt-sync", "master");
+        write(&dir, "Mine.md", "written here first");
+        write(&dir, "Shared.md", "this machine's text");
+        write(&dir, TABS, "this machine's tabs");
+
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_settled(&dir);
+        assert_eq!(current_branch(&dir), "main");
+        assert_eq!(read(&dir, "Note.md").as_deref(), Some("from the first machine"));
+        assert_eq!(read(&dir, TABS).as_deref(), Some("this machine's tabs"));
+        assert_eq!(on_remote(&remote, "Mine.md"), "written here first");
+        assert_eq!(on_remote(&remote, "Note.md"), "from the first machine");
+        // Both sides had it: this machine's text is committed over the
+        // remote's, which stays in the history.
+        assert_eq!(on_remote(&remote, "Shared.md"), "this machine's text");
+        let history = git(&remote, &["log", "--format=%s", "main"]).stdout;
+        assert!(history.lines().any(|s| s == "notes"), "{history}");
+        assert!(!git(&remote, &["rev-parse", "--verify", "--quiet", "master"]).success);
+    }
+
+    #[test]
+    fn a_new_vault_given_an_existing_remote_gets_its_notes_on_open() {
+        let (_first, remote) = remote_with_notes("adopt-pull");
+        let dir = new_vault_for(&remote, "adopt-pull", "main");
+
+        assert_eq!(pull(&dir), Ok(true));
+
+        assert_settled(&dir);
+        assert_eq!(read(&dir, "Note.md").as_deref(), Some("from the first machine"));
+        assert_eq!(read(&dir, "Shared.md").as_deref(), Some("the remote's text"));
+        assert_eq!(read(&dir, TABS), None);
+        assert_eq!(sync(&dir), Ok(true));
+        assert_eq!(on_remote_or_none(&remote, TABS), None);
+    }
+
+    // ---- Against a real HTTPS server that asks for a login ----
+    //
+    // Run by hand: NOTERIV_GIT_LIVE_URL (an empty repository on the server),
+    // NOTERIV_GIT_LIVE_USER and NOTERIV_GIT_LIVE_TOKEN, plus GIT_SSL_CAINFO
+    // for a test certificate, then
+    // `cargo test -- --ignored commands_git::tests::live_`.
+
+    fn live() -> Option<(String, GitCredentials)> {
+        let url = env::var("NOTERIV_GIT_LIVE_URL").ok()?;
+        let username = env::var("NOTERIV_GIT_LIVE_USER").ok()?;
+        let token = env::var("NOTERIV_GIT_LIVE_TOKEN").ok()?;
+        Some((url, GitCredentials { username, token }))
+    }
+
+    #[test]
+    #[ignore]
+    fn live_sync_over_https_leaves_no_token_in_the_vault() {
+        let (url, creds) = live().expect("NOTERIV_GIT_LIVE_* are set");
+        let a_parent = scratch("live-a");
+        let a = a_parent.join("Main");
+        let b_parent = scratch("live-b");
+        let b = b_parent.join("Main");
+
+        assert_eq!(clone_vault(&url, &a, Some(&creds)), Ok(true));
+        git(&a, &["config", "user.email", "a@example.com"]);
+        git(&a, &["config", "user.name", "A"]);
+        write(&a, "from a.md", "a");
+        write(&a, TABS, "a's tabs");
+        assert_eq!(sync_vault(&a, Some("from a".into()), Some(&creds)), Ok(true));
+
+        assert_eq!(clone_vault(&url, &b, Some(&creds)), Ok(true));
+        git(&b, &["config", "user.email", "b@example.com"]);
+        git(&b, &["config", "user.name", "B"]);
+        assert_eq!(read(&b, "from a.md").as_deref(), Some("a"));
+        assert_eq!(read(&b, TABS), None);
+        write(&b, "from b.md", "b");
+        write(&b, TABS, "b's tabs");
+        assert_eq!(sync_vault(&b, Some("from b".into()), Some(&creds)), Ok(true));
+
+        assert_eq!(pull_vault(&a, Some(&creds)), Ok(true));
+        assert_eq!(read(&a, "from b.md").as_deref(), Some("b"));
+        assert_eq!(sync_vault(&a, None, Some(&creds)), Ok(true));
+        assert_eq!(read(&a, TABS).as_deref(), Some("a's tabs"));
+        assert_eq!(read(&b, TABS).as_deref(), Some("b's tabs"));
+
+        use base64::Engine as _;
+        let basic = base64::engine::general_purpose::STANDARD
+            .encode(format!("{}:{}", creds.username, creds.token));
+        for vault in [&a, &b] {
+            assert_eq!(files_holding(vault, &creds.token), Vec::<PathBuf>::new());
+            assert_eq!(files_holding(vault, &basic), Vec::<PathBuf>::new());
+            assert_eq!(
+                git(vault, &["rev-parse", "origin/main"]).stdout,
+                git(vault, &["rev-parse", "HEAD"]).stdout
+            );
+            assert_settled(vault);
+        }
+        // Without the login the server says no.
+        let refused = pull_vault(&a, None).unwrap_err();
+        assert!(refused.contains("Authentication failed"), "{refused}");
     }
 }

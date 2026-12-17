@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { newVaultFolder, setUpVault } from "@/lib/vault-setup";
 
 interface SetupWizardProps {
   onComplete: (vault: Vault) => void;
@@ -29,6 +30,11 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
 
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [homeFolder, setHomeFolder] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.electronAPI?.homeFolder().then(setHomeFolder).catch(() => setHomeFolder(null));
+  }, []);
 
   useEffect(() => {
     if (vaultName && !newRepoName) {
@@ -71,9 +77,7 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
     setStep("creating");
     setError("");
     try {
-      let finalPath = vaultPath;
       let gitRemote: string | undefined;
-      const folderName = vaultName.replace(/[^a-zA-Z0-9-_ ]/g, "").replace(/\s+/g, "-");
       if (enableGit && ghUser?.valid && token) {
         if (createNewRepo && newRepoName) {
           const repo = await window.electronAPI.authCreateRepo(token.trim(), newRepoName, newRepoPrivate, `Notes vault: ${vaultName}`);
@@ -82,38 +86,23 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
           gitRemote = selectedRepo.cloneUrl;
         }
       }
-      if (setupType === "clone" && gitRemote) {
-        finalPath = vaultPath ? `${vaultPath}/${folderName}` : `${getDefaultBase()}/${folderName}`;
-        const vault = await window.electronAPI.createVault({ name: vaultName, vaultPath: finalPath, gitRemote, autoSync });
-        await window.electronAPI.authSaveToken(vault.id, token.trim());
-        await window.electronAPI.gitClone(gitRemote, finalPath, vault.id);
-        onComplete(vault);
-        return;
-      }
-      if (setupType === "new") {
-        finalPath = vaultPath ? `${vaultPath}/${folderName}` : `${getDefaultBase()}/${folderName}`;
-        await window.electronAPI.createDir(finalPath);
-      }
-      const vault = await window.electronAPI.createVault({ name: vaultName, vaultPath: finalPath, gitRemote, autoSync: enableGit ? autoSync : false });
-      if (enableGit && token.trim()) await window.electronAPI.authSaveToken(vault.id, token.trim());
-      if (enableGit) {
-        await window.electronAPI.gitInit(finalPath);
-        if (gitRemote) {
-          await window.electronAPI.gitSetRemote(finalPath, gitRemote);
-          try { await window.electronAPI.gitSync(finalPath, "Initial commit from Noteriv", vault.id); } catch { /* ok */ }
-        }
-      }
+      const vault = await setUpVault(window.electronAPI, {
+        kind: setupType,
+        name: vaultName,
+        chosenFolder: vaultPath,
+        homeFolder,
+        gitRemote,
+        token,
+        enableGit,
+        autoSync,
+      });
       onComplete(vault);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to create vault");
+      setError(err instanceof Error ? err.message : typeof err === "string" ? err : "Failed to create vault");
       setStep("github-auth");
       setCreating(false);
     }
   };
-
-  function getDefaultBase(): string {
-    return process.platform === "win32" ? `${process.env.USERPROFILE || "C:\\Users\\user"}\\Noteriv` : `${process.env.HOME || "~"}/Noteriv`;
-  }
 
   const canProceedFromName = vaultName.trim().length > 0;
   const canProceedFromLocation = setupType === "new" || setupType === "clone" || vaultPath.length > 0;
@@ -261,7 +250,7 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
                   <span style={{ color: vaultPath ? "var(--text-primary)" : "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{vaultPath || "Click to choose folder..."}</span>
                 </button>
                 {setupType !== "existing" && !vaultPath && (
-                  <p style={{ fontSize: 11, color: "var(--text-muted)", margin: 0 }}>Default: ~/Noteriv/{vaultName.replace(/\s+/g, "-")}</p>
+                  <p style={{ fontSize: 11, color: "var(--text-muted)", margin: 0 }}>Default: {newVaultFolder("", homeFolder, vaultName) ?? "choose a folder"}</p>
                 )}
                 <div style={S.nav}>
                   <button style={S.back} onClick={() => setStep("name")}>Back</button>

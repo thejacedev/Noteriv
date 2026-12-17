@@ -112,6 +112,7 @@ pub const SHIM_JS: &str = r#"
       getVaults: function () { return invoke("vault_get_all"); },
       getActiveVault: function () { return invoke("vault_get_active"); },
       createVault: function (data) { return invoke("vault_create", { data: data }); },
+      homeFolder: function () { return invoke("vault_home_folder"); },
       updateVault: function (id, updates) { return invoke("vault_update", { args: { id: id, updates: updates } }); },
       deleteVault: function (id) { return invoke("vault_delete", { id: id }); },
       setActiveVault: function (id) { return invoke("vault_set_active", { id: id }); },

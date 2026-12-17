@@ -161,6 +161,7 @@ pub fn run() {
             commands_vault::vault_is_setup_complete,
             commands_vault::vault_get_all,
             commands_vault::vault_get_active,
+            commands_vault::vault_home_folder,
             commands_vault::vault_create,
             commands_vault::vault_update,
             commands_vault::vault_delete,

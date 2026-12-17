@@ -33,9 +33,13 @@ Open the sidebar and click "Set up Git sync" at the bottom. Enter the remote URL
 
 Create a new vault in Noteriv, set the remote URL to an existing repository, and run "Pull" from the sidebar to download all remote files. Alternatively, clone the repository manually with `git clone` and open the directory as a vault.
 
+The first pull or sync of such a vault takes the repository's branch as the vault's history and writes the repository's notes into the folder. A note that is already in the folder stays as it is. If the repository has a note of the same name with other text, the vault's version is committed over it, and the repository's version stays in the history. Up to 3.4.0 that first pull stopped on the `.gitignore` Noteriv had just written into the folder, and every sync after it failed the same way, so the vault stayed empty. This was fixed after 3.4.0.
+
+In the setup, cloning with the default location puts the vault in `Noteriv` in your home folder. Up to 3.4.0 the clone went to a folder named `~` inside the folder Noteriv was started from (on Windows, where it is installed), while the vault pointed at an empty folder in your home folder, so the vault opened empty and sync failed. A clone that fails no longer leaves a vault behind. This was fixed after 3.4.0.
+
 ## Sync Cycle
 
-When a sync is triggered (manually or automatically), Noteriv executes the following operations in sequence. This is the core of the sync logic, implemented in `desktop/main/sync/git.js`.
+When a sync is triggered (manually or automatically), Noteriv executes the following operations in sequence. This is the core of the sync logic, implemented in `desktop/src-tauri/src/commands_git.rs`.
 
 ### 1. Fetch
 
@@ -48,10 +52,12 @@ Downloads the latest state from the remote repository without modifying local fi
 ### 2. Pull with Rebase
 
 ```
-git pull --rebase <remote> <branch>
+git pull --rebase origin <branch>
 ```
 
 Integrates remote changes into your local branch using rebase instead of merge. Rebasing replays your local commits on top of the remote changes, resulting in a cleaner linear history without merge commits.
+
+The remote is named `origin`, not given by its address, so git keeps `origin/<branch>` up to date. Up to 3.4.0 a vault with a saved token pulled from the address, so `origin/<branch>` never moved and `git status` in the vault's folder said the vault was ahead by every commit it had pulled.
 
 ### 3. Stash Protection
 
@@ -79,13 +85,15 @@ Only a stash that this sync made is popped. Git makes none when the only change 
 
 If the changes cannot be put back after the pull, the sync stops and says so. They stay in git's stash.
 
+The [device's own files](#this-device-s-own-files) are not part of the stash. They are set aside before the pull and put back after it, as they were.
+
 ### 4. Stage All Changes
 
 ```
 git add -A
 ```
 
-Stages all new, modified, and deleted files. This includes everything in the vault directory except files excluded by `.gitignore`.
+Stages all new, modified, and deleted files. This includes everything in the vault directory except files excluded by `.gitignore` and the [device's own files](#this-device-s-own-files).
 
 ### 5. Commit
 
@@ -98,26 +106,27 @@ Creates a commit with a timestamped message. If there are no staged changes (eve
 ### 6. Push
 
 ```
-git push -u <remote> <branch>
+git push origin <branch>
 ```
 
-Pushes the commit(s) to the remote repository. The `-u` flag sets the upstream tracking reference.
+Pushes the commit(s) to the remote repository.
 
 The complete cycle -- fetch, pull, stash/pop, add, commit, push -- is designed to be idempotent. Running it when there are no changes is a no-op (the commit step is skipped and the push has nothing new to send).
 
 ## Authentication
 
-Git operations that contact the remote (fetch, pull, push) require authentication. Noteriv handles this via a temporary `GIT_ASKPASS` script:
+Git operations that contact the remote (clone, fetch, pull, push) need your token when the remote is reached over HTTPS. Noteriv hands it to git as a setting in git's environment, for that one command:
 
-1. Before each authenticated git command, Noteriv writes a small shell script to a temp file that echoes the token.
-2. The `GIT_ASKPASS` environment variable is set to point to this script.
-3. `GIT_TERMINAL_PROMPT=0` is set to prevent interactive prompts.
-4. The git command runs with these environment variables.
-5. After the command completes (success or failure), the script file is deleted.
+1. Noteriv makes a Basic `Authorization` header from the username and the token, for the remote's host only (`http.<host>.extraHeader`).
+2. It passes that setting to git through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and `GIT_CONFIG_VALUE_0`, which only programs of your own user account can read.
+3. `GIT_TERMINAL_PROMPT=0` is set and credential helpers are turned off, so git never stops to ask for a password.
+4. The remote is always named `origin`, never given by an address.
 
-This approach avoids storing the token in git's credential manager, in the git config, or in any file that persists after the operation. The token exists on disk only for the duration of the git command.
+The token is never in git's arguments, in the git config, in a credential helper or in any file in the vault. Git older than 2.31 does not read `GIT_CONFIG_COUNT`; there the same setting goes through `GIT_CONFIG_PARAMETERS`, the variable git's own `-c` option uses.
 
-On Windows, a `.bat` file is used instead of a shell script, with the same create-use-delete lifecycle.
+When the remote does not accept the token, or no token is saved for a remote that needs one, the sync fails with "Authentication failed". Git itself says only that it "could not read Username", because it is not allowed to ask.
+
+From 2.0.0 up to 3.4.0 the token went into the address git was called with (`https://oauth2:<token>@github.com/...`). Git writes the command of a pull into the vault's reflog, so the token was kept in plain text in `.git/logs/HEAD` and `.git/logs/refs/heads/<branch>`, and other programs could read it from the list of running processes. From the version after 3.4.0, each pull and sync also takes such a token out of the vault's reflogs: the address in each line becomes `https://***@github.com/...`. The entries themselves stay, and so does the stash list. A copy of the vault made before that, such as a backup, still holds the old lines; it is safest to treat a token that was used with those versions as seen and replace it.
 
 ## Other Git Remotes
 
@@ -150,7 +159,7 @@ Use the HTTPS remote URL and provide an access token in **Settings → Sync → 
 
 These scopes are for the desktop app, which runs `git`. The phone app talks to each host's REST API instead and needs a different GitLab scope (`api`); see [Mobile Sync](./mobile-sync.md#generating-a-token).
 
-Noteriv builds the authenticated URL as `https://<username>:<token>@host/...`. A blank username defaults to `oauth2` (works for GitHub and GitLab). The token is stored encrypted on your device and used only as the HTTPS password.
+A blank username defaults to `oauth2` (works for GitHub and GitLab). The token is kept on your device and used only as the HTTPS password; see [Authentication](#authentication). With a token saved, an SSH remote is reached over HTTPS, since a token cannot log in over SSH. A remote on plain `http://` gets no token.
 
 > Token validation (the account avatar) and the repository picker work for GitHub only, since they use the GitHub API. For other hosts, paste the remote URL and credentials manually — they are saved without an online check.
 
@@ -203,9 +212,24 @@ Noteriv does not have a visual merge conflict resolver. To fix a conflict:
 
 When Noteriv initializes a new git repository, it creates a `.gitignore` with defaults: `.DS_Store`, `Thumbs.db`, `.trash/`, and `*.tmp`. Edit this file to add exclusions like `node_modules/`, `*.log`, or large binary files.
 
+## This Device's Own Files
+
+Two files in a vault describe the device, not the notes:
+
+| File | Holds |
+|---|---|
+| `.noteriv/workspace.json` | The tabs, side panels and file list open on this device, with this device's paths |
+| `.noteriv/debug.log` | The app's debug log |
+
+From the version after 3.4.0 Git sync never commits them, so each device keeps its own tabs. Noteriv lists them in the repository's `.git/info/exclude`, which git reads on this device only and never commits. A clone leaves out the copies that came from another device.
+
+Up to 3.4.0 Git sync committed both. Devices then overwrote each other's tabs (a tab from another computer opened as a broken tab, for example a path from Linux on Windows), and the copy a pull had set aside in the stash no longer fitted when it came back, which left `noteriv-sync-stash` entries behind and made the sync fail.
+
+A vault that already has them in its history loses them there at its first sync: that sync commits their removal, and this device's copies stay on disk. A device on an older version keeps committing its own copy until it is updated. Each sync here then takes it out again and keeps this device's copy, and a pull never stops on them. The older device does not stop either, but each time it pulls such a removal while its tabs have changed, it keeps one more `noteriv-sync-stash` entry in `git stash list`: a copy of changes it has already put back. Update every device to end that back and forth. Noteriv never deletes a stash; drop those entries by hand once you have looked at them.
+
 ## Security
 
-Tokens are never stored in the git config or credential helper -- only in the temporary askpass script, which is deleted immediately after each command. Each git command has a 60-second timeout (30 seconds for non-authenticated commands). Remote URLs are stored in `.noteriv/`, which is excluded from git commits.
+Tokens are never stored in the git config, in a credential helper, in git's arguments or in any file in the vault; see [Authentication](#authentication). Each git command has a 60-second timeout (30 seconds for non-authenticated commands). The token is kept on this device, outside the vault. The remote's address is in the vault's `.git/config`, without the token.
 
 ## Troubleshooting
 
@@ -216,6 +240,8 @@ Tokens are never stored in the git config or credential helper -- only in the te
 | "Permission denied" | Ensure your token has write access to the repository. |
 | "Merge conflict" | Open the file, resolve the conflict markers, save, and sync again. |
 | "sync failed" on every sync, in a vault that used to sync | Update to 3.0.8 or later. Up to 3.0.7 a pull could apply an old stash and leave a file marked as in conflict (`git status` in the vault's folder lists it under "Unmerged paths"), and no later sync got past that. 3.0.8 syncs such a vault again as it is on disk. If the file still holds conflict markers, resolve them as under [Merge Conflicts](#merge-conflicts). |
+| "sync failed" with `noteriv-sync-stash` entries in `git stash list`, or tabs from another computer that do not open | Update every device to the version after 3.4.0. Up to 3.4.0 Git sync committed each device's open tabs (see [This Device's Own Files](#this-device-s-own-files)). The stash entries hold old copies of those tabs, or of your notes; look at them with `git stash show -p` before dropping any. Close a tab that does not open, once. |
+| A token in `.git/logs` | From 2.0.0 up to 3.4.0 a pull wrote the token into the reflog. The version after 3.4.0 takes it out at the next pull or sync. Replace the token if the vault's folder was ever copied or shared. |
 | "Sync paused: your changes from before the pull could not be put back" | The changes are kept in git's stash. In the vault's folder, `git stash list` shows them and `git stash pop` puts them back; git names the file that is in the way. |
 | "Sync timeout" | Check your network connection. Increase the timeout if needed. |
 | "Nothing to push" | This is normal -- it means your local and remote are already in sync. |

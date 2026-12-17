@@ -47,21 +47,28 @@ pub fn expand_tilde(input: &str) -> PathBuf {
     }
     if let Some(rest) = input.strip_prefix("~/") {
         if let Some(home) = home_dir() {
-            return home.join(rest);
+            // Part by part, so that Windows gets its own separator
+            // (`C:\Users\name\Noteriv\Main`, not `...\Noteriv/Main`).
+            return rest
+                .split('/')
+                .filter(|part| !part.is_empty())
+                .fold(home, |path, part| path.join(part));
         }
     }
     PathBuf::from(input)
 }
 
-fn home_dir() -> Option<PathBuf> {
-    if let Some(h) = std::env::var_os("HOME") {
-        return Some(PathBuf::from(h));
-    }
+/// The user's home folder. On Windows that is `USERPROFILE`: `HOME` is set
+/// there only by some tools, sometimes to a path in their own form
+/// (`/c/Users/name`), so it comes second.
+pub(crate) fn home_dir() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
-    if let Some(h) = std::env::var_os("USERPROFILE") {
+    if let Some(h) = std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()) {
         return Some(PathBuf::from(h));
     }
-    None
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
 }
 
 /// User data dir.

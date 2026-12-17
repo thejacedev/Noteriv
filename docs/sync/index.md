@@ -156,7 +156,7 @@ The list above is for Git sync. Folder sync and WebDAV sync carry a narrower set
 
 ### Git Tokens
 
-Git authentication uses personal access tokens (PATs) or OAuth tokens. On desktop, tokens are passed to git via a temporary `GIT_ASKPASS` script that is created, used, and immediately deleted for each git operation. The token is never written to the git credential store or to any persistent file.
+Git authentication uses personal access tokens (PATs) or OAuth tokens. On desktop, the token reaches git as a setting in git's environment for each git command, never in its arguments, so it is not written to the vault's reflog, the git config or the git credential store. See [Authentication](./git-sync.md#authentication). From 2.0.0 up to 3.4.0 the token was part of the address git was called with, and a pull kept it in the vault's reflog.
 
 On mobile, the GitHub token is stored in the app's secure storage, tied to the specific vault configuration.
 

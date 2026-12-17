@@ -189,6 +189,8 @@ interface ElectronAPI {
     gitBranch?: string;
     autoSync?: boolean;
   }) => Promise<Vault>;
+  /** The user's home folder, or null when the system does not say. */
+  homeFolder: () => Promise<string | null>;
   updateVault: (id: string, updates: Partial<Vault>) => Promise<Vault | null>;
   deleteVault: (id: string) => Promise<boolean>;
   setActiveVault: (id: string) => Promise<Vault | null>;
