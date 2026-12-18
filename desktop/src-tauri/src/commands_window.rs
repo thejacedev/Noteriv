@@ -32,6 +32,88 @@ pub async fn window_close(app: tauri::AppHandle) {
     }
 }
 
+/// Zoom the calling window's page to `percent` (issue 78): all of it, as a
+/// browser zooms a page. Kept between 50% and 300%.
+#[tauri::command]
+pub fn window_set_zoom(window: tauri::WebviewWindow, percent: u32) -> Result<(), String> {
+    window
+        .set_zoom(f64::from(percent.clamp(50, 300)) / 100.0)
+        .map_err(|e| e.to_string())
+}
+
+// ============================================================
+// Closing a window whose page has unsaved work
+// ============================================================
+
+/// Windows whose page decides when they close (issue 79), and the ones it
+/// has said may close now. A window that never asked closes as before, so a
+/// page that fails to load cannot keep its window open.
+#[derive(Default)]
+pub struct CloseGuards {
+    guarded: std::collections::BTreeSet<String>,
+    allowed: std::collections::BTreeSet<String>,
+}
+
+impl CloseGuards {
+    /// The page in `label` asks to be told before its window closes.
+    pub fn guard(&mut self, label: &str) {
+        self.guarded.insert(label.to_string());
+    }
+
+    /// The page in `label` is done: the next close goes ahead.
+    pub fn allow(&mut self, label: &str) {
+        self.allowed.insert(label.to_string());
+    }
+
+    /// For a close request on `label`: true when it must wait for the page.
+    /// A close the page allowed goes ahead once; the one after asks again.
+    pub fn holds(&mut self, label: &str) -> bool {
+        if self.allowed.remove(label) {
+            return false;
+        }
+        self.guarded.contains(label)
+    }
+
+    /// The window is gone; a new one with the same label starts unguarded.
+    pub fn forget(&mut self, label: &str) {
+        self.guarded.remove(label);
+        self.allowed.remove(label);
+    }
+}
+
+pub static CLOSE_GUARDS: std::sync::Mutex<CloseGuards> = std::sync::Mutex::new(CloseGuards {
+    guarded: std::collections::BTreeSet::new(),
+    allowed: std::collections::BTreeSet::new(),
+});
+
+/// The event a guarded window's page hears instead of its window closing.
+/// The payload is the window's label, since every page hears every event.
+pub const CLOSE_REQUESTED_EVENT: &str = "window:close-requested";
+
+/// Called with `on` by a page that looks after unsaved work before its window
+/// closes: from then on the window's close button, the window manager's close
+/// and `window_close` ask the page first. Called without it when the page
+/// stops listening, so the window closes as before.
+#[tauri::command]
+pub fn window_guard_close(window: tauri::WebviewWindow, on: bool) {
+    if let Ok(mut guards) = CLOSE_GUARDS.lock() {
+        if on {
+            guards.guard(window.label());
+        } else {
+            guards.forget(window.label());
+        }
+    }
+}
+
+/// Called by a page when its window may close: the window closes now.
+#[tauri::command]
+pub fn window_close_now(window: tauri::WebviewWindow) {
+    if let Ok(mut guards) = CLOSE_GUARDS.lock() {
+        guards.allow(window.label());
+    }
+    let _ = window.close();
+}
+
 #[tauri::command]
 pub async fn window_is_maximized(app: tauri::AppHandle) -> bool {
     main_win(&app)
@@ -121,5 +203,40 @@ pub fn close_popouts(app: &tauri::AppHandle) {
         if label.starts_with(POPOUT_PREFIX) {
             let _ = window.close();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CloseGuards;
+
+    #[test]
+    fn a_window_whose_page_never_asked_closes_at_once() {
+        let mut guards = CloseGuards::default();
+        assert!(!guards.holds("main"));
+        guards.guard("popout-1");
+        assert!(!guards.holds("main"));
+    }
+
+    #[test]
+    fn a_guarded_window_waits_until_its_page_allows_one_close() {
+        let mut guards = CloseGuards::default();
+        guards.guard("main");
+        assert!(guards.holds("main"));
+        assert!(guards.holds("main"), "asking again still waits");
+        guards.allow("main");
+        assert!(!guards.holds("main"), "the close the page allowed goes ahead");
+        assert!(guards.holds("main"), "the next one asks again");
+    }
+
+    #[test]
+    fn a_page_that_stops_listening_or_a_window_that_is_gone_no_longer_holds_it() {
+        let mut guards = CloseGuards::default();
+        guards.guard("popout-2");
+        guards.allow("popout-2");
+        guards.forget("popout-2");
+        assert!(!guards.holds("popout-2"));
+        guards.guard("popout-2");
+        assert!(guards.holds("popout-2"), "nothing allowed is left over from before");
     }
 }

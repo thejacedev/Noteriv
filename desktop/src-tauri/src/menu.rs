@@ -23,6 +23,15 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
         .accelerator("CmdOrCtrl+Shift+S")
         .build(app)?;
 
+    // Quit is the app's own item, not the system's: the system's ends the app
+    // at once (Windows posts a quit message, macOS terminates), so a note with
+    // unsaved changes was lost without a question. This one closes the main
+    // window the ordinary way, and the page asks first (issue 79).
+    let quit = MenuItemBuilder::with_id("menu:quit", if cfg!(target_os = "macos") { "Quit Noteriv" } else { "&Exit" });
+    #[cfg(target_os = "macos")]
+    let quit = quit.accelerator("Cmd+Q");
+    let quit = quit.build(app)?;
+
     // On macOS, Quit lives in the application menu (below); elsewhere it stays here.
     #[allow(unused_mut)]
     let mut file_builder = SubmenuBuilder::new(app, "File")
@@ -34,7 +43,7 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
         .item(&save_as);
     #[cfg(not(target_os = "macos"))]
     {
-        file_builder = file_builder.separator().quit();
+        file_builder = file_builder.separator().item(&quit);
     }
     let file_menu = file_builder.build()?;
 
@@ -120,7 +129,7 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
             .hide_others()
             .show_all()
             .separator()
-            .quit()
+            .item(&quit)
             .build()?
     };
 
@@ -160,6 +169,10 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
                 let _ = win.emit(&event_name, ());
                 // Built-in view actions
                 match stripped {
+                    // Through CloseRequested, so unsaved notes are asked about.
+                    "quit" => {
+                        let _ = win.close();
+                    }
                     "reload" => {
                         let _ = win.eval("location.reload()");
                     }

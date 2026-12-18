@@ -1119,6 +1119,14 @@ body {
   background: var(--bg-tertiary, #313244);
 }
 
+.ctx-disabled,
+.ctx-disabled:hover {
+  color: var(--text-muted);
+  background: none;
+  opacity: 0.5;
+  cursor: default;
+}
+
 .ctx-danger {
   color: var(--red);
   opacity: 0.9;

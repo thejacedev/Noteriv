@@ -15,6 +15,12 @@
 //!
 //! What is left: a script in the page can ask in that moment and get what
 //! the user is pasting into the app.
+//!
+//! Paste in a note's right-click menu (issue 73) has a gate of its own,
+//! opened the same way from outside the page: the window has to have seen
+//! the right button pressed and then the left button let go, which is how
+//! a menu item is picked. One right-click gives one answer. What is left: a
+//! script can ask right after the user right-clicks and then clicks anywhere.
 
 // Only Linux opens the gate and reads the clipboard; elsewhere the page is
 // handed the paste itself, and most of this file is not called.
@@ -60,6 +66,56 @@ impl PasteGate {
             .ok()
             .and_then(|mut opened| opened.remove(window));
         matches!(opened, Some(at) if now.saturating_duration_since(at) <= OPEN_FOR)
+    }
+}
+
+/// How long a right-click keeps the menu's Paste ready: time to read the menu.
+const MENU_OPEN_FOR: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, Default)]
+struct MenuClicks {
+    right_at: Option<Instant>,
+    clicked_at: Option<Instant>,
+}
+
+/// Which windows were right-clicked and then clicked, and when: the way an
+/// item of a right-click menu is picked.
+#[derive(Default)]
+pub struct MenuPasteGate {
+    windows: Mutex<HashMap<String, MenuClicks>>,
+}
+
+impl MenuPasteGate {
+    /// The right button was pressed in `window` at `now`: a menu may open.
+    pub fn right_press(&self, window: &str, now: Instant) {
+        if let Ok(mut windows) = self.windows.lock() {
+            windows.insert(window.to_string(), MenuClicks { right_at: Some(now), clicked_at: None });
+        }
+    }
+
+    /// The left button was let go in `window` at `now`. After a right-click,
+    /// this may be a pick in its menu; it uses the right-click up.
+    pub fn left_release(&self, window: &str, now: Instant) {
+        if let Ok(mut windows) = self.windows.lock() {
+            let clicks = windows.entry(window.to_string()).or_default();
+            let right_at = clicks.right_at.take();
+            clicks.clicked_at = match right_at {
+                Some(at) if now.saturating_duration_since(at) <= MENU_OPEN_FOR => Some(now),
+                _ => None,
+            };
+        }
+    }
+
+    /// True once for a right-click and the click after it, when asked by the
+    /// same window soon after that click. Asking closes the gate.
+    pub fn take(&self, window: &str, now: Instant) -> bool {
+        let clicked_at = self
+            .windows
+            .lock()
+            .ok()
+            .and_then(|mut windows| windows.remove(window))
+            .and_then(|clicks| clicks.clicked_at);
+        matches!(clicked_at, Some(at) if now.saturating_duration_since(at) <= OPEN_FOR)
     }
 }
 
@@ -125,6 +181,43 @@ pub fn watch_paste_keys(window: &tauri::WebviewWindow) {
 
 #[cfg(not(target_os = "linux"))]
 pub fn watch_paste_keys(_window: &tauri::WebviewWindow) {}
+
+/// Open the menu's gate (see `MenuPasteGate`) from the mouse buttons pressed
+/// in `window`'s page. The buttons are heard on the page's own widget,
+/// before the page gets them, so the gate is open by the time the menu
+/// item's click runs.
+#[cfg(target_os = "linux")]
+pub fn watch_menu_clicks(window: &tauri::WebviewWindow) {
+    use gtk::prelude::*;
+    use tauri::Manager;
+
+    let label = window.label().to_string();
+    let app = window.app_handle().clone();
+    let _ = window.with_webview(move |webview| {
+        let view = webview.inner();
+        let (press_app, press_label) = (app.clone(), label.clone());
+        view.connect_button_press_event(move |_, event| {
+            if event.button() == 3 {
+                press_app
+                    .state::<AppState>()
+                    .menu_paste_gate
+                    .right_press(&press_label, Instant::now());
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        view.connect_button_release_event(move |_, event| {
+            if event.button() == 1 {
+                app.state::<AppState>()
+                    .menu_paste_gate
+                    .left_release(&label, Instant::now());
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn watch_menu_clicks(_window: &tauri::WebviewWindow) {}
 
 /// What a paste was meant to bring. To the page it is `{ "text": "..." }` or
 /// `{ "image": "<PNG as base64>" }`.
@@ -213,6 +306,33 @@ pub async fn clipboard_take_paste(
     }
 }
 
+/// What is on the clipboard, for Paste in a note's right-click menu. `None`
+/// unless the window was right-clicked and then clicked a moment ago, when
+/// the clipboard holds neither text nor a picture, and on systems other than
+/// Linux, where the page reads the clipboard itself.
+#[tauri::command]
+pub async fn clipboard_take_menu_paste(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<Pasted>, ()> {
+    #[cfg(target_os = "linux")]
+    {
+        if !state.menu_paste_gate.take(window.label(), Instant::now()) {
+            log::warn!(
+                "[clipboard] refused: no right-click menu was used in window \"{}\" just now",
+                window.label()
+            );
+            return Ok(None);
+        }
+        Ok(read_clipboard(&window).await)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (&window, &state);
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +347,57 @@ mod tests {
         assert_eq!(text, r#"{"text":"a\nb"}"#);
         let image = serde_json::to_string(&Pasted::Image("iVBORw0KGgo=".into())).unwrap();
         assert_eq!(image, r#"{"image":"iVBORw0KGgo="}"#);
+    }
+
+    #[test]
+    fn the_menu_gate_opens_for_a_right_click_and_the_click_after_it() {
+        let gate = MenuPasteGate::default();
+        let right = Instant::now();
+        assert!(!gate.take("main", right));
+        gate.right_press("main", right);
+        // The menu is open, nothing picked yet.
+        assert!(!gate.take("main", right + Duration::from_millis(10)));
+        gate.right_press("main", right);
+        gate.left_release("main", right + Duration::from_secs(3));
+        assert!(gate.take("main", right + Duration::from_secs(3) + Duration::from_millis(30)));
+        // One right-click gives one answer.
+        assert!(!gate.take("main", right + Duration::from_secs(3) + Duration::from_millis(60)));
+    }
+
+    #[test]
+    fn a_click_without_a_right_click_opens_no_menu_gate() {
+        let gate = MenuPasteGate::default();
+        let now = Instant::now();
+        gate.left_release("main", now);
+        assert!(!gate.take("main", now));
+        // Nor does a second click after the one that picked.
+        gate.right_press("main", now);
+        gate.left_release("main", now);
+        gate.left_release("main", now + Duration::from_millis(5));
+        assert!(!gate.take("main", now + Duration::from_millis(10)));
+    }
+
+    #[test]
+    fn the_menu_gate_does_not_last() {
+        let gate = MenuPasteGate::default();
+        let right = Instant::now();
+        gate.right_press("main", right);
+        gate.left_release("main", right + MENU_OPEN_FOR + Duration::from_millis(1));
+        assert!(!gate.take("main", right + MENU_OPEN_FOR + Duration::from_millis(2)));
+        gate.right_press("main", right);
+        gate.left_release("main", right);
+        assert!(!gate.take("main", right + OPEN_FOR + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn a_right_click_in_one_window_opens_nothing_in_another() {
+        let gate = MenuPasteGate::default();
+        let now = Instant::now();
+        gate.right_press("main", now);
+        gate.left_release("popout-1", now);
+        assert!(!gate.take("popout-1", now));
+        gate.left_release("main", now);
+        assert!(gate.take("main", now));
     }
 
     #[test]

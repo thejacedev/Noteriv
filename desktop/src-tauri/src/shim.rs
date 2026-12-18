@@ -46,6 +46,32 @@ pub const SHIM_JS: &str = r#"
       windowMinimize: function () { return invoke("window_minimize"); },
       windowMaximize: function () { return invoke("window_maximize"); },
       windowClose: function () { return invoke("window_close"); },
+      // Closing this window waits for cb (issue 79): it hears the request,
+      // and calls windowCloseNow when the window may close.
+      // The window waits only while the page is listening: it is guarded once
+      // the listener is in place, and unguarded when the listener goes.
+      onWindowCloseRequested: function (cb) {
+        var w = T.window && T.window.getCurrentWindow && T.window.getCurrentWindow();
+        var label = w && w.label;
+        if (!label || !listen) return function () {};
+        var unlisten = null;
+        var stopped = false;
+        var guarded = false;
+        listen("window:close-requested", function (e) {
+          if (e && e.payload === label) { try { cb(); } catch (err) {} }
+        }).then(function (un) {
+          unlisten = un;
+          if (stopped) { try { un(); } catch (e) {} return; }
+          guarded = true;
+          invoke("window_guard_close", { on: true }).catch(function () {});
+        });
+        return function () {
+          stopped = true;
+          if (guarded) invoke("window_guard_close", { on: false }).catch(function () {});
+          try { unlisten && unlisten(); } catch (e) {}
+        };
+      },
+      windowCloseNow: function () { return invoke("window_close_now"); },
       openPopout: function (path) { return invoke("window_open_popout", { path: path }); },
       // ---- requests from a command line, a second launch or a noteriv:// link
       takeAppRequests: function () { return invoke("app_take_requests"); },
@@ -158,6 +184,8 @@ pub const SHIM_JS: &str = r#"
       // empty (WebKitGTK 2.50). Answered only right after the paste keys were
       // pressed in this window, once: see src/clipboard.rs.
       takeClipboardPaste: function () { return invoke("clipboard_take_paste"); },
+      takeMenuPaste: function () { return invoke("clipboard_take_menu_paste"); },
+      setInterfaceZoom: function (percent) { return invoke("window_set_zoom", { percent: percent }); },
 
       // ---- files dragged onto this window from outside the app
       // On Linux and macOS the app takes these drops itself, so the page

@@ -30,6 +30,7 @@ import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type 
 import PluginMount from "@/components/PluginMount";
 import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
+import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 
 type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
 
@@ -83,6 +84,8 @@ function gitHostInfo(url: string): GitHostInfo {
 }
 
 interface SettingsModalProps {
+  /** Asked before the restart that installs an update; false keeps Noteriv as it is. */
+  beforeRestart?: () => Promise<boolean>;
   settings: AppSettings;
   hotkeys: HotkeyBinding[];
   platform: string;
@@ -99,6 +102,7 @@ interface SettingsModalProps {
 }
 
 export default function SettingsModal({
+  beforeRestart,
   settings,
   hotkeys,
   platform,
@@ -276,6 +280,24 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteTemplate: e.target.value })}
         />
       </Row>
+      <Row label="Folder for daily notes" desc="A folder inside the vault, such as Journal. Leave it empty to keep daily notes at the top of the vault. Daily notes already made stay where they are; the calendar finds them anywhere by their date.">
+        <input
+          className="st-text-input"
+          type="text"
+          value={settings.dailyNoteFolder}
+          placeholder="Top of the vault"
+          onChange={(e) => update({ dailyNoteFolder: e.target.value })}
+        />
+      </Row>
+      <Row label="Template for daily notes" desc="A note inside the vault whose text a new daily note starts with, such as Templates/Daily. {{date}}, {{weekday}}, {{month}} and {{year}} are the note's own day. Leave it empty for a heading with the date.">
+        <input
+          className="st-text-input"
+          type="text"
+          value={settings.dailyNoteTemplate}
+          placeholder="None"
+          onChange={(e) => update({ dailyNoteTemplate: e.target.value })}
+        />
+      </Row>
       <Row label="Attachment folder" desc="The folder inside the vault that dropped images, recordings and files added in the attachment manager are saved to.">
         <input
           className="st-text-input"
@@ -439,6 +461,17 @@ export default function SettingsModal({
 
   const renderAppearance = () => (
     <div className="st-section">
+      <Row label="Interface zoom" desc="The size of the whole app: sidebar, tabs, notes and dialogs. Ctrl+= and Ctrl+- zoom in and out, Ctrl+0 goes back to 100%.">
+        <select
+          className="st-select"
+          value={usableZoom(settings.interfaceZoom)}
+          onChange={(e) => update({ interfaceZoom: Number(e.target.value) })}
+        >
+          {(ZOOM_STEPS.includes(usableZoom(settings.interfaceZoom) as (typeof ZOOM_STEPS)[number]) ? ZOOM_STEPS : [...ZOOM_STEPS, usableZoom(settings.interfaceZoom)].sort((a, b) => a - b)).map((step) => (
+            <option key={step} value={step}>{step}%{step === DEFAULT_ZOOM ? " (default)" : ""}</option>
+          ))}
+        </select>
+      </Row>
       <Row label="Accent color" desc="Primary color used for highlights, links, and active states.">
         <div className="st-colors">
           {ACCENT_COLORS.map((c) => (
@@ -698,7 +731,10 @@ export default function SettingsModal({
     }, 60000);
   };
 
-  const handleInstallUpdate = () => {
+  // The restart closes Noteriv without its windows being closed, so the notes
+  // with unsaved changes are asked about first, as when the window is closed.
+  const handleInstallUpdate = async () => {
+    if (beforeRestart && !(await beforeRestart())) return;
     window.electronAPI?.updaterInstall?.();
   };
 

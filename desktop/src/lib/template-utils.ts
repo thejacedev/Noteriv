@@ -33,8 +33,7 @@ const MONTHS = [
 /**
  * Build a map of all built-in template variables for the current moment.
  */
-export function getTemplateVariables(noteTitle: string): Record<string, string> {
-  const now = new Date();
+export function getTemplateVariables(noteTitle: string, now: Date = new Date()): Record<string, string> {
   const yyyy = String(now.getFullYear());
   const mm = String(now.getMonth() + 1).padStart(2, "0");
   const dd = String(now.getDate()).padStart(2, "0");

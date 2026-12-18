@@ -15,6 +15,7 @@ import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } f
 import { setVaultPrefs } from "@/lib/vault-prefs";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
+import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
 import "@/styles/popout.css";
 
 const NOTE = /\.(md|markdown)$/i;
@@ -39,6 +40,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
   const contentRef = useRef<string | null>(null);
   const savedRef = useRef("");
   const stuckRef = useRef(false);
+  useEffect(() => guardMiddleClickPaste(window), []);
   useEffect(() => {
     contentRef.current = content;
     savedRef.current = saved;
@@ -196,6 +198,43 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       window.removeEventListener("pagehide", flush);
     };
   }, [path, stampFor, showStamp]);
+
+  // Closing this window (its own close, or the main window closing) waits for
+  // what is still waiting to be saved (issue 79). A save that is refused keeps
+  // the window open, with the note saying why, as any other refused save does.
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.onWindowCloseRequested || !api.windowCloseNow) return;
+    let closing = false;
+    return api.onWindowCloseRequested(async () => {
+      if (closing) return;
+      closing = true;
+      try {
+        const typed = contentRef.current;
+        const before = savedRef.current;
+        if (typed !== null && !sameText(typed, before)) {
+          if (stuckRef.current) return;
+          const when = new Date();
+          const stamped = stampFor(typed, when);
+          const text = withLineEndingsOf(stamped, before);
+          const result = await api.writeFileGuarded(path, text, await hashContent(before));
+          if (result?.status !== "written") {
+            setStuck({
+              path,
+              text:
+                result?.status === "conflict"
+                  ? "This note was changed somewhere else. What you typed here is not saved."
+                  : "This note could not be saved. It may have been moved or deleted.",
+            });
+            return;
+          }
+        }
+        await api.windowCloseNow?.();
+      } finally {
+        closing = false;
+      }
+    });
+  }, [path, stampFor]);
 
   /** After a refused save: take the file as it is now, giving up what was typed here. */
   const loadAgain = useCallback(async () => {

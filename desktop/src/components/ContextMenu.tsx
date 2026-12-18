@@ -7,6 +7,8 @@ export interface ContextMenuItem {
   shortcut?: string;
   danger?: boolean;
   separator?: boolean;
+  /** Shown greyed out, and does nothing. */
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -54,8 +56,9 @@ export default function ContextMenu({ x, y, items, onClose }: ContextMenuProps) 
         ) : (
           <button
             key={i}
-            onClick={() => { item.onClick(); onClose(); }}
-            className={`ctx-item ${item.danger ? "ctx-danger" : ""}`}
+            disabled={item.disabled}
+            onClick={() => { if (item.disabled) return; item.onClick(); onClose(); }}
+            className={`ctx-item ${item.danger ? "ctx-danger" : ""}${item.disabled ? " ctx-disabled" : ""}`}
           >
             <span>{item.label}</span>
             {item.shortcut && <span className="ctx-shortcut">{item.shortcut}</span>}

@@ -76,6 +76,14 @@ interface ElectronAPI {
   windowMinimize: () => Promise<void>;
   windowMaximize: () => Promise<boolean>;
   windowClose: () => Promise<void>;
+  /**
+   * From now on, closing this window calls `callback` instead (issue 79); the
+   * window closes when the page calls `windowCloseNow`. The returned function
+   * stops that, and the window closes as before.
+   */
+  onWindowCloseRequested?: (callback: () => void) => () => void;
+  /** Close this window now, without asking the page again. */
+  windowCloseNow?: () => Promise<void>;
   /** What a command line, a second launch or a noteriv:// link asked for since the last call. */
   takeAppRequests: () => Promise<import("@/lib/app-requests").AppRequest[]>;
   /** Called when a request is waiting to be taken. */
@@ -245,6 +253,10 @@ interface ElectronAPI {
    * window; otherwise, and on other systems, the answer is null.
    */
   takeClipboardPaste?: () => Promise<{ text: string } | { image: string } | null>;
+  /** The clipboard, for Paste in a note's right-click menu; Linux only, null elsewhere. */
+  takeMenuPaste?: () => Promise<{ text: string } | { image: string } | null>;
+  /** Zoom this window's page to a percentage (50 to 300). */
+  setInterfaceZoom?: (percent: number) => Promise<void>;
 
   /**
    * Files dragged onto this window from outside the app. On Linux and macOS

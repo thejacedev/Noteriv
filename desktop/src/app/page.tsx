@@ -148,6 +148,10 @@ import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { relativePathFromVault } from "@/lib/knowledge/path-safety";
 import type { KnowledgeSourcePreset } from "@/components/KnowledgeIngest";
 import type { EditorView } from "@codemirror/view";
+import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
+import { copySelection, deleteSelection, pasteText, selectWholeNote } from "@/lib/editor-clipboard";
+import { dailyNoteFolder, dailyNoteText } from "@/lib/daily-note";
+import { DEFAULT_ZOOM, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
 const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
@@ -336,6 +340,8 @@ function Home() {
     hasSelection: boolean;
     noteSource: KnowledgeSourcePreset | null;
     selectionSource: KnowledgeSourcePreset | null;
+    /** The editor right-clicked in, for Cut, Copy, Paste, Delete and Select All. */
+    view: EditorView | null;
   } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(250);
@@ -1619,9 +1625,10 @@ function Home() {
    * a table of contents is brought up to date, the version on disk is kept
    * for File Recovery, and "sync on save" runs once. The tabs are read again
    * here, since an autosave may have written them while the dialog was open.
-   * True when every one of them was written.
+   * True when every one of them was written. With `waitForSync` (the app is
+   * closing) "sync on save" is waited for, so it is not cut off.
    */
-  const saveTabsBeforeClose = useCallback(async (paths: string[]): Promise<boolean> => {
+  const saveTabsBeforeClose = useCallback(async (paths: string[], waitForSync = false): Promise<boolean> => {
     if (!window.electronAPI) return false;
     // What went to disk, and the text the tab holds now (with a fresh table of contents).
     const written = new Map<string, { text: string; content: string }>();
@@ -1672,12 +1679,19 @@ function Home() {
       ));
     }
     const now = settingsRef.current;
-    if (written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider)) {
-      void performSyncRef.current();
-    }
+    const syncNow = written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider);
     if (notSaved.length > 0) {
+      if (syncNow) void performSyncRef.current();
       showStatusNote(`${notSaved.join(", ")} ${notSaved.length === 1 ? "was" : "were"} not saved, so nothing was closed`);
       return false;
+    }
+    if (syncNow && waitForSync) {
+      showStatusNote("Syncing before closing…");
+      try {
+        await performSyncRef.current();
+      } catch {}
+    } else if (syncNow) {
+      void performSyncRef.current();
     }
     return true;
   }, [activeVault, showStatusNote]);
@@ -1691,6 +1705,40 @@ function Home() {
     if (choice === "confirm") return true;
     return saveTabsBeforeClose(closing.map((t) => t.filePath));
   }, [saveTabsBeforeClose]);
+
+  // Closing the window asks about unsaved notes the way closing their tabs
+  // does (issue 79): Save (and "sync on save", waited for), Discard Changes,
+  // or Cancel, which keeps the app open. Up to 3.4.0 the window closed and
+  // the edits were lost. Every open tab counts, pinned ones too.
+  // A middle click on a tab (or anywhere else) pastes nowhere but where it is clicked.
+  useEffect(() => guardMiddleClickPaste(window), []);
+  const saveTabsBeforeCloseRef = useRef(saveTabsBeforeClose);
+  useEffect(() => {
+    saveTabsBeforeCloseRef.current = saveTabsBeforeClose;
+  }, [saveTabsBeforeClose]);
+  /** Before Noteriv closes or restarts for an update: true when it may. */
+  const settleBeforeQuit = useCallback(async (): Promise<boolean> => {
+    const dirty = tabsRef.current.filter(isTabDirty);
+    if (dirty.length === 0) return true;
+    const choice = await askAboutUnsaved(dirty);
+    if (choice === "cancel") return false;
+    if (choice === "confirm") return true;
+    return saveTabsBeforeCloseRef.current(tabsRef.current.map((t) => t.filePath), true);
+  }, []);
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.onWindowCloseRequested || !api.windowCloseNow) return;
+    let asking = false;
+    return api.onWindowCloseRequested(async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        if (await settleBeforeQuit()) await api.windowCloseNow?.();
+      } finally {
+        asking = false;
+      }
+    });
+  }, [settleBeforeQuit]);
 
   const closeTab = useCallback(async (filePath: string) => {
     if (pinnedTabs.has(filePath)) return;
@@ -2015,13 +2063,38 @@ function Home() {
       hasSelection: Boolean(selectionSource),
       noteSource,
       selectionSource,
+      view: sourceView,
     });
   };
 
   const getEditorContextMenuItems = (): ContextMenuItem[] => {
     if (!activeTab) return [];
     const currentFileMode = fileViewModes[activeTab];
+    const view = editorContextMenu?.view ?? null;
+    const somethingSelected = Boolean(view && view.state.selection.ranges.some((range) => !range.empty));
+    const canEdit = Boolean(view && !view.state.readOnly);
+    const mod = platform === "darwin" ? "Cmd" : "Ctrl";
+    const textItems: ContextMenuItem[] = view ? [
+      { label: "Cut", shortcut: `${mod}+X`, disabled: !somethingSelected || !canEdit, onClick: () => { void copySelection(view, true); } },
+      { label: "Copy", shortcut: `${mod}+C`, disabled: !somethingSelected, onClick: () => { void copySelection(view, false); } },
+      {
+        label: "Paste",
+        shortcut: `${mod}+V`,
+        disabled: !canEdit,
+        onClick: () => {
+          void pasteText(view).then((result) => {
+            if (result === "refused") showStatusNote(`Could not read the clipboard from the menu here. Press ${mod}+V to paste.`);
+            if (result === "picture") showStatusNote(`The clipboard holds a picture. Press ${mod}+V to paste it.`);
+          });
+        },
+      },
+      { label: "Delete", disabled: !somethingSelected || !canEdit, onClick: () => deleteSelection(view) },
+      { label: "", separator: true, onClick: () => {} },
+      { label: "Select All", shortcut: `${mod}+A`, onClick: () => selectWholeNote(view) },
+      { label: "", separator: true, onClick: () => {} },
+    ] : [];
     const items: ContextMenuItem[] = [
+      ...textItems,
       {
         label: `Default Mode: Live${currentFileMode === "live" ? " ✓" : ""}`,
         onClick: () => {
@@ -2603,44 +2676,33 @@ function Home() {
     };
   }, [setWebReaderUrl]);
 
-  const handleDailyNote = useCallback(async () => {
-    if (!window.electronAPI || !activeVault) return;
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const dailyDir = childPath(activeVault.path, "Daily");
+  // Open the daily note for `dateStr` (YYYY-MM-DD), making it first if there is none.
+  const openDailyNote = useCallback(async (dateStr: string) => {
+    const api = window.electronAPI;
+    if (!api || !activeVault) return;
+    const dailyDir = dailyNoteFolder(activeVault.path, settings.dailyNoteFolder);
     const filePath = childPath(dailyDir, `${dateStr}.md`);
-
-    // Create directory if needed
-    await window.electronAPI.createDir(dailyDir);
-
-    // Check if file exists
-    const existing = await window.electronAPI.readFile(filePath);
+    await api.createDir(dailyDir);
+    const existing = await api.readFile(filePath);
     if (existing === null) {
-      // Create with template
-      const text = newNoteText(filePath, `# ${dateStr}\n\n`, settings.dateProperties);
-      await window.electronAPI.writeFile(filePath, text);
+      const from = templatePath(activeVault.path, settings.dailyNoteTemplate);
+      const template = from ? await api.readFile(from) : null;
+      if (from && template === null) showStatusNote(`The daily note template "${settings.dailyNoteTemplate.trim()}" was not found.`);
+      const text = newNoteText(filePath, dailyNoteText(dateStr, template), settings.dateProperties);
+      await api.writeFile(filePath, text);
       placeCursorInNewNote(filePath, text);
     }
-
     openFile(filePath);
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault, openFile, settings.dateProperties, placeCursorInNewNote]);
+  }, [activeVault, openFile, settings.dateProperties, settings.dailyNoteFolder, settings.dailyNoteTemplate, placeCursorInNewNote, showStatusNote]);
+
+  const handleDailyNote = useCallback(async () => {
+    const now = new Date();
+    await openDailyNote(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
+  }, [openDailyNote]);
 
   // Create daily note for a specific date (from calendar)
-  const handleCreateDailyNote = useCallback(async (dateStr: string) => {
-    if (!window.electronAPI || !activeVault) return;
-    const dailyDir = childPath(activeVault.path, "Daily");
-    const filePath = childPath(dailyDir, `${dateStr}.md`);
-    await window.electronAPI.createDir(dailyDir);
-    const existing = await window.electronAPI.readFile(filePath);
-    if (existing === null) {
-      const text = newNoteText(filePath, `# ${dateStr}\n\n`, settings.dateProperties);
-      await window.electronAPI.writeFile(filePath, text);
-      placeCursorInNewNote(filePath, text);
-    }
-    openFile(filePath);
-    setSidebarRefresh((k) => k + 1);
-  }, [activeVault, openFile, settings.dateProperties, placeCursorInNewNote]);
+  const handleCreateDailyNote = openDailyNote;
 
   // Create new task board
   const handleNewBoard = useCallback(async () => {
@@ -3079,23 +3141,42 @@ function Home() {
     }
   }, [activeVault]);
 
-  const adjustEditorFontSize = useCallback((delta: number) => {
+  // Ctrl+= / Ctrl+- / Ctrl+0: zoom the whole app (issue 78). Up to 3.4.0
+  // Ctrl+= and Ctrl+- changed the editor's font size.
+  const adjustInterfaceZoom = useCallback((direction: 1 | -1 | 0) => {
     const currentSettings = settingsRef.current;
-    const fontSize = Math.max(11, Math.min(24, currentSettings.fontSize + delta));
-    if (fontSize !== currentSettings.fontSize) {
-      const nextSettings = { ...currentSettings, fontSize };
-      settingsRef.current = nextSettings;
-      setSettings(nextSettings);
-      applySettings(nextSettings);
+    const interfaceZoom = direction === 0 ? DEFAULT_ZOOM : stepZoom(currentSettings.interfaceZoom, direction);
+    showStatusNote(`Zoom ${interfaceZoom}%`);
+    if (interfaceZoom === currentSettings.interfaceZoom) return;
+    const nextSettings = { ...currentSettings, interfaceZoom };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    applySettings(nextSettings);
 
-      if (fontSizeSaveRef.current) clearTimeout(fontSizeSaveRef.current);
-      fontSizeSaveRef.current = setTimeout(async () => {
-        if (!window.electronAPI) return;
-        const stored = await window.electronAPI.loadSettings();
-        await window.electronAPI.saveSettings(settingsToStore(stored, nextSettings, syncVaultIdRef.current));
-      }, 250);
-    }
-  }, []);
+    if (fontSizeSaveRef.current) clearTimeout(fontSizeSaveRef.current);
+    fontSizeSaveRef.current = setTimeout(async () => {
+      if (!window.electronAPI) return;
+      const stored = await window.electronAPI.loadSettings();
+      await window.electronAPI.saveSettings(settingsToStore(stored, nextSettings, syncVaultIdRef.current));
+    }, 250);
+  }, [showStatusNote]);
+
+  // Zoom the whole app, from the main keyboard or the numpad. Its own
+  // listener, so the keys also work while Settings is open, where the
+  // Interface zoom row names them.
+  useEffect(() => {
+    if (appState !== "app") return;
+    const handleZoomKey = (e: KeyboardEvent) => {
+      const direction = zoomKeyDirection(e);
+      // A view that already took the keys keeps them: the drawing editor
+      // resets its own view on Ctrl+0, and Settings records a shortcut.
+      if (direction === null || e.defaultPrevented) return;
+      e.preventDefault();
+      adjustInterfaceZoom(direction);
+    };
+    window.addEventListener("keydown", handleZoomKey);
+    return () => window.removeEventListener("keydown", handleZoomKey);
+  }, [appState, adjustInterfaceZoom]);
 
   // ============================================================
   // Keyboard shortcuts (driven by configurable hotkeys)
@@ -3116,16 +3197,9 @@ function Home() {
     if (showSettings || showKnowledgeIngest) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Support both the main keyboard and numpad variants. Tauri does not
-      // provide browser zoom controls, so these adjust the editor font size.
-      const primaryModifier = e.ctrlKey || e.metaKey;
-      const zoomIn = e.key === "+" || e.key === "=" || e.code === "NumpadAdd";
-      const zoomOut = e.key === "-" || e.code === "NumpadSubtract";
-      if (primaryModifier && !e.altKey && (zoomIn || zoomOut)) {
-        e.preventDefault();
-        adjustEditorFontSize(zoomIn ? 1 : -1);
-        return;
-      }
+      // The zoom keys are the zoom's alone, as they were before they had a
+      // listener of their own; a shortcut set to them does not also run.
+      if (zoomKeyDirection(e) !== null) return;
 
       // The same handlers the command palette runs, so a shortcut and its
       // command cannot drift apart. Only the palette itself differs: it is
@@ -3157,7 +3231,7 @@ function Home() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [appState, hotkeys, showSettings, showKnowledgeIngest, handleCommandExecute, adjustEditorFontSize, runPluginCommand]);
+  }, [appState, hotkeys, showSettings, showKnowledgeIngest, handleCommandExecute, runPluginCommand]);
 
   // Electron menu events
   useEffect(() => {
@@ -3765,6 +3839,7 @@ function Home() {
           onOpenPlugins={() => { setShowSettings(false); setShowPluginManager(true); }}
           onOpenSnippets={() => { setShowSettings(false); setShowCSSSnippets(true); }}
           pluginTabs={pluginUI.settingsTabs}
+          beforeRestart={settleBeforeQuit}
           onClose={() => setShowSettings(false)}
         />
       )}

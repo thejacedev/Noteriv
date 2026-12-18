@@ -140,7 +140,7 @@ export function newNoteFolder(
  * at the ends. "" when nothing is set, and when the path would lead out of
  * the vault.
  */
-function insideVault(path: string): string {
+export function insideVault(path: string): string {
   const clean = path.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
   return clean && !clean.split("/").includes("..") ? clean : "";
 }

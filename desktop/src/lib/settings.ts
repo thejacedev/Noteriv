@@ -1,4 +1,5 @@
 import { setTabSize } from "./tab-size";
+import { showZoom } from "@/lib/interface-zoom";
 
 export interface AppSettings {
   autoSaveInterval: number; // seconds, 0 = disabled
@@ -47,6 +48,12 @@ export interface AppSettings {
   uniqueNoteFormat: string;
   /** A note inside the vault whose text a unique note starts with. Empty: an empty note. */
   uniqueNoteTemplate: string;
+  /** The zoom of the whole app, in percent (see `interface-zoom.ts`). */
+  interfaceZoom: number;
+  /** The folder inside the vault for daily notes. Empty: the top of the vault. */
+  dailyNoteFolder: string;
+  /** A note inside the vault whose text a new daily note starts with. Empty: a heading with the date. */
+  dailyNoteTemplate: string;
   /** The folder inside the vault that new attachments are saved to. */
   attachmentFolder: string;
   /** Paths left out of search, the graph, link suggestions and Quick Open: one per line. */
@@ -97,6 +104,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uniqueNoteFolder: "",
   uniqueNoteFormat: "YYYYMMDDHHmm",
   uniqueNoteTemplate: "",
+  interfaceZoom: 100,
+  dailyNoteFolder: "Daily",
+  dailyNoteTemplate: "",
   attachmentFolder: "attachments",
   excludedFiles: "",
   deletedFiles: "noteriv",
@@ -191,6 +201,7 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
+  showZoom(s.interfaceZoom);
 }
 
 export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
@@ -202,10 +213,14 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
   };
 }
 
-export function formatCommitMessage(template: string, changeCount?: number): string {
-  const now = new Date();
+/**
+ * A sync's commit message. `{date}` is the local date, like `{time}`: up to
+ * 3.4.0 it was the date in UTC, a day ahead in the evening in the Americas.
+ */
+export function formatCommitMessage(template: string, changeCount?: number, now = new Date()): string {
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return template
-    .replace("{date}", now.toISOString().split("T")[0])
+    .replace("{date}", date)
     .replace("{time}", now.toLocaleTimeString())
     .replace("{count}", String(changeCount ?? 0));
 }

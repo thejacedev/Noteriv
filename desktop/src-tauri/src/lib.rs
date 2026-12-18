@@ -49,6 +49,7 @@ pub struct AppState {
     pub requests: app_requests::Pending,
     /// Which windows saw the paste keys a moment ago. See `clipboard`.
     pub paste_gate: clipboard::PasteGate,
+    pub menu_paste_gate: clipboard::MenuPasteGate,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -70,6 +71,7 @@ pub fn run() {
         scope: scope::PathScope::default(),
         requests: app_requests::Pending::default(),
         paste_gate: clipboard::PasteGate::default(),
+        menu_paste_gate: clipboard::MenuPasteGate::default(),
     };
 
     let mut builder = tauri::Builder::default()
@@ -111,10 +113,14 @@ pub fn run() {
             commands_window::window_minimize,
             commands_window::window_maximize,
             commands_window::window_close,
+            commands_window::window_set_zoom,
+            commands_window::window_guard_close,
+            commands_window::window_close_now,
             commands_window::window_is_maximized,
             commands_window::window_set_title,
             commands_window::window_platform,
             clipboard::clipboard_take_paste,
+            clipboard::clipboard_take_menu_paste,
             commands_window::window_open_popout,
             app_requests::app_take_requests,
             // workspace
@@ -216,6 +222,7 @@ pub fn run() {
             // A picture pasted where the page is handed none: see `clipboard`.
             if let Some(main) = app.get_webview_window("main") {
                 clipboard::watch_paste_keys(&main);
+                clipboard::watch_menu_clicks(&main);
             }
 
             // On macOS a clicked link arrives as an event rather than as an
@@ -309,6 +316,27 @@ pub fn run() {
                 let state: tauri::State<AppState> = window.app_handle().state();
                 for path in paths {
                     state.scope.grant_dropped_media(path);
+                }
+            }
+            // A window whose page looks after unsaved work closes when the
+            // page says so (issue 79): the page hears of the request, asks or
+            // saves, and closes the window itself with `window_close_now`.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let holds = commands_window::CLOSE_GUARDS
+                    .lock()
+                    .map(|mut guards| guards.holds(window.label()))
+                    .unwrap_or(false);
+                if holds {
+                    api.prevent_close();
+                    let _ = window
+                        .app_handle()
+                        .emit(commands_window::CLOSE_REQUESTED_EVENT, window.label());
+                    return;
+                }
+            }
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Ok(mut guards) = commands_window::CLOSE_GUARDS.lock() {
+                    guards.forget(window.label());
                 }
             }
             // Only the main window owns the watcher and the clipper: closing
