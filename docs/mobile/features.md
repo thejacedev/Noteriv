@@ -170,6 +170,14 @@ The mobile app supports all 10 built-in themes (Catppuccin Mocha, Catppuccin Lat
 
 You can also choose from 8 accent colors (Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal) that tint interactive elements like links, buttons, and selection highlights.
 
+### Follow the system
+
+Since 1.4.0, the app can follow the phone's light and dark setting. Turn on **Follow the system** under **Appearance** in Settings: one theme shows while the phone is set to light and another while it is set to dark. **Theme for** chooses which of the two the theme list sets. Until you pick others they are Catppuccin Latte and Catppuccin Mocha. The app switches as soon as the phone does, also while it is open. With the switch off, which is how the app starts, the one theme you chose always shows, as up to 1.3.0.
+
+### Icon and name
+
+On Android 13 and later, the Noteriv icon takes the phone's colours when themed icons are turned on in the phone's wallpaper and style settings (since 1.4.0). Since 1.4.0 the name under the icon is Noteriv; up to 1.3.0 it was noteriv.
+
 ## Additional Features
 
 - **Templates** -- Insert pre-built templates into new or existing notes from a template picker.

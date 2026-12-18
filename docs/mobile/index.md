@@ -52,7 +52,7 @@ The mobile app includes the following features, each adapted for touch interacti
 | Publish HTML | Export any note as a standalone HTML page using your current theme colors |
 | Note history | View the git commit history of a note and diff any two versions side by side |
 | GitHub sync | Push and pull your vault to a GitHub repository using the GitHub REST API |
-| Themes | Choose from 10 built-in themes and community themes, with 8 accent colors |
+| Themes | Choose from 10 built-in themes and community themes, with 8 accent colors, or follow the phone's light and dark setting |
 | Templates | Insert pre-built note templates into new or existing notes |
 | Note composer | Merge multiple notes into one, or split a note at a heading |
 | File recovery | Access automatic snapshots to restore previous versions of a note |
