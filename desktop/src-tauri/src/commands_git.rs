@@ -84,6 +84,15 @@ fn run_git(args: &[&str], cwd: &Path, auth: Option<&GitAuth>) -> GitRunResult {
         set_login(&mut cmd, config, git_reads_config_count());
     }
 
+    if let Ok(appdir) = env::var("APPDIR") {
+        for (name, value) in without_appimage_paths(&appdir, |name| env::var(name).ok()) {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            };
+        }
+    }
+
     let timeout = if auth.is_some() {
         Duration::from_secs(60)
     } else {
@@ -91,6 +100,55 @@ fn run_git(args: &[&str], cwd: &Path, auth: Option<&GitAuth>) -> GitRunResult {
     };
 
     run_with_timeout(cmd, timeout)
+}
+
+/// Variables the AppImage's start-up script points into the AppImage's own
+/// folder (`APPDIR`), for the app's own libraries and modules.
+const APPIMAGE_PATH_VARS: [&str; 5] = [
+    "LD_LIBRARY_PATH",
+    "PATH",
+    "PERLLIB",
+    "PYTHONPATH",
+    "PYTHONHOME",
+];
+
+/// The changes git needs to its environment when the app runs from an AppImage
+/// unpacked at `appdir`: each variable in `APPIMAGE_PATH_VARS` without its
+/// entries inside `appdir` (and without empty entries), or `None` to remove a
+/// variable that has nothing left. Unchanged variables are not listed.
+///
+/// Git is the system's own program and must load the system's libraries. With
+/// the AppImage's `LD_LIBRARY_PATH` its HTTPS helper loaded the system's
+/// libcurl with the AppImage's older libnghttp2, stopped on a missing symbol,
+/// and every pull and sync over HTTPS failed without reaching the remote.
+fn without_appimage_paths(
+    appdir: &str,
+    get: impl Fn(&str) -> Option<String>,
+) -> Vec<(&'static str, Option<String>)> {
+    let appdir = appdir.trim_end_matches('/');
+    // An empty or relative APPDIR, or "/", would match too much: leave all as it is.
+    if !appdir.starts_with('/') {
+        return Vec::new();
+    }
+    let inside = |entry: &str| entry == appdir || entry.starts_with(&format!("{appdir}/"));
+    APPIMAGE_PATH_VARS
+        .iter()
+        .filter_map(|&name| {
+            let value = get(name)?;
+            let kept: Vec<&str> = value
+                .split(':')
+                .filter(|e| !e.is_empty() && !inside(e))
+                .collect();
+            let kept = kept.join(":");
+            if kept == value {
+                None
+            } else if kept.is_empty() {
+                Some((name, None))
+            } else {
+                Some((name, Some(kept)))
+            }
+        })
+        .collect()
 }
 
 /// Hands `config` to git as settings in its environment.
@@ -1642,6 +1700,62 @@ mod tests {
         let seen = run_with_timeout(cmd, Duration::from_secs(30));
         assert!(seen.success, "{}", seen.stderr);
         assert_eq!(seen.stdout, login[0].1);
+    }
+
+    fn appimage_env(appdir: &str, vars: &[(&str, &str)]) -> Vec<(&'static str, Option<String>)> {
+        let vars: std::collections::HashMap<String, String> =
+            vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        without_appimage_paths(appdir, |name| vars.get(name).cloned())
+    }
+
+    // As the AppImage's start-up script leaves them: its own folders first,
+    // and a trailing ":" where the variable was not set before.
+    #[test]
+    fn git_from_an_appimage_gets_the_systems_paths_back() {
+        let a = "/tmp/.mount_NoteriABC";
+        let changes = appimage_env(
+            a,
+            &[
+                ("LD_LIBRARY_PATH", &format!("{a}/usr/lib/:{a}/usr/lib/x86_64-linux-gnu/:{a}/lib64/:")),
+                ("PATH", &format!("{a}/usr/bin/:{a}/usr/sbin/:/home/me/bin:/usr/local/bin:/usr/bin")),
+                ("PERLLIB", &format!("{a}/usr/share/perl5/:{a}/usr/lib/perl5/:")),
+                ("PYTHONHOME", &format!("{a}/usr/")),
+                ("LD_PRELOAD", "/usr/lib64/libwayland-client.so.0"),
+                ("HOME", "/home/me"),
+            ],
+        );
+        assert_eq!(
+            changes,
+            vec![
+                ("LD_LIBRARY_PATH", None),
+                ("PATH", Some("/home/me/bin:/usr/local/bin:/usr/bin".to_string())),
+                ("PERLLIB", None),
+                ("PYTHONHOME", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_library_path_of_the_users_own_is_kept_in_its_order() {
+        let a = "/tmp/appimage_extracted_1234/";
+        let changes = appimage_env(
+            a,
+            &[("LD_LIBRARY_PATH", "/opt/mine/lib:/tmp/appimage_extracted_1234/usr/lib:/opt/other/lib")],
+        );
+        assert_eq!(changes, vec![("LD_LIBRARY_PATH", Some("/opt/mine/lib:/opt/other/lib".to_string()))]);
+    }
+
+    #[test]
+    fn only_the_appimages_own_folder_is_left_out() {
+        // A folder whose name merely starts the same is someone else's.
+        let changes = appimage_env("/tmp/.mount_ab", &[("PATH", "/tmp/.mount_abc/bin:/usr/bin")]);
+        assert_eq!(changes, vec![]);
+        // Nothing to change outside an AppImage, or with an APPDIR that would
+        // match everything.
+        for appdir in ["", "/", "relative/dir"] {
+            let changes = appimage_env(appdir, &[("PATH", "/usr/bin:/bin"), ("LD_LIBRARY_PATH", "/usr/lib")]);
+            assert_eq!(changes, vec![], "{appdir:?}");
+        }
     }
 
     #[test]
