@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, createContext, useContext } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
 import { childPath, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
 import { noteTitleMap, titleKey } from "@/lib/note-titles";
 import { loadVaultIndex } from "@/lib/vault-index";
+import { existingFolderNote, folderNoteKey, folderNoteKeys, folderNoteRename } from "@/lib/folder-notes";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { confirmDialog } from "./ConfirmDialog";
 
@@ -50,6 +51,14 @@ interface SidebarProps {
   titleFromProperty?: boolean;
   /** The text a new note starts with, given what it would have: the app may add properties to it. */
   newNoteText?: (filePath: string, text: string) => string;
+  /** Folder notes (issue 82): a click on a folder's name opens the note inside it named after it. */
+  folderNotes?: boolean;
+  /** Give each new folder its note at once. */
+  folderNoteAutoCreate?: boolean;
+  /** Makes a folder's note (from the template in the settings) and opens it when asked. */
+  onCreateFolderNote?: (folderPath: string, open: boolean) => Promise<boolean>;
+  /** Says something went wrong, in the status bar. */
+  onStatusNote?: (message: string) => void;
 }
 
 interface ContextMenuData {
@@ -75,6 +84,8 @@ const FileSortContext = createContext<FileSort>("manual");
 
 /** Notes' titles by `titleKey` of their paths, when notes are listed under their titles. */
 const NoteTitlesContext = createContext<Map<string, string> | null>(null);
+/** With folder notes on: which folders have one, and how to open it. Null while the setting is off. */
+const FolderNotesContext = createContext<{ keys: Set<string>; open: (folderPath: string, notePath: string) => void } | null>(null);
 
 function sortEntries(entries: FileEntry[], order: string[] | undefined, sort: FileSort = "manual"): FileEntry[] {
   return sortFileEntries(entries, sort, order);
@@ -155,16 +166,26 @@ function FolderItem({
     }
   }, [expanded, loaded, entry.isDirectory, entry.path, renamingPath, refreshKey]);
 
+  // A folder with a note (issue 82): a click on its name opens the note,
+  // and a click on the arrow or beside the name opens or closes the folder.
+  const folderNotes = useContext(FolderNotesContext);
+  const folderNote = entry.isDirectory && folderNotes ? existingFolderNote(entry.path, folderNotes.keys) : null;
+  const folderNoteKeyOfEntry = folderNote ? folderNoteKey(folderNote) : null;
+
   const toggle = useCallback((e?: React.MouseEvent) => {
     if (entry.isDirectory) {
-      onToggleFolder(entry.path);
+      const onName = !!(e?.target instanceof Element && e.target.closest(".sb-label"));
+      if (folderNote && folderNotes && onName) folderNotes.open(entry.path, folderNote);
+      else onToggleFolder(entry.path);
     } else {
       if (e && onFileClick && onFileClick(e, entry)) return;
       onFileSelect(entry.path);
     }
-  }, [entry, onFileSelect, onToggleFolder, onFileClick]);
+  }, [entry, onFileSelect, onToggleFolder, onFileClick, folderNote, folderNotes]);
 
-  const isActive = currentFile === entry.path;
+  // A folder whose note is open is marked as the open one: the note has no row.
+  const isActive =
+    currentFile === entry.path || (!!folderNoteKeyOfEntry && !!currentFile && folderNoteKey(currentFile) === folderNoteKeyOfEntry);
   const isSelected = selectedFiles?.has(entry.path) ?? false;
   // The title is only what the row shows: renaming, sorting and every
   // question about the file still go by its name.
@@ -195,6 +216,7 @@ function FolderItem({
   if (isActive) rowClass += " sb-active";
   if (isFolderDropTarget) rowClass += " sb-drop-target";
   if (entry.isDirectory) rowClass += " sb-folder";
+  if (folderNote) rowClass += " sb-has-folder-note";
 
   return (
     <div>
@@ -239,7 +261,7 @@ function FolderItem({
           className={`${rowClass}${isSelected ? " sb-selected" : ""}`}
           style={{ paddingLeft: `${indent}px` }}
           data-filepath={entry.isDirectory ? undefined : entry.path}
-          title={entry.path}
+          title={folderNote ? `${entry.path}\nClick the name to open the folder's note` : entry.path}
         >
           {/* Indent guides */}
           {Array.from({ length: depth }, (_, i) => (
@@ -274,7 +296,9 @@ function FolderItem({
               className="sb-rename"
             />
           ) : (
-            <span className="sb-label">{title ?? entry.name.replace(/\.(md|markdown)$/i, "")}</span>
+            <span className={folderNote ? "sb-label sb-label-folder-note" : "sb-label"}>
+              {title ?? entry.name.replace(/\.(md|markdown)$/i, "")}
+            </span>
           )}
         </button>
       </div>
@@ -292,7 +316,7 @@ function FolderItem({
             onDrop(e);
           }}
         >
-          {sorted.map((child, ci) => (
+          {sorted.map((child, ci) => folderNoteKeyOfEntry && !child.isDirectory && folderNoteKey(child.path) === folderNoteKeyOfEntry ? null : (
             <FolderItem
               key={child.path}
               entry={child}
@@ -360,6 +384,10 @@ export default function Sidebar({
   reveal,
   titleFromProperty = false,
   newNoteText,
+  folderNotes = false,
+  folderNoteAutoCreate = false,
+  onCreateFolderNote,
+  onStatusNote,
 }: SidebarProps) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
@@ -399,6 +427,31 @@ export default function Sidebar({
     };
   }, [titleFromProperty, vaultPath, refreshTrigger]);
   const noteTitles = titleFromProperty && loadedTitles && loadedTitles.vaultPath === vaultPath ? loadedTitles.titles : null;
+
+  // Which folders have a note, read again whenever the list is. Nothing is
+  // read while folder notes are off.
+  const [loadedFolderNotes, setLoadedFolderNotes] = useState<{ vaultPath: string; keys: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!folderNotes || !vaultPath) return;
+    let current = true;
+    loadVaultIndex(vaultPath, { fresh: true }).then((notes) => {
+      if (current) setLoadedFolderNotes({ vaultPath, keys: folderNoteKeys(notes.map((n) => n.filePath)) });
+    });
+    return () => {
+      current = false;
+    };
+  }, [folderNotes, vaultPath, refreshTrigger, refreshKey]);
+  const folderNoteSet = folderNotes && loadedFolderNotes && loadedFolderNotes.vaultPath === vaultPath ? loadedFolderNotes.keys : null;
+
+  // Opening a folder's note also opens the folder; it never closes it.
+  const openFolderNote = useCallback((folderPath: string, notePath: string) => {
+    onFileSelect(notePath);
+    if (!expandedFolders.includes(folderPath)) onExpandedFoldersChange([...expandedFolders, folderPath]);
+  }, [onFileSelect, expandedFolders, onExpandedFoldersChange]);
+  const folderNotesValue = useMemo(
+    () => (folderNoteSet ? { keys: folderNoteSet, open: openFolderNote } : null),
+    [folderNoteSet, openFolderNote]
+  );
 
   const [showSortMenu, setShowSortMenu] = useState(false);
   // The sort menu closes on a click anywhere else and on Escape.
@@ -659,8 +712,21 @@ export default function Sidebar({
     setRenameValue(entry.isDirectory ? entry.name : entry.name.replace(/\.(md|markdown)$/i, ""));
   }, []);
 
+  // A new folder that gets its note once it has its name, so that the
+  // template's {{title}} is the name typed (issue 82).
+  const [pendingFolderNote, setPendingFolderNote] = useState<string | null>(null);
+  const makePendingFolderNote = useCallback(async (folder: string, finalPath: string) => {
+    if (pendingFolderNote !== folder) return;
+    setPendingFolderNote(null);
+    if (onCreateFolderNote) await onCreateFolderNote(finalPath, false);
+  }, [pendingFolderNote, onCreateFolderNote]);
+
   const submitRename = useCallback(async () => {
     if (!renamingPath || !renameValue.trim() || !window.electronAPI) {
+      if (renamingPath) {
+        await makePendingFolderNote(renamingPath, renamingPath);
+        setRefreshKey((k) => k + 1);
+      }
       setRenamingPath(null);
       return;
     }
@@ -669,23 +735,49 @@ export default function Sidebar({
     const ext = oldName.match(/\.(md|markdown)$/i)?.[0] || "";
     const newFileName = renameValue.trim() + ext;
     const newPath = childPath(dir, newFileName);
+    let finalPath = renamingPath;
     if (newFileName !== oldName) {
       const success = renamePath
         ? await renamePath(renamingPath, newPath)
         : await window.electronAPI.rename(renamingPath, newPath);
       if (success) {
+        finalPath = newPath;
         onFileRename(renamingPath, newPath);
         if (fileOrder[dir]) {
           const updated = fileOrder[dir].map((n) => n === oldName ? newFileName : n);
           onFileOrderChange({ ...fileOrder, [dir]: updated });
         }
+        // A folder's note takes the folder's new name (issue 82), unless a
+        // note with that name is in the folder already.
+        const move = folderNotes ? folderNoteRename(renamingPath, newPath) : null;
+        if (move) {
+          const listed = await window.electronAPI.readDir(newPath).catch(() => null);
+          const names = (listed ?? []).map((e) => e.name);
+          const from = fileNameOf(move.from);
+          const to = fileNameOf(move.to);
+          if (names.includes(from) && !names.some((n) => n.toLowerCase() === to.toLowerCase())) {
+            const moved = renamePath ? await renamePath(move.from, move.to) : await window.electronAPI.rename(move.from, move.to);
+            if (moved) onFileRename(move.from, move.to);
+          }
+        }
         await refreshEntries();
+        setRefreshKey((k) => k + 1);
       }
     }
+    if (pendingFolderNote === renamingPath) {
+      await makePendingFolderNote(renamingPath, finalPath);
+      setRefreshKey((k) => k + 1);
+    }
     setRenamingPath(null);
-  }, [renamingPath, renameValue, onFileRename, refreshEntries, fileOrder, onFileOrderChange, renamePath]);
+  }, [renamingPath, renameValue, onFileRename, refreshEntries, fileOrder, onFileOrderChange, renamePath, folderNotes, pendingFolderNote, makePendingFolderNote]);
 
-  const cancelRename = useCallback(() => { setRenamingPath(null); }, []);
+  const cancelRename = useCallback(() => {
+    const path = renamingPath;
+    setRenamingPath(null);
+    if (path && pendingFolderNote === path) {
+      void makePendingFolderNote(path, path).then(() => setRefreshKey((k) => k + 1));
+    }
+  }, [renamingPath, pendingFolderNote, makePendingFolderNote]);
 
   const handleDelete = useCallback(async (entry: FileEntry) => {
     if (!window.electronAPI) return;
@@ -791,13 +883,15 @@ export default function Sidebar({
     while (existingNames.includes(name)) { counter++; name = `New Folder ${counter}`; }
     const folderPath = childPath(dirPath, name);
     await window.electronAPI.createDir(folderPath);
+    // Its note is made once the folder is named (see submitRename).
+    if (folderNotes && folderNoteAutoCreate && onCreateFolderNote) setPendingFolderNote(folderPath);
     if (vault && dirPath !== vault.path && !expandedFolders.includes(dirPath)) {
       onExpandedFoldersChange([...expandedFolders, dirPath]);
     }
     await refreshEntries();
     setRenamingPath(folderPath);
     setRenameValue(name);
-  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries]);
+  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, folderNotes, folderNoteAutoCreate, onCreateFolderNote]);
 
   const getContextMenuItems = useCallback((): ContextMenuItem[] => {
     if (!contextMenu) return [];
@@ -845,6 +939,30 @@ export default function Sidebar({
         });
       }
     }
+    // A folder's note (issue 82): open or delete the one it has, or make one.
+    if (folderNotes && entry.isDirectory && !isVaultRoot && !hasMultiSelect) {
+      const note = folderNoteSet ? existingFolderNote(entry.path, folderNoteSet) : null;
+      items.push({ label: "", separator: true, onClick: () => {} });
+      if (note) {
+        items.push({ label: "Open Folder Note", onClick: () => openFolderNote(entry.path, note) });
+        items.push({
+          label: "Delete Folder Note",
+          danger: true,
+          onClick: () => handleDelete({ name: fileNameOf(note), path: note, isDirectory: false }),
+        });
+      } else if (onCreateFolderNote) {
+        items.push({
+          label: "Create Folder Note",
+          onClick: async () => {
+            if (await onCreateFolderNote(entry.path, true)) {
+              if (!expandedFolders.includes(entry.path)) onExpandedFoldersChange([...expandedFolders, entry.path]);
+              await refreshEntries();
+              setRefreshKey((k) => k + 1);
+            }
+          },
+        });
+      }
+    }
     if (!isVaultRoot && !hasMultiSelect && onToggleBookmark) {
       items.push({
         label: entry.isDirectory ? "Bookmark Folder" : "Bookmark",
@@ -861,14 +979,19 @@ export default function Sidebar({
     items.push({ label: "", separator: true, onClick: () => {} });
     items.push({
       label: entry.isDirectory ? "Open Folder Location" : "Open File Location",
-      onClick: () => window.electronAPI.openPath(entry.isDirectory ? entry.path : contextMenu.parentDir),
+      onClick: () => {
+        // Shown selected in its folder (issue 86); a failure is said, not swallowed.
+        window.electronAPI.revealPath(entry.path).catch((e: unknown) => {
+          onStatusNote?.(`The file manager could not be opened: ${e instanceof Error ? e.message : String(e)}.`);
+        });
+      },
     });
     items.push({
       label: entry.isDirectory ? "Copy Folder Path" : "Copy File Path",
       onClick: () => navigator.clipboard.writeText(entry.path),
     });
     return items;
-  }, [contextMenu, vault, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote]);
+  }, [contextMenu, vault, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
 
   if (collapsed) return null;
 
@@ -900,6 +1023,7 @@ export default function Sidebar({
   return (
     <FileSortContext.Provider value={fileSort}>
     <NoteTitlesContext.Provider value={noteTitles}>
+    <FolderNotesContext.Provider value={folderNotesValue}>
     <div
       className="sidebar-root"
       style={{ width, minWidth: width }}
@@ -1044,6 +1168,7 @@ export default function Sidebar({
         }}
       />
     </div>
+    </FolderNotesContext.Provider>
     </NoteTitlesContext.Provider>
     </FileSortContext.Provider>
   );

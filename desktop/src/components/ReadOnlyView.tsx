@@ -17,6 +17,7 @@ import {
 import { folding } from "@/lib/editor-extensions";
 import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { checkboxSync } from "@/lib/checkbox-sync";
 
 interface ReadOnlyViewProps {
   content: string;
@@ -42,6 +43,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     const extensions = [
       noteSetting.extension,
       tabSizeSetting(),
+      checkboxSync(),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       folding(),
       syntaxHighlighting(mdHighlightStyle),

@@ -1,189 +1,328 @@
 /**
- * Trash / Soft Delete utilities
- * Moves files to .noteriv/trash/ instead of permanently deleting them.
+ * The app's own trash (issue 84): a deleted file is moved to the vault's
+ * `.trash` folder under its own name, where Obsidian and Noteriv on the phone
+ * keep theirs too. Where it came from and when it was deleted is kept in
+ * `.noteriv/trash-info/<name in the trash>.json`, so the trash itself holds
+ * nothing but the files.
+ *
+ * Files Obsidian or the phone put in `.trash` have no such note: they are
+ * listed and can be put back at the top of the vault. Files deleted by
+ * versions before 4.1.0 are in `.noteriv/trash`, each with a `.meta.json`
+ * beside it, and are listed, restored and cleared as before.
+ *
+ * Only a file this app is sure it trashed is cleared on its own after 30
+ * days: one with the modified time its note recorded (a move keeps it). A
+ * note left behind, when the trash was emptied by hand or by another app,
+ * so never gets a later file of the same name cleared. A file whose time
+ * changed anyway (Git rewrites a committed one when a pull replays the
+ * commit) keeps its note's folder and date, and stays until it is removed by
+ * hand. So does a file whose deletion date is not known. Git sync never
+ * commits the notes (see `commands_git.rs`).
  */
 
-import { fileNameOf, parentFolderOf } from "./file-path";
+import { childPath, fileNameOf, isWindowsPath, parentFolderOf } from "./file-path";
 
 export interface TrashItem {
-  id: string;           // unique ID (timestamp-based filename in trash dir)
-  fileName: string;     // original file name
-  originalPath: string; // full original path
-  deletedAt: string;    // ISO date string
-  contentFile: string;  // path to the content file in trash
-  metaFile: string;     // path to the metadata JSON sidecar
+  /** Which file this is, for restoreFile and permanentDelete. */
+  id: string;
+  /** The name it had. */
+  fileName: string;
+  /** Where it was, as a full path. */
+  originalPath: string;
+  /** When it was deleted (ISO), or "" when that is not known. */
+  deletedAt: string;
+  /** The file in the trash. */
+  contentFile: string;
+  /** The note about it, or null when there is none. */
+  metaFile: string | null;
+  /** Whether this app noted its deletion, so that it is cleared after a while. */
+  noted: boolean;
 }
 
-/**
- * Move a file to .noteriv/trash/ with metadata sidecar.
- */
-export async function trashFile(vaultPath: string, filePath: string): Promise<boolean> {
-  if (!window.electronAPI) return false;
-
-  const trashDir = `${vaultPath}/.noteriv/trash`;
-  await window.electronAPI.createDir(trashDir);
-
-  const fileName = fileNameOf(filePath) || "unknown";
-  const id = `${Date.now()}-${fileName}`;
-  const contentDest = `${trashDir}/${id}`;
-  const metaDest = `${trashDir}/${id}.meta.json`;
-
-  // Read original content
-  const content = await window.electronAPI.readFile(filePath);
-  if (content === null) return false;
-
-  // Write content to trash
-  const wrote = await window.electronAPI.writeFile(contentDest, content);
-  if (!wrote) return false;
-
-  // Write metadata sidecar
-  const meta = {
-    originalPath: filePath,
-    deletedAt: new Date().toISOString(),
-    fileName,
-  };
-  const wroteMeta = await window.electronAPI.writeFile(metaDest, JSON.stringify(meta, null, 2));
-  if (!wroteMeta) return false;
-
-  // Delete original file
-  const deleted = await window.electronAPI.deleteFile(filePath);
-  return deleted;
+/** The vault's trash folder. */
+export function trashFolder(vaultPath: string): string {
+  return childPath(vaultPath, ".trash");
 }
 
+/** Where the notes about trashed files are kept. */
+function infoFolder(vaultPath: string): string {
+  return childPath(childPath(vaultPath, ".noteriv"), "trash-info");
+}
+
+/** How long a note whose file is gone is kept before cleanup removes it. */
+const LEFTOVER_NOTE_DAYS = 1;
+
 /**
- * List all trashed files with metadata.
+ * One change to the trash at a time: two files of the same name deleted
+ * together must not both take "Plan.md", where the second would replace
+ * the first.
  */
-export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
-  if (!window.electronAPI) return [];
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work, work);
+  queue = run.catch(() => undefined);
+  return run;
+}
 
-  const trashDir = `${vaultPath}/.noteriv/trash`;
-  await window.electronAPI.createDir(trashDir);
+/** The trash of versions before 4.1.0. */
+function oldTrashFolder(vaultPath: string): string {
+  return childPath(childPath(vaultPath, ".noteriv"), "trash");
+}
 
-  // readDir filters out dot files, but our trash files don't start with dot
-  // We need to read the trash dir — but .noteriv starts with dot, so readDir
-  // won't list it from the vault root. We call readDir directly on the trash path.
-  let entries: { name: string; path: string; isDirectory: boolean }[];
+/** A path inside the vault written relative to it ("Projects/Plan.md") made full. */
+function fullPath(vaultPath: string, path: string): string {
+  if (path.startsWith("/") || isWindowsPath(path)) return path;
+  return path.split(/[\\/]/).filter(Boolean).reduce(childPath, vaultPath);
+}
+
+/** "Plan.md", or "Plan 1.md", "Plan 2.md"… when the name is taken. */
+export function freeName(name: string, taken: (candidate: string) => boolean): string {
+  if (!taken(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let n = 1; ; n++) {
+    const candidate = `${stem} ${n}${ext}`;
+    if (!taken(candidate)) return candidate;
+  }
+}
+
+type Entry = { name: string; path: string; isDirectory: boolean; mtime?: number };
+
+async function entriesIn(folder: string): Promise<Entry[]> {
   try {
-    entries = await window.electronAPI.readDir(trashDir);
+    return await window.electronAPI.readDir(folder);
   } catch {
     return [];
   }
+}
 
-  const metaFiles = entries.filter((e) => e.name.endsWith(".meta.json"));
-  const items: TrashItem[] = [];
+async function namesIn(folder: string): Promise<Set<string>> {
+  return new Set((await entriesIn(folder)).map((e) => e.name.toLowerCase()));
+}
 
-  for (const metaEntry of metaFiles) {
-    const metaContent = await window.electronAPI.readFile(metaEntry.path);
-    if (!metaContent) continue;
-
-    try {
-      const meta = JSON.parse(metaContent);
-      const id = metaEntry.name.replace(".meta.json", "");
-      items.push({
-        id,
-        fileName: meta.fileName || id,
-        originalPath: meta.originalPath || "",
-        deletedAt: meta.deletedAt || "",
-        contentFile: `${trashDir}/${id}`,
-        metaFile: metaEntry.path,
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  // Sort by deleted date, newest first
-  items.sort((a, b) => new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime());
-  return items;
+/** Move a file, or copy and delete it when moving is refused. */
+async function moveFile(from: string, to: string): Promise<boolean> {
+  if (await window.electronAPI.rename(from, to).catch(() => false)) return true;
+  const content = await window.electronAPI.readFile(from);
+  if (content === null) return false;
+  if (!(await window.electronAPI.writeFile(to, content))) return false;
+  return window.electronAPI.deleteFile(from);
 }
 
 /**
- * Restore a trashed file to its original location.
+ * Move a file to the vault's `.trash`, noting where it was. True once the
+ * file is in the trash; if the note could not be written, it is listed like
+ * a file another app trashed.
  */
-export async function restoreFile(vaultPath: string, trashId: string): Promise<boolean> {
-  if (!window.electronAPI) return false;
+export function trashFile(vaultPath: string, filePath: string): Promise<boolean> {
+  return oneAtATime(async () => {
+    if (!window.electronAPI) return false;
 
-  const trashDir = `${vaultPath}/.noteriv/trash`;
-  const metaPath = `${trashDir}/${trashId}.meta.json`;
-  const contentPath = `${trashDir}/${trashId}`;
+    const trash = trashFolder(vaultPath);
+    const info = infoFolder(vaultPath);
+    await window.electronAPI.createDir(trash);
+    await window.electronAPI.createDir(info);
 
-  const metaContent = await window.electronAPI.readFile(metaPath);
-  if (!metaContent) return false;
+    const fileName = fileNameOf(filePath) || "unknown";
+    const inTrash = await namesIn(trash);
+    const noted = await namesIn(info);
+    // A name with an old note about it is passed over too.
+    const name = freeName(fileName, (c) => inTrash.has(c.toLowerCase()) || noted.has(`${c}.json`.toLowerCase()));
+    if (!(await moveFile(filePath, childPath(trash, name)))) return false;
 
-  let meta: { originalPath: string };
+    const moved = (await entriesIn(trash)).find((e) => e.name === name);
+    const meta = { originalPath: filePath, deletedAt: new Date().toISOString(), fileName, mtime: moved?.mtime ?? 0 };
+    await window.electronAPI.writeFile(childPath(info, `${name}.json`), JSON.stringify(meta, null, 2)).catch(() => false);
+    return true;
+  });
+}
+
+type Meta = { originalPath?: string; deletedAt?: string; fileName?: string; mtime?: number };
+
+/** Whether a note in trash-info is about this file, and not an older one of its name. */
+function belongsTo(meta: Meta, entry: Entry): boolean {
+  return typeof meta.mtime === "number" && meta.mtime > 0 && meta.mtime === entry.mtime;
+}
+
+async function readMeta(path: string): Promise<Meta | null> {
+  const text = await window.electronAPI.readFile(path);
+  if (!text) return null;
   try {
-    meta = JSON.parse(metaContent);
+    const meta = JSON.parse(text);
+    return meta && typeof meta === "object" ? meta : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** A date that parses, or "". */
+function knownDate(value: unknown): string {
+  return typeof value === "string" && !Number.isNaN(new Date(value).getTime()) ? value : "";
+}
+
+/**
+ * List all trashed files, newest first; those with no known date last.
+ */
+export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
+  if (!window.electronAPI) return [];
+  const items: TrashItem[] = [];
+
+  const trash = trashFolder(vaultPath);
+  const info = infoFolder(vaultPath);
+  const notes = await namesIn(info);
+  for (const entry of await entriesIn(trash)) {
+    if (entry.isDirectory) continue;
+    const metaFile = childPath(info, `${entry.name}.json`);
+    const hasNote = notes.has(`${entry.name}.json`.toLowerCase());
+    const meta = hasNote ? await readMeta(metaFile) : null;
+    if (meta) {
+      const fileName = typeof meta.fileName === "string" && meta.fileName ? meta.fileName : entry.name;
+      items.push({
+        id: `trash:${entry.name}`,
+        fileName,
+        originalPath: typeof meta.originalPath === "string" && meta.originalPath
+          ? fullPath(vaultPath, meta.originalPath)
+          : childPath(vaultPath, fileName),
+        deletedAt: knownDate(meta.deletedAt),
+        contentFile: entry.path,
+        metaFile,
+        noted: belongsTo(meta, entry),
+      });
+      continue;
+    }
+    // Noteriv on the phone names a deleted file "<milliseconds>_<name>".
+    const phone = entry.name.match(/^(\d{12,14})_(.+)$/);
+    const fileName = phone ? phone[2] : entry.name;
+    items.push({
+      id: `trash:${entry.name}`,
+      fileName,
+      originalPath: childPath(vaultPath, fileName),
+      deletedAt: phone ? knownDate(new Date(Number(phone[1])).toISOString()) : "",
+      contentFile: entry.path,
+      // A note that cannot be read goes with it.
+      metaFile: hasNote ? metaFile : null,
+      noted: false,
+    });
   }
 
-  const content = await window.electronAPI.readFile(contentPath);
-  if (content === null) return false;
-
-  // Ensure parent directory exists
-  const parentDir = parentFolderOf(meta.originalPath);
-  if (parentDir) {
-    await window.electronAPI.createDir(parentDir);
+  // The trash of versions before 4.1.0.
+  const old = oldTrashFolder(vaultPath);
+  const oldEntries = await entriesIn(old);
+  for (const metaEntry of oldEntries.filter((e) => e.name.endsWith(".meta.json"))) {
+    const meta = await readMeta(metaEntry.path);
+    if (!meta) continue;
+    const id = metaEntry.name.slice(0, -".meta.json".length);
+    // The MCP server names the file "<id>.md"; the app names it "<id>".
+    const names = new Set(oldEntries.map((e) => e.name));
+    const content = names.has(id) ? id : names.has(`${id}.md`) ? `${id}.md` : null;
+    if (!content) continue;
+    const fileName = typeof meta.fileName === "string" && meta.fileName ? meta.fileName : id;
+    items.push({
+      id: `old:${id}`,
+      fileName,
+      originalPath: typeof meta.originalPath === "string" && meta.originalPath
+        ? fullPath(vaultPath, meta.originalPath)
+        : childPath(vaultPath, fileName),
+      deletedAt: knownDate(meta.deletedAt),
+      contentFile: childPath(old, content),
+      metaFile: metaEntry.path,
+      noted: true,
+    });
   }
 
-  // Write content back to original location
-  const wrote = await window.electronAPI.writeFile(meta.originalPath, content);
-  if (!wrote) return false;
+  items.sort((a, b) => {
+    if (!a.deletedAt || !b.deletedAt) return a.deletedAt ? -1 : b.deletedAt ? 1 : a.fileName.localeCompare(b.fileName);
+    return new Date(b.deletedAt).getTime() - new Date(a.deletedAt).getTime();
+  });
+  return items;
+}
 
-  // Remove trash files
-  await window.electronAPI.deleteFile(contentPath);
-  await window.electronAPI.deleteFile(metaPath);
+async function findItem(vaultPath: string, id: string): Promise<TrashItem | null> {
+  return (await listTrash(vaultPath)).find((item) => item.id === id) ?? null;
+}
 
-  return true;
+/**
+ * Put a trashed file back where it was. A file that is there now is kept,
+ * and the restored one gets a number: "Plan 1.md".
+ */
+export function restoreFile(vaultPath: string, trashId: string): Promise<boolean> {
+  return oneAtATime(async () => {
+    if (!window.electronAPI) return false;
+    const item = await findItem(vaultPath, trashId);
+    if (!item) return false;
+
+    // Its folder is made again first, in case it was deleted too.
+    const folder = parentFolderOf(item.originalPath) || vaultPath;
+    await window.electronAPI.createDir(folder);
+    const there = await namesIn(folder);
+    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(c.toLowerCase()));
+    if (!(await moveFile(item.contentFile, childPath(folder, name)))) return false;
+    if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
+    return true;
+  });
 }
 
 /**
  * Permanently delete a file from trash.
  */
-export async function permanentDelete(vaultPath: string, trashId: string): Promise<boolean> {
-  if (!window.electronAPI) return false;
-
-  const trashDir = `${vaultPath}/.noteriv/trash`;
-  const contentPath = `${trashDir}/${trashId}`;
-  const metaPath = `${trashDir}/${trashId}.meta.json`;
-
-  await window.electronAPI.deleteFile(contentPath);
-  await window.electronAPI.deleteFile(metaPath);
-
-  return true;
+export function permanentDelete(vaultPath: string, trashId: string): Promise<boolean> {
+  return oneAtATime(async () => {
+    if (!window.electronAPI) return false;
+    const item = await findItem(vaultPath, trashId);
+    if (!item) return false;
+    const deleted = await window.electronAPI.deleteFile(item.contentFile);
+    if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
+    return deleted;
+  });
 }
 
 /**
  * Empty the entire trash.
  */
-export async function emptyTrash(vaultPath: string): Promise<boolean> {
-  if (!window.electronAPI) return false;
-
-  const items = await listTrash(vaultPath);
-  for (const item of items) {
-    await permanentDelete(vaultPath, item.id);
-  }
-
-  return true;
+export function emptyTrash(vaultPath: string): Promise<boolean> {
+  return oneAtATime(async () => {
+    if (!window.electronAPI) return false;
+    for (const item of await listTrash(vaultPath)) {
+      await window.electronAPI.deleteFile(item.contentFile);
+      if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
+    }
+    return true;
+  });
 }
 
 /**
- * Remove files older than N days from trash.
+ * Remove files this app trashed more than `days` days ago. Files Obsidian or
+ * the phone put in the trash are left for their owner to clear.
+ *
+ * Notes about a file that is no longer in the trash are removed too, once
+ * they are a day old: a newer one may belong to a file that sync is moving
+ * into the trash right now.
  */
-export async function cleanupOldTrash(vaultPath: string, days: number = 30): Promise<number> {
-  if (!window.electronAPI) return 0;
-
-  const items = await listTrash(vaultPath);
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  let removed = 0;
-
-  for (const item of items) {
-    const deletedTime = new Date(item.deletedAt).getTime();
-    if (deletedTime < cutoff) {
-      await permanentDelete(vaultPath, item.id);
+export function cleanupOldTrash(vaultPath: string, days: number = 30): Promise<number> {
+  return oneAtATime(async () => {
+    if (!window.electronAPI) return 0;
+    const now = Date.now();
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    let removed = 0;
+    for (const item of await listTrash(vaultPath)) {
+      if (!item.noted || !item.deletedAt) continue;
+      if (new Date(item.deletedAt).getTime() >= cutoff) continue;
+      await window.electronAPI.deleteFile(item.contentFile);
+      if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
       removed++;
     }
-  }
 
-  return removed;
+    const inTrash = new Map((await entriesIn(trashFolder(vaultPath))).map((e) => [e.name, e]));
+    const leftoverBefore = now - LEFTOVER_NOTE_DAYS * 24 * 60 * 60 * 1000;
+    for (const note of await entriesIn(infoFolder(vaultPath))) {
+      if (note.isDirectory || !note.name.endsWith(".json")) continue;
+      if (inTrash.has(note.name.slice(0, -".json".length))) continue;
+      const meta = await readMeta(note.path);
+      const written = meta?.deletedAt ? new Date(meta.deletedAt).getTime() : note.mtime ?? 0;
+      if (Number.isFinite(written) && written > leftoverBefore) continue;
+      await window.electronAPI.deleteFile(note.path);
+    }
+    return removed;
+  });
 }

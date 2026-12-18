@@ -241,6 +241,8 @@ interface ElectronAPI {
   // Shell
   openExternal: (url: string) => Promise<void>;
   openPath: (filePath: string) => Promise<string>;
+  /** Show a file or folder in the system's file manager, selected in its folder. */
+  revealPath: (path: string) => Promise<void>;
 
   // Vault file watcher
   onVaultChanged: (callback: (filePath: string) => void) => () => void;

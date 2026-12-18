@@ -7,6 +7,7 @@ import { excludedPatterns } from "./vault-prefs";
 import { notePathFacet } from "./note-path";
 import { LinkIndex } from "./link-resolve";
 import { buildLinkIndex, writeLink } from "./vault-links";
+import { tagCompletions } from "./tag-completion";
 
 /** A note that can be suggested: what is shown for it, and its path inside the vault. */
 let cachedFiles: { label: string; target: string }[] = [];
@@ -119,9 +120,13 @@ function wikilinkCompletions(vaultPath: string) {
   };
 }
 
+/**
+ * Suggestions while typing in a note: notes after `[[`, and tags after `#`
+ * (`tag-completion.ts`). An editor takes one set of sources, so both are here.
+ */
 export function wikilinkAutocompletion(vaultPath: string) {
   return autocompletion({
-    override: [wikilinkCompletions(vaultPath)],
+    override: [wikilinkCompletions(vaultPath), tagCompletions(vaultPath)],
     activateOnTyping: true,
     defaultKeymap: true,
   });

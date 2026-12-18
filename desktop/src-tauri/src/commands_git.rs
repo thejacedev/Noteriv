@@ -580,6 +580,12 @@ fn scrub_log_files(folder: &Path) {
 /// kept out of commits on every machine (see `DeviceFiles`).
 const DEVICE_FILES: &[&str] = &[".noteriv/workspace.json", ".noteriv/debug.log"];
 
+/// Where the files in the vault's `.trash` came from (from 4.1.0). Never
+/// committed, by any version: the `.gitignore` the app writes keeps `.trash/`
+/// out, so these notes would reach other machines without their files, and
+/// two machines trashing a "Plan.md" would both add `Plan.md.json`.
+const NEVER_COMMITTED: &[&str] = &[".noteriv/trash-info/"];
+
 /// True for one of `DEVICE_FILES`, as git names it from the top of the repository.
 fn is_device_file(path: &str) -> bool {
     DEVICE_FILES
@@ -598,6 +604,7 @@ fn exclude_device_files(dir: &Path) {
     let mut text = fs::read_to_string(&path).unwrap_or_default();
     let missing: Vec<String> = DEVICE_FILES
         .iter()
+        .chain(NEVER_COMMITTED)
         .map(|file| format!("**/{file}"))
         .filter(|rule| !text.lines().any(|line| line.trim() == rule))
         .collect();
@@ -1905,6 +1912,41 @@ mod tests {
         assert!(top_stash(dir).is_none(), "a stash was left: {:?}", top_stash(dir));
     }
 
+    /// A vault whose `.gitignore` does not keep `.trash/` out commits the
+    /// trash. The app clears a trashed file only while it has the modified
+    /// time its note recorded, so the usual sync, which pulls another
+    /// machine's commit before committing this one's, must leave it as it was.
+    #[test]
+    fn a_committed_trash_file_keeps_its_modified_time_through_a_sync() {
+        let dir = vault("trash-mtime");
+        let remote = scratch("trash-mtime-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        assert!(git(&dir, &["push", "origin", "main"]).success);
+        let other = peer(&remote, "trash-mtime-other");
+
+        write(&dir, ".trash/Plan.md", "a trashed plan");
+        let when = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_700_000_000_123);
+        fs::File::options()
+            .write(true)
+            .open(dir.join(".trash/Plan.md"))
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+        commit_on(&other, "other.md", "from the other machine");
+
+        assert_eq!(sync(&dir), Ok(true));
+        assert_eq!(read(&dir, "other.md").as_deref(), Some("from the other machine"));
+        assert_eq!(on_remote_or_none(&remote, ".trash/Plan.md").as_deref(), Some("a trashed plan"));
+        let after = fs::metadata(dir.join(".trash/Plan.md")).unwrap().modified().unwrap();
+        assert_eq!(after, when);
+
+        // A trash file in a commit that a pull replays (one whose push did
+        // not go through) is written again, and its time changes: seen with
+        // git 2 on 2026-12-18. The app then keeps it until it is deleted by
+        // hand, and still knows its folder (`trash-utils.ts`).
+    }
+
     /// A vault with a remote, both holding the tabs file and the debug log
     /// the way a vault synced before 3.4.1 does.
     fn vault_that_synced_its_tabs(name: &str) -> (Scratch, Scratch) {
@@ -1929,11 +1971,15 @@ mod tests {
         write(&dir, TABS, "mine");
         write(&dir, LOG, "log");
         write(&dir, ".noteriv/bookmarks.json", "{}");
+        write(&dir, ".noteriv/trash-info/Plan.md.json", "{}");
 
         assert_eq!(sync(&dir), Ok(true));
 
         assert_eq!(on_remote_or_none(&remote, TABS), None);
         assert_eq!(on_remote_or_none(&remote, LOG), None);
+        // Nor where trashed files came from: the trash itself stays home.
+        assert_eq!(on_remote_or_none(&remote, ".noteriv/trash-info/Plan.md.json"), None);
+        assert!(dir.join(".noteriv/trash-info/Plan.md.json").exists());
         // Settings that belong to the vault still travel.
         assert_eq!(on_remote_or_none(&remote, ".noteriv/bookmarks.json").as_deref(), Some("{}"));
         assert_eq!(read(&dir, TABS).as_deref(), Some("mine"));

@@ -176,6 +176,7 @@ pub const SHIM_JS: &str = r#"
       // ---- shell
       openExternal: function (url) { return invoke("shell_open_external", { url: url }); },
       openPath: function (filePath) { return invoke("shell_open_path", { filePath: filePath }); },
+      revealPath: function (path) { return invoke("shell_reveal_path", { path: path }); },
 
       // ---- vault watcher
       onVaultChanged: function (cb) { return on("vault:changed", cb); },

@@ -15,6 +15,7 @@ import {
   type CalendarDay,
   type NoteDates,
 } from "@/lib/calendar-utils";
+import { secondDayNumber, secondLongDate, secondMonthSpan, type SecondCalendar } from "@/lib/second-calendar";
 
 interface CalendarPanelProps {
   vaultPath: string;
@@ -26,6 +27,8 @@ interface CalendarPanelProps {
   onOpenFile: (filePath: string, line?: number) => void;
   onCreateDailyNote: (date: string) => void;
   onClose: () => void;
+  /** A second calendar shown beside the Gregorian dates (issue 85), or "" for none. */
+  secondCalendar?: SecondCalendar;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -61,7 +64,7 @@ function longDate(date: string): string {
  * are listed below. The vault is read once; after that only the notes that
  * change are read again.
  */
-export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenFile, onCreateDailyNote, onClose }: CalendarPanelProps) {
+export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenFile, onCreateDailyNote, onClose, secondCalendar = "" }: CalendarPanelProps) {
   const [today, setToday] = useState(() => formatDate(new Date()));
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth());
@@ -172,6 +175,9 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
   }, [onOpenFile]);
 
   const dailyForSelected = summary.dailyNotes.get(selectedDate) ?? null;
+  const secondMonths = useMemo(() => secondMonthSpan(year, month, secondCalendar), [year, month, secondCalendar]);
+  const selectedDay = parseDate(selectedDate);
+  const secondSelected = selectedDay ? secondLongDate(selectedDay, secondCalendar) : "";
   const nothingThatDay = day.named.length === 0 && day.dueNotes.length === 0 && day.tasks.length === 0;
 
   return (
@@ -198,8 +204,9 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
           </button>
           <button className="cal-today-btn" onClick={goToday}>Today</button>
         </div>
+        {secondMonths && <div className="cal-month-second">{secondMonths}</div>}
 
-        <div className="cal-grid" role="grid" aria-label={`${MONTHS[month]} ${year}`}>
+        <div className={`cal-grid${secondMonths ? " cal-grid-second" : ""}`} role="grid" aria-label={`${MONTHS[month]} ${year}`}>
           {weekdays.map((w) => (
             <div key={w} className="cal-weekday">{w.slice(0, 2)}</div>
           ))}
@@ -212,14 +219,16 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
               date === selectedDate ? "cal-day-selected" : "",
               date === openDate ? "cal-day-open" : "",
             ].filter(Boolean).join(" ");
+            const second = secondLongDate(d.date, secondCalendar);
             const about = [
-              longDate(date),
+              longDate(date) + (second ? ` (${second})` : ""),
               d.hasDailyNote ? "daily note" : "",
               d.taskCount > 0 ? `${d.taskCount} due` : "",
             ].filter(Boolean).join(", ");
             return (
               <button key={date} className={classes} title={about} aria-label={about} onClick={() => pickDay(d)}>
                 <span className="cal-day-number">{d.dayOfMonth}</span>
+                {secondCalendar && <span className="cal-day-second">{secondDayNumber(d.date, secondCalendar)}</span>}
                 <span className="cal-dots">
                   {d.hasDailyNote && <span className="cal-dot cal-dot-note" />}
                   {d.taskCount > 0 && <span className="cal-dot cal-dot-due" />}
@@ -235,7 +244,10 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
         </div>
 
         <div className="cal-details">
-          <div className="cal-details-date">{longDate(selectedDate)}</div>
+          <div className="cal-details-date">
+            {longDate(selectedDate)}
+            {secondSelected && <div className="cal-details-second">{secondSelected}</div>}
+          </div>
           {notes === null ? (
             <div className="cal-quiet">Reading the vault…</div>
           ) : (

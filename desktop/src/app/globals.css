@@ -957,6 +957,20 @@ body {
   color: var(--text-primary);
 }
 
+/* A folder with a note (issue 82): its name is a link to the note. */
+.sb-label.sb-label-folder-note {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+  /* The label hides what overflows it, and the underline sits just below
+     its box: room for it below the text, without making the row taller. */
+  padding-bottom: 3px;
+  margin-bottom: -3px;
+}
+.sb-label.sb-label-folder-note:hover {
+  text-decoration-color: currentColor;
+}
+
 .sb-row.sb-drop-target {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
@@ -9912,6 +9926,39 @@ body {
 /* The daily note open in the editor. */
 .cal-day-open {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* A second calendar (issue 85): its day small under the day, its months
+   under the month's name and its date under the chosen day's. */
+.cal-month-second {
+  margin: -4px 0 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.cal-grid-second .cal-day {
+  height: 40px;
+  gap: 1px;
+}
+
+.cal-day-second {
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 400;
+  color: var(--green);
+}
+
+.cal-day-out .cal-day-second {
+  color: inherit;
+}
+
+.cal-details-second {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .cal-dots {

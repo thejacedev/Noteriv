@@ -1,4 +1,5 @@
 import { setTabSize } from "./tab-size";
+import { setCheckboxSync } from "./checkbox-sync";
 import { showZoom } from "@/lib/interface-zoom";
 
 export interface AppSettings {
@@ -70,6 +71,18 @@ export interface AppSettings {
   dateProperties: boolean;
   /** Open web links from notes in the app's reader instead of the browser. */
   openLinksInReader: boolean;
+  /** Tick a task when every task under it is ticked, and untick it when one is not (issue 83). */
+  checkParentTasks: boolean;
+  /** Ticking or unticking a task does the same to every task under it (issue 83). */
+  checkChildTasks: boolean;
+  /** A click on a folder's name opens the note inside it named after it (issue 82). */
+  folderNotes: boolean;
+  /** Give each folder made in the file list its note at once. */
+  folderNoteAutoCreate: boolean;
+  /** A note inside the vault whose text a new folder note starts with. Empty: an empty note. */
+  folderNoteTemplate: string;
+  /** A second calendar shown in the calendar panel (issue 85): an Intl calendar name, or "" for none. */
+  secondCalendar: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -115,6 +128,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   titleFromProperty: false,
   dateProperties: false,
   openLinksInReader: false,
+  checkParentTasks: false,
+  checkChildTasks: false,
+  folderNotes: false,
+  folderNoteAutoCreate: false,
+  folderNoteTemplate: "",
+  secondCalendar: "",
 };
 
 export const ACCENT_COLORS = [
@@ -201,6 +220,7 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
+  setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);
 }
 

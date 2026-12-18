@@ -31,6 +31,7 @@ import PluginMount from "@/components/PluginMount";
 import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
+import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
 
 type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
 
@@ -298,6 +299,17 @@ export default function SettingsModal({
           onChange={(e) => update({ dailyNoteTemplate: e.target.value })}
         />
       </Row>
+      <Row label="Second calendar" desc="Shown beside the usual dates in the calendar panel: each day's date in it, small under the day, and its months above the grid.">
+        <select
+          className="st-select"
+          value={secondCalendarOf(settings.secondCalendar)}
+          onChange={(e) => update({ secondCalendar: e.target.value })}
+        >
+          {SECOND_CALENDARS.filter((c) => !c.id || canShowCalendar(c.id)).map((c) => (
+            <option key={c.id || "none"} value={c.id}>{c.label}</option>
+          ))}
+        </select>
+      </Row>
       <Row label="Attachment folder" desc="The folder inside the vault that dropped images, recordings and files added in the attachment manager are saved to.">
         <input
           className="st-text-input"
@@ -307,7 +319,7 @@ export default function SettingsModal({
           onChange={(e) => update({ attachmentFolder: e.target.value })}
         />
       </Row>
-      <Row label="Deleted files" desc="The app's trash lets you restore a note from the Trash view. The system trash is your computer's own.">
+      <Row label="Deleted files" desc="The app's trash is the vault's .trash folder, the one Obsidian uses, and the Trash view restores a note from it. The system trash is your computer's own.">
         <select
           className="st-select"
           value={settings.deletedFiles}
@@ -335,6 +347,28 @@ export default function SettingsModal({
       >
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
       </Row>
+      <Row
+        label="Folder notes"
+        desc="A folder's note is the note inside it with the folder's name, such as Projects/Projects.md. A click on the folder's name opens it, the folder's arrow still opens and closes the folder, and the note is not listed under the folder. Right-click a folder to make its note."
+      >
+        <Toggle checked={settings.folderNotes} onChange={(v) => update({ folderNotes: v })} />
+      </Row>
+      {settings.folderNotes && (
+        <>
+          <Row label="Make a note with each new folder" desc="A folder made in the file list gets its note as soon as you have named it.">
+            <Toggle checked={settings.folderNoteAutoCreate} onChange={(v) => update({ folderNoteAutoCreate: v })} />
+          </Row>
+          <Row label="Template for folder notes" desc="A note inside the vault whose text a new folder note starts with, such as Templates/Folder. Leave it empty for an empty note.">
+            <input
+              className="st-text-input"
+              type="text"
+              value={settings.folderNoteTemplate}
+              placeholder="None"
+              onChange={(e) => update({ folderNoteTemplate: e.target.value })}
+            />
+          </Row>
+        </>
+      )}
       <Row
         label="Fill in created and modified"
         desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets its modified property. Notes are not changed until you save them."
@@ -568,6 +602,18 @@ export default function SettingsModal({
             <option key={n} value={n}>{n} spaces</option>
           ))}
         </select>
+      </Row>
+      <Row
+        label="Tick a task when its subtasks are done"
+        desc="When you tick the last open task nested under another, the task above is ticked too, and unticking one of them unticks it again."
+      >
+        <Toggle checked={settings.checkParentTasks} onChange={(v) => update({ checkParentTasks: v })} />
+      </Row>
+      <Row
+        label="Tick subtasks with their task"
+        desc="Ticking or unticking a task does the same to every task nested under it."
+      >
+        <Toggle checked={settings.checkChildTasks} onChange={(v) => update({ checkChildTasks: v })} />
       </Row>
     </div>
   );

@@ -158,8 +158,11 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
                   <div className="trash-item-name">{item.fileName}</div>
                   <div className="trash-item-meta">
                     <span className="trash-item-path">{getRelativePath(item.originalPath)}</span>
-                    <span className="trash-item-date">{formatDate(item.deletedAt)}</span>
-                    <span className="trash-item-days">{getDaysRemaining(item.deletedAt)}d remaining</span>
+                    {item.deletedAt && <span className="trash-item-date">{formatDate(item.deletedAt)}</span>}
+                    {/* Files Obsidian or the phone put here are not cleared by this app. */}
+                    {item.noted && item.deletedAt
+                      ? <span className="trash-item-days">{getDaysRemaining(item.deletedAt)}d remaining</span>
+                      : <span className="trash-item-days" title="Kept until you delete it: put in the trash by another app, or changed there since Noteriv put it there">Kept</span>}
                   </div>
                 </div>
                 <div className="trash-item-actions">
@@ -190,7 +193,7 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
         </div>
 
         <div className="trash-footer">
-          Files are automatically removed after 30 days
+          Files deleted in Noteriv are removed after 30 days. They are kept in the vault&apos;s .trash folder, which Obsidian uses too.
         </div>
       </div>
     </div>

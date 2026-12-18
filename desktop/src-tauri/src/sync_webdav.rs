@@ -270,6 +270,8 @@ fn rel_under(path: &str, base: &str) -> Option<String> {
     Some(rest.to_string())
 }
 
+/// The time in milliseconds, for the live tests' folder names.
+#[cfg(test)]
 pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -424,6 +426,14 @@ pub(crate) fn write_local_if_unchanged(
 /// Move a file into the vault's trash, in the layout the app's Trash view
 /// reads, so a note removed on another device can still be restored here.
 /// Returns false if the file changed since this run listed it and was kept.
+///
+/// The layout is the one `trash-utils.ts` writes (issue 84): the file in the
+/// vault's `.trash` under its own name ("Plan 1.md" when "Plan.md" is there),
+/// where Obsidian keeps its trash too, and a note of where it was in
+/// `.noteriv/trash-info/<name in the trash>.json`. The note records the
+/// file's modified time, which the move keeps, so that it is never taken
+/// for a later file of the same name. If the note cannot be written, the
+/// file is in the trash all the same and listed like one another app put there.
 pub(crate) fn move_to_trash_if_unchanged(
     vault: &Path,
     rel: &str,
@@ -434,27 +444,66 @@ pub(crate) fn move_to_trash_if_unchanged(
     if stat_local(&src).as_ref() != Some(expected) {
         return Ok(false);
     }
-    let trash = vault.join(".noteriv").join("trash");
+    let trash = vault.join(".trash");
+    let info = vault.join(".noteriv").join("trash-info");
     fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&info).map_err(|e| e.to_string())?;
     let file_name = src
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("unknown")
         .to_string();
-    let id = format!("{}-{}", now_ms(), file_name);
-    let dest = trash.join(&id);
-    if fs::rename(&src, &dest).is_err() {
-        fs::copy(&src, &dest).map_err(|e| e.to_string())?;
-        fs::remove_file(&src).map_err(|e| e.to_string())?;
-    }
+    let name = free_trash_name(&trash, &info, &file_name);
+    let dest = trash.join(&name);
+    fs::rename(&src, &dest)
+        .or_else(|_| {
+            fs::copy(&src, &dest)?;
+            fs::remove_file(&src)
+        })
+        .map_err(|e| e.to_string())?;
     let meta = serde_json::json!({
         "originalPath": src.to_string_lossy(),
         "deletedAt": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         "fileName": file_name,
+        "mtime": stat_local(&dest).map_or(0, |f| f.mtime_ms),
     });
-    let meta_text = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
-    fs::write(trash.join(format!("{id}.meta.json")), meta_text).map_err(|e| e.to_string())?;
+    if let Ok(text) = serde_json::to_string_pretty(&meta) {
+        let _ = fs::write(info.join(format!("{name}.json")), text);
+    }
     Ok(true)
+}
+
+/// A name for a file in the trash: its own, or "Plan 1.md", "Plan 2.md"…
+/// when that is taken in the trash or has a note about it already. Names are
+/// compared without case, as the app's own trash does.
+fn free_trash_name(trash: &Path, info: &Path, name: &str) -> String {
+    let names = |dir: &Path| -> HashSet<String> {
+        fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().to_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let in_trash = names(trash);
+    let noted = names(info);
+    let taken = |candidate: &str| {
+        in_trash.contains(&candidate.to_lowercase())
+            || noted.contains(&format!("{candidate}.json").to_lowercase())
+    };
+    if !taken(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    (1..)
+        .map(|n| format!("{stem} {n}{ext}"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or_else(|| name.to_string())
 }
 
 /// "Folder/Note.md" becomes "Folder/Note (conflict 2026-11-12 14-30-05).md",
@@ -1674,6 +1723,7 @@ mod tests {
         for private in [
             ".noteriv/workspace.json",
             ".noteriv/trash/Note.md",
+            ".noteriv/trash-info/Note.md.json",
             ".noteriv/plugins/x/main.js",
             ".noteriv/bookmarks (conflict).json",
             ".noteriv",
@@ -1701,6 +1751,7 @@ mod tests {
 
         assert!(!plain.enters(".noteriv", ".noteriv"));
         assert!(all.enters(".noteriv", ".noteriv") && !all.enters(".noteriv/trash", "trash"));
+        assert!(!all.enters(".noteriv/trash-info", "trash-info") && !all.enters(".trash", ".trash"));
         assert!(!plain.enters(".git", ".git") && !plain.enters("a/node_modules", "node_modules"));
         assert!(!lean.enters("Archive", "Archive") && lean.enters("Archive2", "Archive2"));
         assert!(!lean.enters("Work/Private", "Private") && lean.enters("Work", "Work"));
@@ -2298,21 +2349,41 @@ mod tests {
 
         assert!(move_to_trash_if_unchanged(&vault, "Projects/Plan.md", &listed).unwrap());
         assert!(!vault.join("Projects/Plan.md").exists());
-        let trash = vault.join(".noteriv").join("trash");
-        let mut names: Vec<String> = fs::read_dir(&trash)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        assert_eq!(names.len(), 2);
-        assert!(names[0].ends_with("-Plan.md"));
-        assert_eq!(names[1], format!("{}.meta.json", names[0]));
-        assert_eq!(fs::read_to_string(trash.join(&names[0])).unwrap(), "plan");
+        // The file under its own name in the vault's .trash, where Obsidian
+        // keeps its trash too, and the note about it in the app's folder.
+        let names = |dir: &Path| -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        let trash = vault.join(".trash");
+        let info = vault.join(".noteriv").join("trash-info");
+        assert_eq!(names(&trash), ["Plan.md"]);
+        assert_eq!(names(&info), ["Plan.md.json"]);
+        assert_eq!(fs::read_to_string(trash.join("Plan.md")).unwrap(), "plan");
         let meta: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(trash.join(&names[1])).unwrap()).unwrap();
+            serde_json::from_str(&fs::read_to_string(info.join("Plan.md.json")).unwrap()).unwrap();
         assert_eq!(meta["fileName"], "Plan.md");
         assert!(meta["originalPath"].as_str().unwrap().ends_with("Plan.md"));
+        // The file's own modified time, which the move kept: the app takes
+        // the note for this file only while the two agree.
+        assert_eq!(meta["mtime"], listed.mtime_ms);
+        assert_eq!(stat_local(&trash.join("Plan.md")).unwrap().mtime_ms, listed.mtime_ms);
+        assert!(!vault.join(".noteriv").join("trash").exists());
+
+        // A second note of the same name, and one with only a note left
+        // about it, get names of their own.
+        fs::write(vault.join("Projects/Plan.md"), "plan two").unwrap();
+        fs::write(info.join("plan 1.md.json"), "{}").unwrap();
+        let listed = stat_local(&vault.join("Projects/Plan.md")).unwrap();
+        assert!(move_to_trash_if_unchanged(&vault, "Projects/Plan.md", &listed).unwrap());
+        assert_eq!(names(&trash), ["Plan 2.md", "Plan.md"]);
+        assert_eq!(fs::read_to_string(trash.join("Plan 2.md")).unwrap(), "plan two");
+        assert!(info.join("Plan 2.md.json").exists());
         assert!(meta["deletedAt"].as_str().unwrap().ends_with('Z'));
         // The trash itself is never synced.
         assert!(list_local(&vault).unwrap().is_empty());
@@ -2673,12 +2744,12 @@ mod live {
         // The other device loses them too, but can restore them from its trash.
         assert_eq!(counts(&b.sync_clean("s6")), (0, 0, 2, 0));
         assert_eq!(b.tree(), ["Keep.md"]);
-        let trashed = fs::read_dir(b.vault.join(".noteriv").join("trash"))
+        let trashed = fs::read_dir(b.vault.join(".trash")).unwrap().flatten().count();
+        let noted = fs::read_dir(b.vault.join(".noteriv").join("trash-info"))
             .unwrap()
             .flatten()
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".meta.json"))
             .count();
-        assert_eq!(trashed, 2);
+        assert_eq!((trashed, noted), (2, 2));
         b.assert_idle("s6");
     }
 

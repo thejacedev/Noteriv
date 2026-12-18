@@ -78,6 +78,8 @@ import { takesDateProperties, withCreatedProperties, withModifiedProperty } from
 import { changeBetween } from "@/lib/replace-document";
 import { countWords, plural } from "@/lib/text-stats";
 import { newNoteFolder, nextUniqueName, templatePath, uniqueNoteFolder } from "@/lib/file-list";
+import { folderNotePath } from "@/lib/folder-notes";
+import { secondCalendarOf } from "@/lib/second-calendar";
 import { getTemplateVariables, processTemplate } from "@/lib/template-utils";
 import { setLinkPrefs, setVaultPrefs } from "@/lib/vault-prefs";
 import FootnotesPanel from "@/components/FootnotesPanel";
@@ -1795,12 +1797,11 @@ function Home() {
         return moved === t.filePath ? t : { ...t, filePath: moved };
       })
     );
-    if (activeTab) {
-      const moved = pathAfterRename(activeTab, oldPath, newPath);
-      if (moved !== activeTab) setActiveTab(moved);
-    }
+    // From the current value, not this render's: a folder and its note are
+    // renamed one after the other (issue 82).
+    setActiveTab((current) => (current ? pathAfterRename(current, oldPath, newPath) : current));
     setBookmarks((b) => renameBookmarkPaths(b, oldPath, newPath));
-  }, [activeTab]);
+  }, []);
 
   // Renames and moves run one at a time: each reads the open tabs and scans
   // the vault, and dragging several files to a folder starts one per file.
@@ -2288,6 +2289,50 @@ function Home() {
     [createNote]
   );
 
+  // Folder notes being made right now, so that a second call while the first
+  // is still writing (a rename box left by Escape that then loses focus) does
+  // not make the note twice.
+  const folderNotesBeingMade = useRef(new Set<string>());
+  // A folder's note (issue 82): the note inside it named after it, made from
+  // the folder note template. One that is there already is only opened.
+  const createFolderNote = useCallback(async (folderPath: string, open: boolean): Promise<boolean> => {
+    if (!window.electronAPI || !activeVault) return false;
+    const filePath = folderNotePath(folderPath);
+    const key = filePath.toLowerCase();
+    if (folderNotesBeingMade.current.has(key)) return true;
+    folderNotesBeingMade.current.add(key);
+    try {
+      const name = fileNameOf(filePath);
+      // A folder that is gone (renamed meanwhile) gets no note: writing one
+      // would make the folder again.
+      const siblings = await window.electronAPI.readDir(parentFolderOf(folderPath)).catch(() => null);
+      const folderName = fileNameOf(folderPath);
+      if (!(siblings ?? []).some((e) => e.isDirectory && e.name === folderName)) return false;
+      const listed = await window.electronAPI.readDir(folderPath).catch(() => null);
+      const exists = (listed ?? []).some((e) => e.name.toLowerCase() === name.toLowerCase());
+      if (!exists) {
+        let text = "";
+        const template = templatePath(activeVault.path, settings.folderNoteTemplate);
+        if (template) {
+          const content = await window.electronAPI.readFile(template);
+          if (content === null || content === undefined) {
+            showStatusNote(`The template was not found: ${template.slice(activeVault.path.length + 1)}`);
+          } else {
+            text = processTemplate(content, getTemplateVariables(noteTitleOf(filePath)));
+          }
+        }
+        text = newNoteText(filePath, text, settings.dateProperties);
+        const written = text ? await window.electronAPI.writeFile(filePath, text) : await window.electronAPI.createFile(filePath);
+        if (!written) return false;
+      }
+      if (open) await openFile(filePath);
+      setSidebarRefresh((k) => k + 1);
+      return true;
+    } finally {
+      folderNotesBeingMade.current.delete(key);
+    }
+  }, [activeVault, settings.folderNoteTemplate, settings.dateProperties, showStatusNote, openFile]);
+
   useEffect(() => {
     openLinksInReaderRef.current = settings.openLinksInReader;
   }, [settings.openLinksInReader]);
@@ -2408,8 +2453,9 @@ function Home() {
     }
     const dirPath = `${activeVault.path}/${name}`;
     await window.electronAPI.createDir(dirPath);
+    if (settings.folderNotes && settings.folderNoteAutoCreate) await createFolderNote(dirPath, false);
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault]);
+  }, [activeVault, settings.folderNotes, settings.folderNoteAutoCreate, createFolderNote]);
 
   const handleOpenFile = useCallback(async () => {
     if (!window.electronAPI) return;
@@ -3507,6 +3553,10 @@ function Home() {
             reveal={revealFile}
             titleFromProperty={settings.titleFromProperty}
             newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
+            folderNotes={settings.folderNotes}
+            folderNoteAutoCreate={settings.folderNoteAutoCreate}
+            onStatusNote={showStatusNote}
+            onCreateFolderNote={createFolderNote}
           />
         )}
 
@@ -3755,6 +3805,7 @@ function Home() {
             onOpenFile={openFileAtLine}
             onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
             onClose={() => showCalendarPane(false)}
+            secondCalendar={secondCalendarOf(settings.secondCalendar)}
           />
         )}
       </div>

@@ -21,6 +21,7 @@ import {
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { checkboxSync } from "@/lib/checkbox-sync";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
@@ -70,6 +71,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        checkboxSync(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         // The properties are edited as values above the note, so the YAML starts folded.

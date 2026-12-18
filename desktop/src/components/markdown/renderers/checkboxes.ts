@@ -2,6 +2,7 @@ import { Decoration, WidgetType, EditorView } from "@codemirror/view";
 import { addListFrame, hideItemHeadingMarker, itemHeadingClass } from "./list-layout";
 import { listItemContent, listItemOf } from "./lists";
 import type { BlockRenderer, BlockContext } from "../types";
+import { checkboxClick } from "@/lib/checkbox-sync";
 
 class CheckboxWidget extends WidgetType {
   constructor(
@@ -29,9 +30,11 @@ class CheckboxWidget extends WidgetType {
 
       // Toggle [x] <-> [ ] in the document
       const newChar = this.checked ? " " : "x";
-      // pos points to [, so pos+1 is the x or space
+      // pos points to [, so pos+1 is the x or space. The click is marked so
+      // that nested boxes can follow it (issue 83).
       view.dispatch({
         changes: { from: this.pos + 1, to: this.pos + 2, insert: newChar },
+        annotations: checkboxClick.of(true),
       });
     });
 

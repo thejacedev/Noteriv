@@ -135,6 +135,7 @@ pub fn run() {
             // shell
             commands_shell::shell_open_external,
             commands_shell::shell_open_path,
+            commands_shell::shell_reveal_path,
             // fs
             commands_fs::fs_read_file,
             commands_fs::fs_read_text_file,

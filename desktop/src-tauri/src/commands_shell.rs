@@ -53,9 +53,178 @@ pub async fn shell_open_path(app: tauri::AppHandle, file_path: String) -> Result
         .map_err(|e| e.to_string())
 }
 
+/// Show a note or folder in the system's file manager, selected in its
+/// folder (issue 86: "Open File Location" did nothing).
+///
+/// Unlike `shell_open_path` this starts nothing the file names: on Linux it
+/// asks the file manager over D-Bus (`org.freedesktop.FileManager1`, then the
+/// desktop portal), on Windows and macOS it calls the system's own reveal. So
+/// any path inside the vault may be shown, not only paths picked in a dialog.
+/// No program is started from here either, so an AppImage's library paths do
+/// not reach the file manager.
+#[tauri::command]
+pub async fn shell_reveal_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    if !state.scope.is_allowed(Path::new(&path)) {
+        log::warn!("[shell] refused to reveal a path outside the permitted scope: {path}");
+        return Err("refusing to show a path outside the vault".into());
+    }
+    if !Path::new(&path).exists() {
+        return Err("it is not there any more".into());
+    }
+    // The Linux route makes blocking D-Bus calls.
+    let target = path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let shown = app.opener().reveal_item_in_dir(&target);
+        let Err(e) = shown else { return Ok(()) };
+        log::warn!("[shell] the file manager did not show {target}: {e}");
+        reveal_fallback(Path::new(&target))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// When no file manager answers over D-Bus, open the folder the item is in.
+/// The opener plugin's own fallback asks the desktop portal under a wrong
+/// name and never works.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn reveal_fallback(item: &Path) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let folder = item.parent().unwrap_or(item);
+    let mut cmd = Command::new("xdg-open");
+    cmd.arg(folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Ok(appdir) = std::env::var("APPDIR") {
+        for (name, value) in outside_appimage(&appdir, std::env::vars()) {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            };
+        }
+    }
+    let mut child = cmd.spawn().map_err(|e| {
+        log::warn!("[shell] xdg-open could not start: {e}");
+        NO_FILE_MANAGER.to_string()
+    })?;
+    // xdg-open can stay until the file manager it started is closed, so only
+    // a quick end says how it went.
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => {
+                log::warn!("[shell] xdg-open ended with {status} for {}", folder.display());
+                return Err(NO_FILE_MANAGER.into());
+            }
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
+            Ok(None) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(e) => {
+                log::warn!("[shell] xdg-open could not be waited for: {e}");
+                return Err(NO_FILE_MANAGER.into());
+            }
+        }
+    }
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn reveal_fallback(_item: &Path) -> Result<(), String> {
+    Err(NO_FILE_MANAGER.into())
+}
+
+const NO_FILE_MANAGER: &str = "no file manager answered";
+
+/// The environment a program started from an AppImage unpacked at `appdir`
+/// needs: every variable with its entries inside `appdir` taken out (and its
+/// empty entries), or `None` for one that has nothing left. Unchanged
+/// variables are not listed. Beside `LD_LIBRARY_PATH` the AppImage's start-up
+/// script points GTK, GIO and pixbuf variables into itself, and a file
+/// manager started with those loads the AppImage's modules instead of its own.
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+fn outside_appimage(
+    appdir: &str,
+    vars: impl Iterator<Item = (String, String)>,
+) -> Vec<(String, Option<String>)> {
+    let appdir = appdir.trim_end_matches('/');
+    // An empty or relative APPDIR, or "/", would match too much: leave all as it is.
+    if !appdir.starts_with('/') {
+        return Vec::new();
+    }
+    let inside = |entry: &str| entry == appdir || entry.starts_with(&format!("{appdir}/"));
+    vars.filter(|(name, _)| name != "APPDIR" && name != "APPIMAGE" && name != "OWD")
+        .filter_map(|(name, value)| {
+            if !value.split(':').any(inside) {
+                return None;
+            }
+            let kept = value
+                .split(':')
+                .filter(|e| !e.is_empty() && !inside(e))
+                .collect::<Vec<_>>()
+                .join(":");
+            Some((name, (!kept.is_empty()).then_some(kept)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_openable_url;
+    use super::{is_openable_url, outside_appimage};
+
+    fn env(appdir: &str, vars: &[(&str, &str)]) -> Vec<(String, Option<String>)> {
+        let mut out = outside_appimage(
+            appdir,
+            vars.iter().map(|(n, v)| (n.to_string(), v.to_string())),
+        );
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_file_manager_started_from_an_appimage_gets_the_systems_paths() {
+        let a = "/tmp/.mount_NoterivX";
+        let changes = env(
+            a,
+            &[
+                ("LD_LIBRARY_PATH", &format!("{a}/usr/lib/:{a}/usr/lib/x86_64-linux-gnu/:")),
+                ("XDG_DATA_DIRS", &format!("{a}/usr/share/:/usr/local/share:/usr/share")),
+                ("GDK_PIXBUF_MODULE_FILE", &format!("{a}/usr/lib/gdk-pixbuf-2.0/loaders.cache")),
+                ("GIO_EXTRA_MODULES", &format!("{a}/usr/lib/gio/modules")),
+                ("PATH", &format!("{a}/usr/bin:/usr/bin:/bin")),
+                ("HOME", "/home/someone"),
+                ("APPDIR", a),
+                ("APPIMAGE", "/home/someone/Noteriv.AppImage"),
+            ],
+        );
+        assert_eq!(
+            changes,
+            vec![
+                ("GDK_PIXBUF_MODULE_FILE".to_string(), None),
+                ("GIO_EXTRA_MODULES".to_string(), None),
+                ("LD_LIBRARY_PATH".to_string(), None),
+                ("PATH".to_string(), Some("/usr/bin:/bin".to_string())),
+                ("XDG_DATA_DIRS".to_string(), Some("/usr/local/share:/usr/share".to_string())),
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_changes_outside_an_appimage_or_for_a_strange_appdir() {
+        let vars = [("LD_LIBRARY_PATH", "/opt/lib"), ("PATH", "/usr/bin")];
+        assert!(env("/tmp/.mount_NoterivX", &vars).is_empty());
+        // A look-alike folder is not inside.
+        assert!(env("/tmp/.mount_N", &[("PATH", "/tmp/.mount_Nother/bin")]).is_empty());
+        for appdir in ["", "/", "relative/dir"] {
+            assert!(env(appdir, &[("PATH", "/usr/bin:relative/dir/bin")]).is_empty(), "{appdir:?}");
+        }
+    }
 
     #[test]
     fn web_mail_and_phone_links_open() {

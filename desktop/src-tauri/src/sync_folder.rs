@@ -618,23 +618,21 @@ mod tests {
             .unwrap();
     }
 
-    /// The names in a side's trash, without the timestamp prefix.
+    /// The names in a side's trash, each with its note about where it was.
     fn trashed(base: &Path) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(base.join(".noteriv").join("trash"))
+        let mut names: Vec<String> = fs::read_dir(base.join(".trash"))
             .map(|entries| {
                 entries
                     .flatten()
                     .map(|e| e.file_name().into_string().unwrap())
-                    .filter(|name| !name.ends_with(".meta.json"))
-                    .map(|name| {
-                        name.split_once('-')
-                            .map(|(_, rest)| rest.to_string())
-                            .unwrap_or(name)
-                    })
                     .collect()
             })
             .unwrap_or_default();
         names.sort();
+        for name in &names {
+            let note = base.join(".noteriv").join("trash-info").join(format!("{name}.json"));
+            assert!(note.exists(), "no note about {name} in the trash");
+        }
         names
     }
 
@@ -1402,6 +1400,8 @@ mod tests {
         write(&a.vault, ".noteriv/bookmarks.json", b"{\"items\":[1]}");
         write(&a.vault, ".noteriv/workspace.json", b"this machine's open tabs");
         write(&a.vault, ".noteriv/trash/Old.md", b"trashed");
+        write(&a.vault, ".noteriv/trash-info/Gone.md.json", b"{}");
+        write(&a.vault, ".trash/Gone.md", b"trashed");
 
         // Not asked for: the app's folder stays where it is.
         assert_eq!(counts(&a.sync(&target, "both")), (1, 0, 0, 0));
@@ -1412,6 +1412,8 @@ mod tests {
         assert_eq!(text(&target, ".noteriv/bookmarks.json"), "{\"items\":[1]}");
         assert!(!local_path(&target, ".noteriv/workspace.json").exists());
         assert!(!local_path(&target, ".noteriv/trash").exists());
+        assert!(!local_path(&target, ".noteriv/trash-info").exists());
+        assert!(!local_path(&target, ".trash").exists());
 
         // A second device has bookmarks of its own, written later. (A
         // different length, so the change shows even when both files were
