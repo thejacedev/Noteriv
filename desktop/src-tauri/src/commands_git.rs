@@ -1345,6 +1345,14 @@ mod tests {
         r.stdout
     }
 
+    /// The text with `\n` line endings. Git for Windows writes the files it
+    /// checks out with `\r\n` and commits them with `\n` (`core.autocrlf` is
+    /// on there by default), so a file git has written can only be compared
+    /// by its text.
+    fn text(s: &str) -> String {
+        s.replace("\r\n", "\n")
+    }
+
     // Up to 3.0.7 a run asked "is anything changed?", stashed, pulled and then
     // popped. A new note alone is a change, but git stashes nothing for it, so
     // the pop took whatever older stash was on the list. When that one did not
@@ -1409,7 +1417,7 @@ mod tests {
 
         assert_eq!(unmerged(&dir), "");
         assert_eq!(
-            fs::read_to_string(dir.join(STATE)).unwrap(),
+            text(&fs::read_to_string(dir.join(STATE)).unwrap()),
             "{\"tabs\":[\"written by the app since\"]}\n"
         );
         assert_eq!(fs::read_to_string(dir.join("new note.md")).unwrap(), "written while stuck");
@@ -1447,7 +1455,7 @@ mod tests {
         assert_eq!(sync(&dir), Ok(true));
 
         assert_eq!(unmerged(&dir), "");
-        assert_eq!(on_remote(&remote, STATE), on_disk.trim());
+        assert_eq!(on_remote(&remote, STATE), text(on_disk.trim()));
     }
 
     #[test]
