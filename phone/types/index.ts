@@ -40,6 +40,13 @@ export interface AppSettings {
   pullOnOpen: boolean;
   commitMessageFormat: string;
   theme: string;
+  /**
+   * Show `lightTheme` while the phone is set to light and `darkTheme` while it
+   * is set to dark, instead of `theme`. `theme` is kept as it is.
+   */
+  followSystemTheme: boolean;
+  lightTheme: string;
+  darkTheme: string;
   autoUpdate: boolean;
 }
 

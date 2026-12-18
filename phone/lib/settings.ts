@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pullOnOpen: false,
   commitMessageFormat: 'Sync {date} {time}',
   theme: 'catppuccin-mocha',
+  followSystemTheme: false,
+  lightTheme: 'catppuccin-latte',
+  darkTheme: 'catppuccin-mocha',
   autoUpdate: true,
 };
 

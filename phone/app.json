@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "noteriv",
+    "name": "Noteriv",
     "slug": "noteriv",
     "version": "1.3.0",
     "orientation": "portrait",
@@ -17,6 +17,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png",
         "backgroundColor": "#101030"
       },
       "predictiveBackGestureEnabled": false,

@@ -3,15 +3,18 @@ import { AppProvider, useApp } from '@/context/AppContext';
 import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { ThemeDefinition } from '@/constants/theme';
 import { loadCustomThemes } from '@/lib/community';
+import { themeToShow } from '@/lib/system-theme';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { AppState } from 'react-native';
+import { AppState, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 function AppThemeWrapper({ children }: { children: React.ReactNode }) {
   const { settings, vault } = useApp();
   const [customThemes, setCustomThemes] = useState<ThemeDefinition[]>([]);
+  // Changes when the phone goes from light to dark or back, with the app open or not.
+  const scheme = useColorScheme();
 
   useEffect(() => {
     if (vault?.path) {
@@ -20,7 +23,7 @@ function AppThemeWrapper({ children }: { children: React.ReactNode }) {
   }, [vault?.path]);
 
   return (
-    <ThemeProvider themeId={settings.theme} customThemes={customThemes}>
+    <ThemeProvider themeId={themeToShow(settings, scheme)} customThemes={customThemes}>
       {children}
     </ThemeProvider>
   );

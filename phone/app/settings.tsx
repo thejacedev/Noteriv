@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  useColorScheme,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -22,7 +23,8 @@ import { KEYS, setItem } from '@/lib/storage';
 import * as GitSync from '@/lib/provider-sync';
 import * as WebDav from '@/lib/webdav-sync';
 import * as Certificates from '@/lib/client-certificate';
-import { GitProvider } from '@/types';
+import { AppSettings, GitProvider } from '@/types';
+import { ColorScheme, knownScheme, themeSettingFor } from '@/lib/system-theme';
 import { loadSnippets } from '@/lib/css-snippets';
 import { getInstalledPlugins, getEnabledPluginIds } from '@/lib/plugins';
 import {
@@ -47,6 +49,13 @@ export default function SettingsScreen() {
   const { settings, updateSettings, vault, vaults, refreshFiles, refreshVaults, syncGit, syncWebDav } = useApp();
   const { colors } = useTheme();
   const router = useRouter();
+
+  // While the system is followed, the theme cards choose the theme for one
+  // side: the one showing now, unless the other side was picked.
+  const phoneScheme = knownScheme(useColorScheme());
+  const [themeSide, setThemeSide] = useState<ColorScheme | null>(null);
+  const editedSide: ColorScheme = themeSide ?? phoneScheme ?? 'dark';
+  const editedThemeSetting = themeSettingFor(settings, editedSide);
 
   // Git sync state
   const [ghToken, setGhToken] = useState<string | null>(null);
@@ -622,7 +631,7 @@ export default function SettingsScreen() {
 
   const renderThemeCard = useCallback(
     (theme: ThemeDefinition) => {
-      const isActive = settings.theme === theme.id;
+      const isActive = settings[editedThemeSetting] === theme.id;
       const previewColors = [
         theme.colors.bgPrimary,
         theme.colors.accent,
@@ -639,7 +648,7 @@ export default function SettingsScreen() {
             { backgroundColor: theme.colors.bgTertiary, borderColor: theme.colors.border },
             isActive && { borderColor: colors.accent, borderWidth: 2 },
           ]}
-          onPress={() => updateSettings({ theme: theme.id })}
+          onPress={() => updateSettings({ [editedThemeSetting]: theme.id } as Partial<AppSettings>)}
         >
           <View style={s.themeCardHeader}>
             <Text
@@ -666,7 +675,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       );
     },
-    [settings.theme, colors, updateSettings]
+    [settings, editedThemeSetting, colors, updateSettings]
   );
 
   const appVersion =
@@ -702,8 +711,30 @@ export default function SettingsScreen() {
       {renderSectionHeader('Appearance', 'color-palette-outline')}
       <View style={[s.section, { backgroundColor: colors.bgTertiary }]}>
         {/* Theme Picker */}
+        {renderToggle('Follow the system', settings.followSystemTheme, (val) =>
+          updateSettings({ followSystemTheme: val })
+        )}
+        <Text style={[s.settingHint, { color: colors.textMuted }]}>
+          {settings.followSystemTheme
+            ? phoneScheme
+              ? `The phone is set to ${phoneScheme}, so the ${phoneScheme} theme is showing.`
+              : 'The phone has not said whether it is set to light or dark, so your own theme is showing.'
+            : 'Show one theme while the phone is set to light, and another while it is set to dark.'}
+        </Text>
+        {settings.followSystemTheme &&
+          renderPicker(
+            'Theme for',
+            [
+              { label: 'Light', value: 'light' },
+              { label: 'Dark', value: 'dark' },
+            ],
+            editedSide,
+            (val) => setThemeSide(val === 'light' ? 'light' : 'dark')
+          )}
         <View style={[s.settingRow, { borderBottomColor: colors.border }]}>
-          <Text style={[s.settingLabel, { color: colors.textPrimary }]}>Theme</Text>
+          <Text style={[s.settingLabel, { color: colors.textPrimary }]}>
+            {settings.followSystemTheme ? (editedSide === 'light' ? 'Light theme' : 'Dark theme') : 'Theme'}
+          </Text>
         </View>
         <View style={s.themeGrid}>
           {BUILT_IN_THEMES.map(renderThemeCard)}
@@ -1398,6 +1429,13 @@ const s = StyleSheet.create({
   settingLabel: {
     fontSize: 15,
     fontWeight: '500',
+  },
+  settingHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
 
   // Picker
