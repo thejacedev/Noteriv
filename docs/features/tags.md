@@ -59,6 +59,14 @@ Hierarchical tags are useful for organizing large tag vocabularies without creat
 
 There is no limit to nesting depth. `#a/b/c/d/e` works, though keeping hierarchies shallow (two or three levels) is recommended for readability.
 
+## Suggestions While Typing
+
+When you type `#` in a note, Noteriv lists the tags already used in the vault, most used first, with the number of notes for each. Keep typing to narrow the list: tags that start with what you typed come first, then tags that contain it, such as `project/alpha` for `alp`. Case does not matter for the match, and the tag is written as it is in the vault. Press `Enter` or click a tag to put it in, or keep typing to write a new one. Added in 4.1.0.
+
+- **Tags come from the whole vault**, from the text of notes and from their `tags` property. The note you are writing counts as it is in the editor.
+- **At the start of a line**, the list waits for the first letter, since `# ` there starts a heading.
+- **Nothing is suggested** in a heading, in code, in the properties block, or after a `#` that does not start a tag, such as `C#` or `page#anchor`.
+
 ## Tag Pane
 
 The tag pane is a sidebar panel that shows every tag in your vault as a navigable tree.
@@ -140,4 +148,5 @@ This helps keep your tagging consistent and avoids unintentional repetition.
 - **Use hierarchical tags for broad categories.** Instead of `#alpha-project-backend`, use `#project/alpha/backend`. The tree view makes hierarchies much easier to navigate.
 - **Keep tag names lowercase.** While Noteriv's tag pane is case-sensitive in display, search and filtering are case-insensitive. Consistent casing avoids visual clutter.
 - **Combine tags with folders.** Tags and folders serve different purposes. Folders give a file a single physical location; tags let a note belong to multiple categories. Use both together for maximum flexibility.
+- **Pick tags from the suggestions.** Choosing an existing tag as you type keeps `#IA` and `#ia`, or `#digital-paper` and `#digital_paper`, from both turning up.
 - **Review the tag pane periodically.** Stale or misspelled tags accumulate over time. A quick scan of the tag pane helps you spot and consolidate them.

@@ -52,11 +52,34 @@ How it works:
 
 To fill in `title` for a note, use the properties editor. See [Properties](./properties.md).
 
+## Folder Notes
+
+A folder can have a note of its own: the note inside it with the folder's name, such as `Projects/Projects.md`. Go to Settings > General and switch on **Folder notes**. It is off by default and was added in 4.1.0.
+
+With the setting on:
+
+- **A click on a folder's name opens its note**, and opens the folder if it is closed. A click on the arrow, or beside the name, opens or closes the folder as before. A folder without a note behaves as before.
+- **A folder with a note has its name underlined.** While its note is open, the folder is marked as the open one.
+- **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
+- **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
+- **Right-click a folder** to open its note, delete it, or make one when it has none.
+
+Two more settings appear once it is on:
+
+- **Make a note with each new folder.** A folder made in the file list gets its note as soon as you have named it.
+- **Template for folder notes.** A note inside the vault, such as `Templates/Folder`, whose text a new folder note starts with. `{{title}}` in it becomes the folder's name.
+
 ## Reveal the Open Note
 
 To find the note you are working on in the file list, open the command palette (`Ctrl+Shift+P`) and run **Reveal the Open Note in the File List**. Noteriv opens the sidebar if it is closed, opens the folders the note is inside, and scrolls the list to the note.
 
 To have this happen on its own, go to Settings > General and switch on **Reveal the open note**. The file list then opens at each note you open or switch to. The setting is off by default.
+
+## Open File Location
+
+Right-click a note and choose **Open File Location**, or a folder and choose **Open Folder Location**, to see it in your computer's file manager with the note or folder selected. On Linux Noteriv asks the file manager to show it; if none answers, it opens the folder the note is in with your default program for folders. If nothing can be opened, the status bar says so.
+
+Up to 4.0.0 this did nothing for a note or folder that you had not picked in a file dialog in the same session, which was nearly always.
 
 ## Collapse All Folders
 

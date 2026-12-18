@@ -68,6 +68,18 @@ A day without a daily note has a **Create the daily note** button. It makes `YYY
 
 The arrows beside the month name show the previous and the next month. **Today** goes back to this month and selects today. The week starts on Sunday.
 
+### A Second Calendar
+
+The calendar can show a second calendar beside the usual one, like Google Calendar's alternate calendars. Go to Settings > General and pick one under **Second calendar**: Persian (Solar Hijri), Hijri (Umm al-Qura or civil), Hebrew, Chinese, Korean or Indian (Saka). It is set to **None** by default and was added in 4.1.0.
+
+With one picked:
+
+- **Each day shows its date in the second calendar**, small and in the theme's green, under the day's number.
+- **Under the month's name** are the months of the second calendar that the month spans, such as *Azar – Dey 1405*.
+- **Under the selected day's date** is the whole date in the second calendar, such as *Azar 27, 1405 AP*. Hovering over a day shows it too.
+
+Month names are written in English and numbers in Western digits. The dates come from your system's own calendars; if a system does not have the one picked, the panel shows the usual calendar only.
+
 ### Keeping Up to Date
 
 The calendar reads the vault once when it opens. After that it reads again only the notes that change, whether you edit them in Noteriv or something else changes them on disk, such as a sync. When a folder is renamed, moved or deleted, it reads only the notes in that folder.

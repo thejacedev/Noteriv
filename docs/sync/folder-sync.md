@@ -149,7 +149,7 @@ The vault's settings files, if you sync them, are the exception. When one of the
 In two-way mode, deleting a file on one side removes it from the other on the next sync. The removed copy is not erased: it is moved to a trash on the side it is removed from.
 
 - A note deleted in the target folder is moved to the vault's trash, and can be restored from the Trash view.
-- A note deleted in the vault is moved to `.noteriv/trash` inside the target folder. Empty that folder from time to time if you do not need the copies.
+- A note deleted in the vault is moved to the `.trash` folder inside the target folder (`.noteriv/trash` before 4.1.0). Empty that folder from time to time if you do not need the copies.
 
 A few rules keep a deletion from removing more than you meant:
 

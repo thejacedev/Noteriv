@@ -113,7 +113,7 @@ Inside a vault, you can organize your notes however you like:
 - **Rename** files and folders by right-clicking and selecting "Rename" or by pressing F2.
 - **Move** files by dragging them in the sidebar from one folder to another.
 - **Reorder** files within a folder by dragging them up or down. The custom order is saved per-vault. You can also sort the list by name or date: see [File List](../features/file-list.md#sort-order).
-- **Delete** files by right-clicking and selecting "Delete" or "Move to Trash". Soft-deleted files go to `.noteriv/trash/` and can be restored from the Trash panel. To send deleted files to your computer's own trash instead, see [Deleted Files](../features/file-settings.md#deleted-files).
+- **Delete** files by right-clicking and selecting "Delete" or "Move to Trash". Soft-deleted files go to the vault's `.trash/` folder and can be restored from the Trash panel. To send deleted files to your computer's own trash instead, see [Deleted Files](../features/file-settings.md#deleted-files).
 - **Multi-select** files with `Ctrl+Click` (toggle individual files) or `Shift+Click` (select a range). Then right-click to merge, delete, or move the selection in bulk.
 
 ## Deleting a vault
@@ -146,7 +146,7 @@ Each vault stores its own customizations in the `.noteriv/` directory:
 - **Plugins** -- Installed plugins live in `.noteriv/plugins/<plugin-id>/`. Each plugin has a `manifest.json` and a `main.js`. You can enable or disable plugins per vault.
 - **Themes** -- Custom themes live in `.noteriv/themes/`. Install community themes from the Theme Picker or create your own.
 - **CSS Snippets** -- Custom CSS files live in `.noteriv/snippets/`. Toggle them individually to fine-tune the editor and preview appearance.
-- **Trash** -- Soft-deleted notes live in `.noteriv/trash/` with metadata for restoration. Open the Trash panel to browse and restore deleted notes.
+- **Trash** -- Soft-deleted notes live in the vault's `.trash/` folder, the one Obsidian uses, and where each came from is noted in `.noteriv/trash-info/`. Open the Trash panel to browse and restore deleted notes. See [the vault's trash folder](../features/file-settings.md#the-vault-s-trash-folder).
 - **Bookmarks, property types and layouts** -- Your [bookmarks](../features/bookmarks.md) are kept in `.noteriv/bookmarks.json`, the types you choose for [properties](../features/properties.md) in `.noteriv/types.json`, and saved [workspace layouts](../features/workspaces.md) in `.noteriv/workspaces.json` (after 2.4.13). Folder sync and WebDAV sync can carry these three files. When two devices have changed one of them, the newer file replaces the other whole and nothing is merged: see [Vault Settings](../sync/what-syncs.md#vault-settings).
 
 ## Tips for vault organization

@@ -233,9 +233,8 @@ your-vault/
       note-name/
         2026-03-20T10-30-00.md
         2026-03-19T14-15-00.md
-    trash/                # Soft-deleted notes
-      1234567890-abc123.md
-      1234567890-abc123.meta.json
+    trash-info/           # Where each file in .trash/ came from (never committed)
+      Plan.md.json
     plugin-config.json    # Which plugins are enabled
     snippet-config.json   # Which CSS snippets are enabled
     flashcard-reviews.json  # Spaced repetition review data
@@ -368,7 +367,7 @@ The file recovery system stores automatic snapshots of your notes in `.noteriv/s
 
 ### Trash Directory
 
-When you delete a note (soft delete), it is moved to `.noteriv/trash/` with a unique ID. A companion `.meta.json` file records the original path, filename, and deletion timestamp so the note can be restored to its original location.
+When you delete a note (soft delete), it is moved to the vault's `.trash/` folder under its own name, the folder Obsidian uses for its trash. A file in `.noteriv/trash-info/` named after it records the original path, filename, and deletion timestamp so the note can be restored to its original location. Notes deleted before 4.1.0 stay in `.noteriv/trash/`, each with a `.meta.json` beside it, and can still be restored. See [the vault's trash folder](../features/file-settings.md#the-vault-s-trash-folder).
 
 ## App Configuration
 
@@ -390,4 +389,4 @@ Daily notes are stored in a `Daily/` folder at the vault root. Filenames follow 
 
 If your vault is synced with GitHub, a `.git/` directory is present at the vault root (managed by git, not Noteriv). The `.noteriv/` directory is included in git sync by default, so your plugins, themes, snippets, and flashcard review data are synced across devices. Two of its files are not: `workspace.json` and `debug.log` describe the device, and Git sync keeps them out of commits from the version after 3.4.0 on. See [This Device's Own Files](../sync/git-sync.md#this-device-s-own-files).
 
-The `.noteriv/trash/` directory is typically excluded from git sync to avoid syncing deleted files. You can configure this in your `.gitignore`.
+The vault's `.trash/` directory is left out of git sync in a vault Noteriv sets up: its `.gitignore` lists `.trash/`. You can change this in your `.gitignore`. `.noteriv/trash-info/` is never committed, whatever the `.gitignore` says.

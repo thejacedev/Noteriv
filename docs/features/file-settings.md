@@ -147,10 +147,21 @@ They are still shown in the file list, and you can open them and link to them as
 
 | Choice | What happens |
 |---|---|
-| Move to Noteriv's trash | The file is moved to `.noteriv/trash/` inside the vault. You can restore it in Noteriv with the **Open Trash** command |
+| Move to Noteriv's trash | The file is moved to the vault's `.trash/` folder, the one Obsidian uses for its trash. You can restore it in Noteriv with the **Open Trash** command |
 | Move to the system trash | The file is moved to your computer's own trash: the Recycle Bin on Windows, the Trash on macOS, the desktop's trash on Linux. You restore it from there, not from Noteriv |
 
 If a file cannot be moved to the system trash, the status bar says so and the file stays where it is.
+
+#### The vault's trash folder
+
+Added in 4.1.0. A deleted file keeps its own name in `.trash/`; a second file of the same name becomes `Plan 1.md`. Where it was and when it was deleted are noted in `.noteriv/trash-info/`, so `.trash/` holds nothing but the files and stays the way Obsidian expects it.
+
+- **Files from Obsidian and Noteriv on the phone** in `.trash/` are listed in the Trash too. Their old folder is not known, so **Restore** puts them at the top of the vault. Noteriv never clears them by itself: they show **Kept** in place of the days left.
+- **Noteriv clears only files it is sure it put there**, by the time each file was last changed. A file of Noteriv's whose time changed in the trash, for instance because Git wrote it again during a pull, shows **Kept** too, and **Restore** still puts it back in its folder.
+- **Files deleted before 4.1.0** stay in `.noteriv/trash/`. They are listed, restored and cleared after 30 days as before.
+- **Restore** never replaces a note: if a file of that name is there again, the restored one gets a number.
+- **Git sync:** a vault set up by Noteriv has `.trash/` in its `.gitignore`, so deleted notes do not travel to your other devices through Git. `.noteriv/trash-info/` is never committed. Notes deleted before 4.1.0 were committed with `.noteriv/trash/`.
+- Folder and WebDAV sync never carry the trash; a note deleted on another device lands in this device's trash.
 
 The setting applies to:
 

@@ -136,7 +136,7 @@ The vault's settings files, if you sync them, are the exception. When one of the
 
 ## Deletions
 
-Deleting a file on one device deletes it from the server on the next sync. Your other devices then move their copy to the vault's trash (`.noteriv/trash`), and a note can be restored from the Trash view.
+Deleting a file on one device deletes it from the server on the next sync. Your other devices then move their copy to the vault's trash (`.trash`, or `.noteriv/trash` before 4.1.0), and a note can be restored from the Trash view.
 
 A few rules keep a deletion from removing more than you meant:
 

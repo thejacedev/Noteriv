@@ -100,7 +100,7 @@ Cards are collected from all notes in your vault. The review screen shows how ma
 
 ## Trash
 
-When you delete a note, it is moved to a `.noteriv/trash/` directory rather than being permanently removed. The trash screen shows all soft-deleted notes with their original name and deletion date.
+When you delete a note, it is moved to the vault's `.trash/` directory rather than being permanently removed. The trash screen shows all soft-deleted notes with their original name and deletion date.
 
 From the trash screen, you can:
 

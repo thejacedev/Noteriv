@@ -123,7 +123,7 @@ Several panels can appear in the sidebar area, toggled via keyboard shortcuts or
 - **All properties panel** -- Lists every property used in the vault, with its type and the number of notes that have it. Open it with the "Toggle All Properties" command. See [Properties](../features/properties.md#all-properties-panel).
 - **Note properties panel** -- Shows the open note's properties beside it, in place of the editor above the note. Open it with the properties button in the ribbon or the "Toggle Note Properties" command. See [Properties](../features/properties.md#note-properties-panel).
 - **Calendar** -- A month of the vault: daily notes and due tasks as dots, a click opens a day's daily note, and the day's notes and tasks are listed below. Open it with the calendar button in the ribbon or the "Toggle Calendar" command. See [Daily Notes](../features/daily-notes.md#calendar).
-- **Trash panel** -- Browse soft-deleted notes and restore them. Deleted notes are kept in `.noteriv/trash/`.
+- **Trash panel** -- Browse soft-deleted notes and restore them. Deleted notes are kept in the vault's `.trash/` folder.
 
 ## Editor area
 

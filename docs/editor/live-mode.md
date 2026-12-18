@@ -98,6 +98,26 @@ Up to 3.0.8, nested items were drawn at almost the same depth as their parent, s
 
 Lines starting with `- [ ]` or `- [x]` are rendered as checkbox items. Subtasks are indented level by level, like any other list item. The checkbox is interactive: clicking it toggles the state between checked and unchecked, and the underlying Markdown is updated to match. This works even on non-cursor lines.
 
+#### Nested Checkboxes
+
+Two settings in Settings > Editor make nested tasks follow each other. Both are off by default and were added in 4.1.0.
+
+- **Tick a task when its subtasks are done.** When you tick the last open task under another task, the task above is ticked too. Unticking one of them unticks it again, and every task above it.
+- **Tick subtasks with their task.** Ticking or unticking a task does the same to every task nested under it.
+
+```markdown
+- [x] Trip
+  - [x] Book
+  - [x] Pack
+```
+
+How it works:
+
+- **Only a box you change starts it.** A click on a box in Live or View, or typing in place of the `x` in Source, does. Opening a note, a sync or an outside change does not, so notes are never changed just by being opened.
+- **One undo takes it all back.** The boxes that follow are changed in the same step as the one you clicked.
+- **"Under" goes by indent.** A plain bullet between two tasks does not stop them belonging together. A task counts only for the nearest task above it.
+- **Some boxes are left out.** Boxes that are not drawn as checkboxes are not counted or changed: `- [-]`, a numbered `1. [ ]`, and anything in a code block.
+
 ### Blockquotes
 
 Lines starting with `>` are rendered with a left border and indentation matching the blockquote depth. Nested blockquotes (`>>`, `>>>`, etc.) are supported with progressively indented styling.
