@@ -68,7 +68,7 @@ See [Formatting Toolbar](./formatting-toolbar.md) for details.
 
 ## Context Menu
 
-Right-clicking inside the editor opens a context menu with mode switching, split editor controls, focus mode toggles, and the ability to set a per-file default view mode that is remembered across sessions.
+Right-clicking inside a note opens a menu with Cut, Copy, Paste, Delete and Select All, a default mode for the note that is remembered across sessions, Open in Split, the knowledge base, and focus and Zen mode.
 
 See [Context Menu](./context-menu.md) for details.
 

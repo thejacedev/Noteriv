@@ -85,6 +85,8 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | `Ctrl+Shift+\` | Close split editor |
 | `Ctrl+Shift+L` | Toggle lint warnings |
 | `F11` | Toggle fullscreen |
+| `Ctrl+=` / `Ctrl+-` | Zoom the whole app in or out (since 4.0.0; up to 3.4.0 they changed the editor's font size) |
+| `Ctrl+0` | Zoom back to 100% |
 | `Ctrl+,` | Open Settings |
 
 ### View mode details
@@ -178,6 +180,8 @@ Here is every default shortcut in a single table, sorted by category:
 | View | Close Split | `Ctrl+Shift+\` |
 | View | Toggle Lint | `Ctrl+Shift+L` |
 | View | Toggle Fullscreen | `F11` |
+| View | Zoom In / Zoom Out | `Ctrl+=` / `Ctrl+-` |
+| View | Reset Zoom | `Ctrl+0` |
 | View | Settings | `Ctrl+,` |
 | Edit | Undo | `Ctrl+Z` |
 | Edit | Redo | `Ctrl+Shift+Z` |

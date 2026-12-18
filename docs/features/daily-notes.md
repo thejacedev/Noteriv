@@ -9,7 +9,7 @@ Daily notes give you a quick way to capture thoughts, tasks, and logs for the cu
 
 ## Opening Today's Note
 
-Press `Ctrl+D` (or `Cmd+D` on macOS) to open the daily note for the current date. If the file already exists, it opens in the editor. If it does not, Noteriv creates it with the date as its heading and opens it.
+Press `Ctrl+D` (or `Cmd+D` on macOS) to open the daily note for the current date. If the file already exists, it opens in the editor. If it does not, Noteriv creates it and opens it: with your [daily note template](#a-template-for-daily-notes) if you set one, else with the date as its heading.
 
 You can also trigger this action from the command palette (`Ctrl+Shift+P`, search for "Open Daily Note").
 
@@ -27,7 +27,7 @@ This format sorts chronologically in any file browser and avoids locale-dependen
 
 ## Storage Location
 
-Daily notes are created in a folder named `Daily/` in the vault root. Noteriv makes the folder the first time it needs it:
+Daily notes are created in a folder named `Daily/` in the vault root, unless you choose another. Noteriv makes the folder the first time it needs it:
 
 ```
 vault/
@@ -36,7 +36,9 @@ vault/
     2025-11-04.md
 ```
 
-Daily notes you already have elsewhere in the vault, such as in the vault root or another folder, are not moved. The [calendar](#calendar) finds a note named for a day in any folder.
+To choose another folder, open **Settings > General** and fill in **Folder for daily notes**, for example `Journal` or `Journal/Days`. Leave it empty to keep daily notes at the top of the vault. Up to 3.4.0 the folder was always `Daily`.
+
+Daily notes you already have, in `Daily/` or anywhere else in the vault, are not moved when you change the folder. The [calendar](#calendar) finds a note named for a day in any folder, and `Ctrl+D` opens today's note from the folder now set: if today's note is in the old folder, move it, or `Ctrl+D` makes a second one.
 
 ## Calendar
 
@@ -60,7 +62,7 @@ Click a day to select it. If the day has a daily note, the note opens. Under the
 - **Notes** -- the notes whose name starts with the day, such as `2025-11-03.md` or `2025-11-03 Meeting.md`.
 - **Due** -- the notes whose `due` property is the day and the tasks due that day. Click a task to open its note at the task's line. A finished task is crossed out.
 
-A day without a daily note has a **Create the daily note** button. It makes `Daily/YYYY-MM-DD.md` with the date as its heading and opens it. A click on such a day never makes a note by itself.
+A day without a daily note has a **Create the daily note** button. It makes `YYYY-MM-DD.md` in the folder for daily notes, the way `Ctrl+D` makes today's (with your template if you set one), and opens it. A click on such a day never makes a note by itself.
 
 ### Moving Between Months
 
@@ -70,12 +72,12 @@ The arrows beside the month name show the previous and the next month. **Today**
 
 The calendar reads the vault once when it opens. After that it reads again only the notes that change, whether you edit them in Noteriv or something else changes them on disk, such as a sync. When a folder is renamed, moved or deleted, it reads only the notes in that folder.
 
-## Templates for Daily Notes
+## A Template for Daily Notes
 
-You can combine daily notes with the [Templates](./templates.md) feature. If you create a template file named something like `Daily.md` in your `Templates/` folder:
+A new daily note can start with the text of a template. Write the template as a note, for example `Templates/Daily.md`:
 
 ```markdown
-# {{date}}
+# {{date}} ({{weekday}})
 
 ## Tasks
 
@@ -83,12 +85,13 @@ You can combine daily notes with the [Templates](./templates.md) feature. If you
 
 ## Notes
 
-
-## Journal
-
 ```
 
-You can then press `Ctrl+T` immediately after creating a daily note to insert this template. The `{{date}}` variable is replaced with today's date in `YYYY-MM-DD` format, and `{{weekday}}` would be replaced with the day name (e.g., "Wednesday").
+Then open **Settings > General** and set **Template for daily notes** to `Templates/Daily` (the `.md` may be left off). From then on every new daily note starts with that text, whether you make it with `Ctrl+D`, the ribbon button or the calendar. Daily notes that already exist are not changed.
+
+In a daily note's template, `{{date}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are the note's own day, also when you make the note for another day in the calendar. `{{title}}` is the note's name, its date. `{{time}}` is the time the note was made. See [Templates](./templates.md) for the other variables.
+
+If the template is not found, for example because it was renamed, the daily note starts with the date as its heading and the status bar says so. Without a template set, a new daily note starts with the date as its heading, as it did up to 3.4.0, when there was no template setting.
 
 ## Tasks and Due Dates
 

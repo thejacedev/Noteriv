@@ -43,7 +43,7 @@ In the editor you have:
 - [Folding](../editor/folding.md) of headings and lists, and several cursors at once.
 - Find in File with `Ctrl+F`, and undo and redo with `Ctrl+Z` and `Ctrl+Shift+Z`.
 
-The window uses the theme, the accent colour and the editor font, font size and line height of the main window, as they were when the pop-out window opened. If you change them afterwards, close the pop-out window and open it again.
+The window uses the theme, the accent colour, the interface zoom and the editor font, font size and line height of the main window, as they were when the pop-out window opened. If you change them afterwards, close the pop-out window and open it again.
 
 ## What the Window Does Not Have
 
@@ -61,7 +61,7 @@ The window uses the theme, the accent colour and the editor font, font size and 
 
 A pop-out window saves by itself. It writes the note to its file a little under a second after you stop typing. The bar shows `Saving…` while there is something to save, and `Saved` when the file is up to date.
 
-A save that is still waiting is made at once when the window loses focus, for example when you click another window. If you close the window within that second without leaving it first, the last words typed may not be written. Wait for `Saved` if you want to be sure.
+A save that is still waiting is made at once when the window loses focus, for example when you click another window, and when the window is closed. Up to 3.4.0, closing the window within that second could leave the last words typed unwritten.
 
 Before each save, the window checks that the file is still what it last read. If it is not, the save is refused: see the next section.
 
@@ -99,6 +99,8 @@ The link is matched against note names and paths. The part after `#` is not used
 
 Closing a pop-out window closes that window only. The main window and the other pop-out windows stay open.
 
-Closing the main window closes every pop-out window with it.
+Closing the main window closes every pop-out window with it. Each one first writes what is still waiting to be saved.
+
+If a save is refused when the window closes, because the note changed elsewhere or is gone, the window stays open and says why, so you can decide what to keep (see above). Close it again after that.
 
 Pop-out windows are not opened again the next time you start Noteriv, and they are not part of a [workspace layout](./workspaces.md).

@@ -46,7 +46,7 @@ In the top-left corner, the current vault name is displayed. Clicking it opens a
 Open files appear as tabs in the title bar, similar to a web browser or code editor. Tabs show the filename and a dot indicator when the file has unsaved changes.
 
 - **Click** a tab to switch to that file.
-- **Middle-click** or click the X to close a tab.
+- **Middle-click** or click the X to close a tab. On Linux, a middle click pastes the selected text only where you click: up to 3.4.0, middle-clicking a tab also pasted it into the note that had the cursor.
 - **Drag** tabs to reorder them.
 - **Right-click** a tab for a context menu with additional options:
   - Close tab, close other tabs, close all tabs, close tabs to the right.
@@ -70,6 +70,14 @@ Save has focus when the dialog opens, so `Enter` saves. `Tab` and `Shift+Tab` mo
 Closing several tabs at once (Close All Tabs, Close Other Tabs, Close Tabs to the Right) asks once, about every note among them with unsaved changes, and the button reads **Save All**.
 
 If a note changed on disk after you opened it, Save first asks whether to overwrite the version on disk. If a note is not saved, because you said no there or because it could not be written, no tab is closed and the status bar names the note.
+
+#### Closing the window
+
+Closing the Noteriv window asks the same question about every open note with unsaved changes, pinned tabs included. This counts the close button in the title bar, closing the window from your desktop (for example `Alt+F4`, or the window's entry in the taskbar), **File > Exit** in the menu bar on Windows and **Quit Noteriv** (`Cmd+Q`) on macOS. Save saves them and then closes Noteriv; if "sync on save" is on, Noteriv waits for that sync to finish before it closes. Discard Changes closes Noteriv without saving them. Cancel keeps Noteriv open. With nothing unsaved, the window closes at once.
+
+A note in a [window of its own](../features/pop-out-windows.md) saves what you typed before that window closes, also when it closes because the main window was closed. If that save is refused, because the note changed elsewhere or is gone, the window stays open and says why.
+
+Installing an [update](./installation.md#auto-updater) from Settings asks the same question before Noteriv restarts. Up to 3.4.0 the window closed, and the update restarted Noteriv, straight away, and unsaved changes were lost.
 
 ### View mode buttons
 
@@ -186,7 +194,8 @@ Press `F11` to toggle fullscreen mode. This expands Noteriv to fill your entire 
 
 You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 
-- **Font size** -- Editor font size from 11px to 24px. Use `Ctrl++` or `Ctrl+-` (`Cmd` on macOS) to adjust it while editing.
+- **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
+- **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.
 - **Text font** -- The font for note text in Live and View: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.
 - **Code font** -- The monospace font for Source mode and for code inside notes: JetBrains Mono (the default), the system monospace, or Fira Code, Cascadia Code, Source Code Pro and SF Mono when your computer has them.

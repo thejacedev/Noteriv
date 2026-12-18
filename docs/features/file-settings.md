@@ -11,6 +11,8 @@ These settings decide where new notes go, where attachments are saved, which fil
 |---|---|---|
 | New notes go | At the top of the vault, Beside the open note, In a folder I choose | At the top of the vault |
 | Folder for new notes | A folder inside the vault | Empty |
+| Folder for daily notes | A folder inside the vault, or empty for the top of the vault | `Daily` |
+| Template for daily notes | A note inside the vault | Empty |
 | Attachment folder | A folder inside the vault | `attachments` |
 | Deleted files | Move to Noteriv's trash, Move to the system trash | Move to Noteriv's trash |
 | Excluded files | One pattern per line | Empty |
@@ -76,6 +78,10 @@ Things to know:
 - The command line's `noteriv unique` and the `noteriv://` link that does the same follow these settings too. Text given with `--content` takes the place of the template.
 
 Versions up to 3.1.0 have no button and none of the three settings. There a unique note is always empty, named `YYYYMMDDHHmm`, and created where **New notes go** says.
+
+## Daily Notes
+
+**Folder for daily notes** and **Template for daily notes** say where a new daily note is made and what it starts with (since 4.0.0). See [Daily Notes](./daily-notes.md#storage-location). Up to 3.4.0 daily notes always went in `Daily` and started with the date as a heading, which is still what happens when the two are left as they are.
 
 ## Attachment Folder
 
