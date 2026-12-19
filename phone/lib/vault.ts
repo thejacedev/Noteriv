@@ -1,6 +1,7 @@
 import { Vault, WorkspaceState } from '@/types';
 import { getItem, setItem, removeItem, KEYS } from './storage';
 import { ensureVaultsDir, getVaultPath, createDir } from './file-system';
+import { forget } from './selfhost-secrets';
 
 function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2);
@@ -65,6 +66,7 @@ export async function updateVault(id: string, updates: Partial<Vault>): Promise<
 
 export async function deleteVault(id: string): Promise<void> {
   const vaults = await getVaults();
+  if (vaults.some(v => v.id === id && v.selfHost)) await forget(id);
   const filtered = vaults.filter((v) => v.id !== id);
   await setItem(KEYS.VAULTS, filtered);
   // The server password of a vault that is gone has no business staying on the phone.

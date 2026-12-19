@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   FlatList,
+  Platform,
   useColorScheme,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -22,6 +23,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { KEYS, setItem } from '@/lib/storage';
 import * as GitSync from '@/lib/provider-sync';
 import * as WebDav from '@/lib/webdav-sync';
+import SelfHostSettings from '@/components/SelfHostSettings';
+import { forget } from '@/lib/selfhost-secrets';
 import * as Certificates from '@/lib/client-certificate';
 import { AppSettings, GitProvider } from '@/types';
 import { ColorScheme, knownScheme, themeSettingFor } from '@/lib/system-theme';
@@ -102,13 +105,16 @@ export default function SettingsScreen() {
 
   // Load the provider-neutral token, falling back to the legacy GitHub token.
   useEffect(() => {
+    let current = true;
     if (vault) {
       GitSync.getVaultToken(vault.id).then((token) => {
+        if (!current) return;
         setGhToken(token);
+        setRemoteInput(vault.gitRemote ?? '');
+        setProviderInput(vault.gitProvider ?? GitSync.detectProvider(vault.gitRemote ?? '') ?? 'gitlab');
       });
-      setRemoteInput(vault.gitRemote ?? '');
-      setProviderInput(vault.gitProvider ?? GitSync.detectProvider(vault.gitRemote ?? '') ?? 'gitlab');
     }
+    return () => { current = false; };
   }, [vault]);
 
   // Load ecosystem counts and custom themes
@@ -457,7 +463,7 @@ export default function SettingsScreen() {
         },
       ]
     );
-  }, [vault, ghToken]);
+  }, [vault, ghToken, refreshFiles]);
 
   const handleBrowseCommunityThemes = useCallback(async () => {
     if (showCommunityThemes) {
@@ -498,7 +504,7 @@ export default function SettingsScreen() {
         setInstallingThemeId(null);
       }
     },
-    [vault?.path]
+    [vault]
   );
 
   const handleResetApp = useCallback(() => {
@@ -511,13 +517,14 @@ export default function SettingsScreen() {
           text: 'Reset Everything',
           style: 'destructive',
           onPress: async () => {
+            await Promise.all(vaults.filter(v => v.selfHost).map(v => forget(v.id)));
             await AsyncStorage.clear();
             router.replace('/setup');
           },
         },
       ]
     );
-  }, [router]);
+  }, [router, vaults]);
 
   const renderSectionHeader = useCallback(
     (title: string, icon: keyof typeof Ionicons.glyphMap) => (
@@ -934,6 +941,14 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+      {vault && Platform.OS !== 'web' && (
+        <>
+          {renderSectionHeader('Notervv SelfHost', 'lock-closed-outline')}
+          <SelfHostSettings key={vault.id + (vault.selfHost?.vault ?? '')} vault={vault} otherSync={gitConnected || !!vault.webdav} />
+        </>
+      )}
+
+      {!vault?.selfHost && <>
       {/* Git sync */}
       {renderSectionHeader('Git Sync', 'git-branch-outline')}
       <View style={[s.section, { backgroundColor: colors.bgTertiary }]}>
@@ -1186,6 +1201,8 @@ export default function SettingsScreen() {
           </View>
         )}
       </View>
+
+      </>}
 
       {/* About */}
       {renderSectionHeader('About', 'information-circle-outline')}

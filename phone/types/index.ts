@@ -10,6 +10,8 @@ export interface Vault {
   lastOpened: number;
   /** The WebDAV folder this vault syncs with, if any. Its password is kept apart, in the app's storage. */
   webdav?: VaultWebDav | null;
+  /** Public connection details only. The device token and key live in SecureStore. */
+  selfHost?: { url: string; vault: string } | null;
 }
 
 export interface VaultWebDav {

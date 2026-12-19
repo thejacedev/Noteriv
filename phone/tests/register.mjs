@@ -16,6 +16,8 @@ import ts from 'typescript';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fakes = {
+  'expo-secure-store': 'tests/fakes/secure-store.mjs',
+  'expo-crypto': 'tests/fakes/crypto.mjs',
   '@/lib/file-system': 'tests/fakes/file-system.mjs',
   '@/lib/storage': 'tests/fakes/storage.mjs',
   '@/lib/http': 'tests/fakes/http.mjs',

@@ -7,6 +7,11 @@ import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import * as WebDav from '@/lib/webdav-sync';
+import * as SelfHost from '@/lib/selfhost-sync';
+import type { Config } from '@/lib/selfhost-core';
+
+type SelfHostAction = 'disconnect' | { config: Config; create: boolean };
+type SelfHostStatus = { busy: boolean; message: string; error?: boolean };
 
 /** The sync timers tick this often. */
 const SYNC_TICK_MS = 5_000;
@@ -55,6 +60,8 @@ interface AppContextType {
   syncWebDav: (vault: WebDav.SyncedVault, cfg: WebDav.WebDavConfig) => Promise<WebDav.Outcome>;
   /** Ask for the open vault's WebDAV sync to run soon instead of at its next turn. */
   requestWebDavSync: () => void;
+  syncSelfHost: (vault: Vault, action?: SelfHostAction) => Promise<void>;
+  selfHostStatus: Record<string, SelfHostStatus>;
 
   // Setup
   setupComplete: boolean;
@@ -90,9 +97,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hasPulledOnOpen = useRef(false);
   // A sync downloads every note and can outlast the 5s tick; never run two at once.
   const syncInFlight = useRef(false);
+  const [selfHostStatus, setSelfHostStatus] = useState<Record<string, SelfHostStatus>>({});
   // The sync timers outlive renders, so they read the open folder through a ref.
   const currentDirRef = useRef(currentDir);
-  currentDirRef.current = currentDir;
+  const refreshFiles = useCallback(() => {
+    const dir = currentDirRef.current;
+    setFiles(dir ? FS.readDir(dir) : []);
+  }, []);
+  const setCurrentDir = useCallback((dir: string) => {
+    currentDirRef.current = dir;
+    setCurrentDirState(dir);
+    refreshFiles();
+  }, [refreshFiles]);
   const vaultIdRef = useRef<string | null>(null);
   const vaultPathRef = useRef<string | null>(null);
   useEffect(() => {
@@ -159,21 +175,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const active = await VaultOps.getActiveVault();
         if (active) {
           setVault(active);
-          setCurrentDirState(active.path);
+          setCurrentDir(active.path);
           const ws = await VaultOps.loadWorkspace(active.id);
           setWorkspace(ws);
         }
       }
       setIsLoading(false);
     })();
-  }, []);
-
-  // Refresh files when vault or currentDir changes
-  useEffect(() => {
-    if (currentDir) {
-      refreshFiles();
-    }
-  }, [currentDir]);
+  }, [setCurrentDir]);
 
   // Auto-save
   useEffect(() => {
@@ -197,7 +206,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Auto-pull from the configured forge when vault opens.
   useEffect(() => {
-    if (!vault?.gitRemote || hasPulledOnOpen.current) return;
+    if (!vault?.gitRemote || vault.selfHost || hasPulledOnOpen.current) return;
     hasPulledOnOpen.current = true;
 
     (async () => {
@@ -219,7 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         syncInFlight.current = false;
       }
     })();
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, takeOpenNoteFromDisk]);
 
   // Auto-sync every 5 seconds (pull + push if changes)
   useEffect(() => {
@@ -228,7 +237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       autoSyncTimer.current = null;
     }
 
-    if (!vault?.gitRemote) return;
+    if (!vault?.gitRemote || vault.selfHost) return;
 
     autoSyncTimer.current = setInterval(async () => {
       if (syncInFlight.current) return;
@@ -263,7 +272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         autoSyncTimer.current = null;
       }
     };
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, takeOpenNoteFromDisk]);
 
   /**
    * A Git sync that a screen asks for. It takes its turn like every other
@@ -325,7 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // WebDAV sync: when the vault opens, then once a minute while the app is open.
   const davVaultId = vault?.id;
   const davVaultPath = vault?.path;
-  const davUrl = vault?.webdav?.url;
+  const davUrl = vault?.selfHost ? undefined : vault?.webdav?.url;
   const davUsername = vault?.webdav?.username;
   const davRemotePath = vault?.webdav?.remotePath;
   const davCertificate = vault?.webdav?.clientCertificate ?? null;
@@ -389,12 +398,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     wakeWebDav.current?.();
   }, []);
 
-  const refreshFiles = useCallback(() => {
-    if (!currentDir) return;
-    const entries = FS.readDir(currentDir);
-    setFiles(entries);
-  }, [currentDir]);
-
   const refreshVaults = useCallback(async () => {
     const v = await VaultOps.getVaults();
     setVaults(v);
@@ -402,6 +405,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const active = await VaultOps.getActiveVault();
     if (active) setVault(active);
   }, []);
+
+  // Use the same lock as Git and WebDAV. Even a partially completed download
+  // can have changed the open file, so reconcile it on both success and error.
+  const syncSelfHost = useCallback(async (target: Vault, action?: SelfHostAction) => {
+    const status = (value: SelfHostStatus) => setSelfHostStatus(old => ({ ...old, [target.id]: value }));
+    while (syncInFlight.current) await new Promise(resolve => setTimeout(resolve, 250));
+    syncInFlight.current = true;
+    status({ busy: true, message: 'Syncing…' });
+    try {
+      if (action === 'disconnect') {
+        await SelfHost.disconnect(target);
+        await refreshVaults();
+        status({ busy: false, message: '' });
+        return;
+      }
+      if (target.id === vaultIdRef.current && !flushFile()) throw new Error('Save the open note before syncing.');
+      if (action) {
+        target = await SelfHost.link(target, action.config, action.create);
+        await refreshVaults();
+      }
+      const result = await SelfHost.sync(target);
+      const changes = [result.pushed + ' uploaded', result.pulled + ' downloaded', result.deleted + ' deleted'];
+      if (result.conflicts) changes.push(result.conflicts + ' conflict copies');
+      let message = 'Revision ' + result.revision + ' · ' + changes.join(', ') + ' · ' + new Date().toLocaleTimeString();
+      // Files left out are said every time, as on the desktop, until they are renamed or made smaller.
+      const left = result.skipped.length;
+      if (left) message += ' · ' + (left === 1 ? '1 file' : left + ' files') + ' could not be synced. ' + result.skipped[0];
+      status({ busy: false, error: left > 0, message });
+    } catch (error) {
+      status({ busy: false, error: true, message: error instanceof Error ? error.message : 'Could not sync.' });
+    } finally {
+      try {
+        if (target.id === vaultIdRef.current && action !== 'disconnect') {
+          await takeOpenNoteFromDisk(target.path);
+          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+        }
+      } finally {
+        syncInFlight.current = false;
+      }
+    }
+  }, [flushFile, refreshVaults, takeOpenNoteFromDisk]);
+
+  // Sync all linked vaults in turn, including those not currently on screen.
+  // An offline vault must not block the others on every subsequent timer tick.
+  useEffect(() => {
+    const linked = vaults.filter(v => v.selfHost);
+    if (!linked.length) return;
+    let stopped = false;
+    let running = false;
+    async function cycle() {
+      if (running || stopped) return;
+      running = true;
+      try {
+        for (const target of linked) {
+          if (stopped) break;
+          if (!syncInFlight.current) await syncSelfHost(target);
+        }
+      } finally {
+        running = false;
+      }
+    }
+    void cycle();
+    const timer = setInterval(cycle, 60_000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [vaults, syncSelfHost]);
 
   const switchVault = useCallback(async (id: string) => {
     // Save current workspace
@@ -415,24 +483,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       flushFile();
       note.open(null, '');
       setVault(v);
-      setCurrentDirState(v.path);
+      setCurrentDir(v.path);
       setCurrentFileState(null);
       setContentState('');
       setIsDirty(false);
       const ws = await VaultOps.loadWorkspace(v.id);
       setWorkspace(ws);
     }
-  }, [vault, workspace, note, flushFile]);
+  }, [vault, workspace, note, flushFile, setCurrentDir]);
 
   const createVaultFn = useCallback(async (name: string) => {
     const v = await VaultOps.createVault(name);
     await refreshVaults();
     setVault(v);
-    setCurrentDirState(v.path);
+    setCurrentDir(v.path);
     const ws = await VaultOps.loadWorkspace(v.id);
     setWorkspace(ws);
     return v;
-  }, []);
+  }, [refreshVaults, setCurrentDir]);
 
   const deleteVaultFn = useCallback(async (id: string) => {
     await VaultOps.deleteVault(id);
@@ -443,10 +511,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await switchVault(remaining[0].id);
       } else {
         setVault(null);
-        setCurrentDirState('');
+        setCurrentDir('');
       }
     }
-  }, [vault]);
+  }, [vault, refreshVaults, switchVault, setCurrentDir]);
 
   const updateSettingsFn = useCallback(async (updates: Partial<AppSettings>) => {
     const next = { ...settings, ...updates };
@@ -496,10 +564,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return ok;
   }, [note]);
 
-  const setCurrentDir = useCallback((dir: string) => {
-    setCurrentDirState(dir);
-  }, []);
-
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();
     setSetupComplete(true);
@@ -534,6 +598,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         syncGit,
         syncWebDav,
         requestWebDavSync,
+        syncSelfHost,
+        selfHostStatus,
         setupComplete,
         completeSetup,
         isLoading,
