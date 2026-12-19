@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
-import { childPath, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
+import { childPath, copyNameOf, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
 import { noteTitleMap, titleKey } from "@/lib/note-titles";
 import { loadVaultIndex } from "@/lib/vault-index";
@@ -19,8 +19,12 @@ interface FileEntry {
 interface SidebarProps {
   vault: Vault | null;
   currentFile: string | null;
-  /** Open a file: in a new tab whatever the settings say (a middle click), or as a note just made. */
-  onFileSelect: (filePath: string, how?: { newTab?: boolean; newNote?: boolean }) => void;
+  /**
+   * Open a file: in a new tab whatever the settings say (a middle click,
+   * Open in New Tab), in place of the open tab (Open in Current Tab), or as
+   * a note just made.
+   */
+  onFileSelect: (filePath: string, how?: { newTab?: boolean; currentTab?: boolean; newNote?: boolean }) => void;
   onFileDelete: (filePath: string) => void;
   onFileRename: (oldPath: string, newPath: string) => void;
   onMoveFile: (sourcePath: string, destDir: string) => void;
@@ -86,7 +90,10 @@ const FileSortContext = createContext<FileSort>("manual");
 /** Notes' titles by `titleKey` of their paths, when notes are listed under their titles. */
 const NoteTitlesContext = createContext<Map<string, string> | null>(null);
 /** With folder notes on: which folders have one, and how to open it. Null while the setting is off. */
-const FolderNotesContext = createContext<{ keys: Set<string>; open: (folderPath: string, notePath: string) => void } | null>(null);
+const FolderNotesContext = createContext<{
+  keys: Set<string>;
+  open: (folderPath: string, notePath: string, how?: { newTab?: boolean }) => void;
+} | null>(null);
 
 function sortEntries(entries: FileEntry[], order: string[] | undefined, sort: FileSort = "manual"): FileEntry[] {
   return sortFileEntries(entries, sort, order);
@@ -259,11 +266,18 @@ function FolderItem({
         <button
           onClick={(e) => toggle(e)}
           // A middle click opens a file in a new tab, whatever "Open notes
-          // in" says (issue 98). The press is held back so nothing scrolls,
-          // and the app's guard keeps the primary selection from pasting.
+          // in" says (issue 98), and a folder's note the same way (issue
+          // 102). The press is held back so nothing scrolls, and the app's
+          // guard keeps the primary selection from pasting.
           onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
           onMouseUp={(e) => {
-            if (e.button !== 1 || entry.isDirectory) return;
+            if (e.button !== 1) return;
+            if (entry.isDirectory) {
+              if (!folderNote || !folderNotes) return;
+              e.preventDefault();
+              folderNotes.open(entry.path, folderNote, { newTab: true });
+              return;
+            }
             e.preventDefault();
             onFileSelect(entry.path, { newTab: true });
           }}
@@ -271,7 +285,7 @@ function FolderItem({
           className={`${rowClass}${isSelected ? " sb-selected" : ""}`}
           style={{ paddingLeft: `${indent}px` }}
           data-filepath={entry.isDirectory ? undefined : entry.path}
-          title={folderNote ? `${entry.path}\nClick the name to open the folder's note` : entry.path}
+          title={folderNote ? `${entry.path}\nClick the name to open the folder's note, or middle-click to open it in a new tab` : entry.path}
         >
           {/* Indent guides */}
           {Array.from({ length: depth }, (_, i) => (
@@ -454,8 +468,8 @@ export default function Sidebar({
   const folderNoteSet = folderNotes && loadedFolderNotes && loadedFolderNotes.vaultPath === vaultPath ? loadedFolderNotes.keys : null;
 
   // Opening a folder's note also opens the folder; it never closes it.
-  const openFolderNote = useCallback((folderPath: string, notePath: string) => {
-    onFileSelect(notePath);
+  const openFolderNote = useCallback((folderPath: string, notePath: string, how?: { newTab?: boolean }) => {
+    onFileSelect(notePath, how);
     if (!expandedFolders.includes(folderPath)) onExpandedFoldersChange([...expandedFolders, folderPath]);
   }, [onFileSelect, expandedFolders, onExpandedFoldersChange]);
   const folderNotesValue = useMemo(
@@ -905,6 +919,27 @@ export default function Sidebar({
     setRenameValue(name);
   }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, folderNotes, folderNoteAutoCreate, onCreateFolderNote]);
 
+  // A copy of a file beside it, then opened, as Obsidian's "Make a copy"
+  // (issue 106). The copy never takes the place of a file already there.
+  const handleDuplicate = useCallback(async (entry: FileEntry) => {
+    if (!window.electronAPI) return;
+    const folder = parentFolderOf(entry.path);
+    let names: Set<string>;
+    try {
+      names = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
+    } catch {
+      onStatusNote?.(`"${entry.name}" could not be copied: its folder could not be read.`);
+      return;
+    }
+    const copyPath = childPath(folder, copyNameOf(entry.name, (name) => names.has(name.toLowerCase())));
+    if (!(await window.electronAPI.copyFile(entry.path, copyPath))) {
+      onStatusNote?.(`"${entry.name}" could not be copied.`);
+      return;
+    }
+    await refreshEntries();
+    onFileSelect(copyPath);
+  }, [refreshEntries, onFileSelect, onStatusNote]);
+
   const getContextMenuItems = useCallback((): ContextMenuItem[] => {
     if (!contextMenu) return [];
     const { entry } = contextMenu;
@@ -922,6 +957,12 @@ export default function Sidebar({
       setSelectedFiles((prev) => new Set([...prev, entry.path]));
     }
 
+    // Open a note where you say, whatever "Open notes in" says (issues 104, 105).
+    if (!entry.isDirectory && !hasMultiSelect) {
+      items.push({ label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) });
+      items.push({ label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) });
+      items.push({ label: "", separator: true, onClick: () => {} });
+    }
     items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
     items.push({ label: "New Folder", onClick: () => handleNewFolderIn(targetDir) });
 
@@ -942,6 +983,9 @@ export default function Sidebar({
       items.push({ label: "", separator: true, onClick: () => {} });
       if (!hasMultiSelect) {
         items.push({ label: "Rename", onClick: () => startRename(entry) });
+      }
+      if (!hasMultiSelect && !entry.isDirectory) {
+        items.push({ label: "Duplicate", onClick: () => { void handleDuplicate(entry); } });
       }
       if (!hasMultiSelect) {
         items.push({
@@ -1003,7 +1047,7 @@ export default function Sidebar({
       onClick: () => navigator.clipboard.writeText(entry.path),
     });
     return items;
-  }, [contextMenu, vault, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
+  }, [contextMenu, vault, onFileSelect, handleDuplicate, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
 
   if (collapsed) return null;
 

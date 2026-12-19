@@ -45,6 +45,7 @@ pub const SHIM_JS: &str = r#"
       // ---- window
       windowMinimize: function () { return invoke("window_minimize"); },
       windowMaximize: function () { return invoke("window_maximize"); },
+      windowToggleFullscreen: function () { return invoke("window_toggle_fullscreen"); },
       windowClose: function () { return invoke("window_close"); },
       // Closing this window waits for cb (issue 79): it hears the request,
       // and calls windowCloseNow when the window may close.

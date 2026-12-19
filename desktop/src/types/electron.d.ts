@@ -87,6 +87,8 @@ interface ElectronAPI {
   // Window controls
   windowMinimize: () => Promise<void>;
   windowMaximize: () => Promise<boolean>;
+  /** In or out of full screen through the window manager (issue 101); true when now in full screen. */
+  windowToggleFullscreen: () => Promise<boolean>;
   windowClose: () => Promise<void>;
   /**
    * From now on, closing this window calls `callback` instead (issue 79); the

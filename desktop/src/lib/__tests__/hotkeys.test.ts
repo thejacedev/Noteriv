@@ -151,6 +151,22 @@ describe("tab and vault numbers (issues 95, 96)", () => {
     expect(merged.find((b) => b.action === "graphView")?.keys).toBe("Ctrl+2");
   });
 
+  it("gives Ctrl+Shift+T to Undo Close Tab and Pin/Unpin Tab a key of its own (issue 107)", () => {
+    const merged = mergeHotkeys({});
+    expect(merged.find((b) => b.action === "reopenClosedTab")?.keys).toBe("Ctrl+Shift+T");
+    expect(merged.find((b) => b.action === "togglePinTab")?.keys).toBe("Ctrl+Shift+A");
+    const keys = DEFAULT_HOTKEYS.filter((b) => b.keys).map((b) => b.keys.toLowerCase());
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("leaves Ctrl+Shift+T and Ctrl+Shift+A with an action the user gave them", () => {
+    const merged = mergeHotkeys({ insertTable: "Ctrl+Shift+T", graphView: "Ctrl+Shift+A" });
+    expect(merged.find((b) => b.action === "reopenClosedTab")?.keys).toBe("");
+    expect(merged.find((b) => b.action === "togglePinTab")?.keys).toBe("");
+    expect(merged.find((b) => b.action === "insertTable")?.keys).toBe("Ctrl+Shift+T");
+    expect(mergeHotkeys({ togglePinTab: "Ctrl+Shift+Y" }).find((b) => b.action === "togglePinTab")?.keys).toBe("Ctrl+Shift+Y");
+  });
+
   it("keeps the user's own binding for a numbered action", () => {
     const merged = mergeHotkeys({ goToTab1: "Ctrl+Shift+1" });
     expect(merged.find((b) => b.action === "goToTab1")?.keys).toBe("Ctrl+Shift+1");

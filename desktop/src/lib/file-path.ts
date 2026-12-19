@@ -113,3 +113,16 @@ export function listedPath(path: string, root: string): string {
 export function listedPaths(paths: string[], root: string): string[] {
   return [...new Set(paths.map((path) => listedPath(path, root)))];
 }
+
+/**
+ * The name for a copy of `name` beside it (issue 106): "Name 1.md", or the
+ * next number free, as Obsidian names a copy. `taken` is told each name
+ * tried; names are compared without case, as Windows and macOS do.
+ */
+export function copyNameOf(name: string, taken: (name: string) => boolean): string {
+  const dot = name.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  let candidate = `${base} 1${ext}`;
+  for (let n = 2; taken(candidate); n++) candidate = `${base} ${n}${ext}`;
+  return candidate;
+}

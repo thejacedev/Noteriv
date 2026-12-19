@@ -183,9 +183,9 @@ pub fn install(window: &WebviewWindow) -> tauri::Result<()> {
                             win.open_devtools();
                         }
                     }
+                    // The page's F11 may hear the same press: one toggle (issue 101).
                     "fullscreen" => {
-                        let f = win.is_fullscreen().unwrap_or(false);
-                        let _ = win.set_fullscreen(!f);
+                        crate::commands_window::toggle_fullscreen(&win);
                     }
                     _ => {}
                 }

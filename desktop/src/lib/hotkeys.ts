@@ -9,6 +9,7 @@ export type HotkeyAction =
   | "closeTab"
   | "closeAllTabs"
   | "closeOtherTabs"
+  | "reopenClosedTab"
   | "deleteFile"
   // Navigation
   | "nextTab"
@@ -144,6 +145,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "closeTab", label: "Close Tab", keys: "Ctrl+W", category: "File" },
   { action: "closeAllTabs", label: "Close All Tabs", keys: "Ctrl+Shift+W", category: "File" },
   { action: "closeOtherTabs", label: "Close Other Tabs", keys: "", category: "File" },
+  // Ctrl+Shift+T as in browsers (issue 107); Pin/Unpin Tab had it up to 4.3.0.
+  { action: "reopenClosedTab", label: "Undo Close Tab", keys: "Ctrl+Shift+T", category: "File" },
   { action: "deleteFile", label: "Delete File", keys: "", category: "File" },
 
   // Navigation
@@ -226,7 +229,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   // Trash
   { action: "openTrash", label: "Open Trash", keys: "", category: "File" },
   // Tab pinning
-  { action: "togglePinTab", label: "Pin/Unpin Tab", keys: "Ctrl+Shift+T", category: "File" },
+  { action: "togglePinTab", label: "Pin/Unpin Tab", keys: "Ctrl+Shift+A", category: "File" },
   // Note history & lint
   { action: "noteHistory", label: "Note History", keys: "", category: "View" },
   { action: "timeScrubber", label: "Time Scrubber", keys: "Ctrl+Shift+H", category: "View" },
@@ -406,13 +409,19 @@ export function eventToKeyString(e: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
+/** Actions whose default key was given out after people had set their own keys. */
+function givenOutLater(action: HotkeyAction): boolean {
+  return !!(tabNumberOf(action) || vaultNumberOf(action)) || action === "reopenClosedTab" || action === "togglePinTab";
+}
+
 /** Merge saved bindings (partial) over defaults */
 export function mergeHotkeys(
   saved: Partial<Record<HotkeyAction, string>>
 ): HotkeyBinding[] {
-  // The keys the user gave actions themselves. A number key added in 4.3.0
-  // that one of them already uses is left unbound, so it does not take the
-  // key away from what it did before.
+  // The keys the user gave actions themselves. A key given out later (the
+  // number keys in 4.3.0, then Undo Close Tab's and Pin/Unpin Tab's new
+  // one) that one of them already uses is left unbound, so it does not take
+  // the key away from what it did before.
   const taken = new Set(
     Object.values(saved)
       .filter((keys): keys is string => !!keys)
@@ -421,7 +430,7 @@ export function mergeHotkeys(
   return DEFAULT_HOTKEYS.map((def) => {
     const own = saved[def.action];
     if (own !== undefined) return { ...def, keys: own };
-    const yields = (tabNumberOf(def.action) || vaultNumberOf(def.action)) && taken.has(def.keys.toLowerCase());
+    const yields = givenOutLater(def.action) && taken.has(def.keys.toLowerCase());
     return { ...def, keys: yields ? "" : def.keys };
   });
 }

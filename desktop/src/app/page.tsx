@@ -14,6 +14,7 @@ import QuickOpen from "@/components/QuickOpen";
 import VaultSearch from "@/components/VaultSearch";
 import CommandPalette from "@/components/CommandPalette";
 import { neighbourTab, tabsInShownOrder } from "@/lib/tab-order";
+import { rememberClosedTabs, reopenIndex, takeClosedTab, type ClosedTab } from "@/lib/closed-tabs";
 import OutlinePanel from "@/components/OutlinePanel";
 import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
@@ -261,10 +262,14 @@ interface OpenHow {
   newTab?: boolean;
   /** The note was just made, so it opens for editing (issue 100). */
   newNote?: boolean;
+  /** In place of the open tab, whatever "Open notes in" says (issue 105). */
+  currentTab?: boolean;
+  /** For a new tab: its place in the strip, as a closed tab coming back has (issue 107). */
+  at?: number;
 }
 
 /** Where a note about to open goes; `settled` is the tab whose changes were dealt with for it. */
-type TabPlacement = { how: "add" } | { how: "cancel" } | { how: "replace"; settled: string };
+type TabPlacement = { how: "add"; at?: number } | { how: "cancel" } | { how: "replace"; settled: string };
 
 function isTabDirty(tab: TabState): boolean {
   return !sameText(tab.content, tab.savedContent);
@@ -1547,11 +1552,12 @@ function Home() {
   }, [pinnedTabs]);
   const settleUnsavedTabsRef = useRef<(closing: TabState[]) => Promise<boolean>>(async () => true);
   const saveBeforeReplaceRef = useRef<(paths: string[]) => Promise<boolean>>(async () => false);
-  const tabPlacement = useCallback(async (newTab: boolean): Promise<TabPlacement> => {
-    if (newTab || settingsRef.current.openNotesIn !== "currentTab") return { how: "add" };
+  const tabPlacement = useCallback(async (open: OpenHow): Promise<TabPlacement> => {
+    const add: TabPlacement = { how: "add", at: open.at };
+    if (open.newTab || (!open.currentTab && settingsRef.current.openNotesIn !== "currentTab")) return add;
     const current = activeTabRef.current;
     const tab = current ? tabsRef.current.find((t) => t.filePath === current) : undefined;
-    if (!tab || pinnedTabsRef.current.has(tab.filePath)) return { how: "add" };
+    if (!tab || pinnedTabsRef.current.has(tab.filePath)) return add;
     if (!isTabDirty(tab)) return { how: "replace", settled: tab.filePath };
     if (settingsRef.current.autoSaveInterval > 0) {
       return (await saveBeforeReplaceRef.current([tab.filePath]))
@@ -1574,7 +1580,12 @@ function Home() {
       const idx = replacing ? prev.findIndex((t) => t.filePath === replacing) : -1;
       const old = idx >= 0 ? prev[idx] : null;
       const mayGo = !!old && !pinnedTabsRef.current.has(old.filePath) && (old.filePath === settled || !isTabDirty(old));
-      if (!mayGo) return [...prev, tab];
+      if (!mayGo) {
+        if (placement.how !== "add" || placement.at === undefined) return [...prev, tab];
+        const next = [...prev];
+        next.splice(reopenIndex(placement.at, next.length), 0, tab);
+        return next;
+      }
       const next = [...prev];
       next[idx] = tab;
       return next;
@@ -1606,7 +1617,7 @@ function Home() {
         setActiveTab(filePath);
         return;
       }
-      const placement = await tabPlacement(!!how.newTab);
+      const placement = await tabPlacement(how);
       if (placement.how === "cancel") return;
       placeTab({ filePath, content: "", savedContent: "", kind }, placement);
       return;
@@ -1635,7 +1646,7 @@ function Home() {
       const fileContent = await window.electronAPI.readFile(filePath);
       if (fileContent === null) return;
 
-      const placement = await tabPlacement(!!how.newTab);
+      const placement = await tabPlacement(how);
       if (placement.how === "cancel") return;
       placeTab({ filePath, content: fileContent, savedContent: fileContent }, placement);
       if (how.newNote) editNewNote();
@@ -1665,10 +1676,10 @@ function Home() {
 
   // Open a note and, when a line is given, scroll to it. Used by search
   // results and by anything else that knows where in a note it points.
-  const openFileAtLine = useCallback((filePath: string, line?: number) => {
+  const openFileAtLine = useCallback((filePath: string, line?: number, how?: OpenHow) => {
     pendingJumpRef.current =
       line !== undefined ? { filePath, line, expires: Date.now() + 3000 } : null;
-    void openFile(filePath);
+    void openFile(filePath, how);
     // The note may already be on screen, in which case nothing else re-renders.
     if (line !== undefined) setJumpTick((t) => t + 1);
   }, [openFile]);
@@ -2067,12 +2078,27 @@ function Home() {
     });
   }, [settleBeforeQuit]);
 
+  // Tabs closed in this vault, for Undo Close Tab (issue 107). Each keeps
+  // its place in the strip; another vault starts with none.
+  const closedTabsRef = useRef<ClosedTab[]>([]);
+  useEffect(() => {
+    closedTabsRef.current = [];
+  }, [activeVault?.path]);
+  const rememberClosing = useCallback((paths: string[]) => {
+    const all = tabsRef.current;
+    const closing = paths
+      .map((filePath) => ({ filePath, index: all.findIndex((t) => t.filePath === filePath) }))
+      .filter((tab) => tab.index >= 0);
+    closedTabsRef.current = rememberClosedTabs(closedTabsRef.current, closing);
+  }, []);
+
   const closeTab = useCallback(async (filePath: string) => {
     if (pinnedTabs.has(filePath)) return;
     const tab = tabsRef.current.find((t) => t.filePath === filePath);
     if (tab && !(await settleUnsavedTabs([tab]))) return;
+    rememberClosing([filePath]);
     removeTab(filePath);
-  }, [pinnedTabs, removeTab, settleUnsavedTabs]);
+  }, [pinnedTabs, removeTab, settleUnsavedTabs, rememberClosing]);
 
   const handleTogglePin = useCallback((filePath: string) => {
     setPinnedTabs((prev) => {
@@ -2592,7 +2618,7 @@ function Home() {
   ) => {
     if (!window.electronAPI || !activeVault) return;
     // Before the note is made: with the open note's changes kept, nothing is.
-    const placement = await tabPlacement(!!how.newTab);
+    const placement = await tabPlacement(how);
     if (placement.how === "cancel") return;
     const folder = place?.folder ?? newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
@@ -2811,6 +2837,7 @@ function Home() {
   const handleCloseAllTabs = useCallback(async () => {
     const closing = tabsRef.current.filter((t) => !pinnedTabs.has(t.filePath));
     if (!(await settleUnsavedTabs(closing))) return;
+    rememberClosing(closing.map((t) => t.filePath));
     setTabs((prev) => {
       const remaining = prev.filter((t) => pinnedTabs.has(t.filePath));
       if (activeTab && !pinnedTabs.has(activeTab)) {
@@ -2818,14 +2845,37 @@ function Home() {
       }
       return remaining;
     });
-  }, [pinnedTabs, activeTab, settleUnsavedTabs]);
+  }, [pinnedTabs, activeTab, settleUnsavedTabs, rememberClosing]);
 
   const handleCloseOtherTabs = useCallback(async () => {
     if (!activeTab) return;
     const closing = tabsRef.current.filter((t) => t.filePath !== activeTab && !pinnedTabs.has(t.filePath));
     if (!(await settleUnsavedTabs(closing))) return;
+    rememberClosing(closing.map((t) => t.filePath));
     setTabs((prev) => prev.filter((t) => t.filePath === activeTab || pinnedTabs.has(t.filePath)));
-  }, [activeTab, pinnedTabs, settleUnsavedTabs]);
+  }, [activeTab, pinnedTabs, settleUnsavedTabs, rememberClosing]);
+
+  // Undo Close Tab (issue 107): the newest closed tab that is not open
+  // again, back in its place. One whose file has gone since is passed over.
+  const reopenClosedTab = useCallback(async () => {
+    const vault = activeVault;
+    if (!window.electronAPI || !vault) return;
+    for (;;) {
+      const open = new Set(tabsRef.current.map((t) => t.filePath));
+      const { tab, rest } = takeClosedTab(closedTabsRef.current, (p) => open.has(p));
+      closedTabsRef.current = rest;
+      if (!tab) return;
+      if (!tab.filePath.startsWith(`${vault.path}/`) && !tab.filePath.startsWith(`${vault.path}\\`)) continue;
+      const { folder, name } = splitPath(tab.filePath);
+      let entries: FileEntry[] = [];
+      try {
+        entries = await window.electronAPI.readDir(folder);
+      } catch {}
+      if (!entries.some((entry) => entry.name === name && !entry.isDirectory)) continue;
+      await openFile(tab.filePath, { newTab: true, at: tab.index });
+      return;
+    }
+  }, [activeVault, openFile]);
 
   const trashFromSidebarRef = useRef<(filePath: string) => Promise<void>>(async () => {});
   const handleDeleteFile = useCallback(async () => {
@@ -2876,12 +2926,11 @@ function Home() {
     trashFromSidebarRef.current = handleTrashFileFromSidebar;
   }, [handleTrashFileFromSidebar]);
 
+  // Through the window manager, as the View menu does, not the page's own
+  // fullscreen call: the WebKitGTK inside the AppImage never went full
+  // screen on that and aborted the app ten seconds later (issue 101).
   const handleToggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen();
-    } else {
-      document.documentElement.requestFullscreen();
-    }
+    void window.electronAPI?.windowToggleFullscreen?.().catch(() => {});
   }, []);
 
   const handleZenMode = useCallback(() => {
@@ -3384,6 +3433,7 @@ function Home() {
       closeTab: () => { if (activeTab) closeTab(activeTab); },
       closeAllTabs: handleCloseAllTabs,
       closeOtherTabs: handleCloseOtherTabs,
+      reopenClosedTab: () => { void reopenClosedTab(); },
       deleteFile: handleDeleteFile,
       nextTab: () => {
         const next = neighbourTab(tabsInShownOrder(tabs, pinnedTabs), activeTab, 1);
@@ -3508,7 +3558,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
 
   // ============================================================
   // Recent commands handler
@@ -3724,6 +3774,7 @@ function Home() {
             const idx = tabsRef.current.findIndex((t) => t.filePath === filePath);
             const closing = tabsRef.current.filter((t, i) => i > idx && !pinnedTabs.has(t.filePath));
             if (idx === -1 || !(await settleUnsavedTabs(closing))) return;
+            rememberClosing(closing.map((t) => t.filePath));
             setTabs((prev) => {
               const idx = prev.findIndex((t) => t.filePath === filePath);
               if (idx === -1) return prev;

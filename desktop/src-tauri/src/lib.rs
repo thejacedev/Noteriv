@@ -115,6 +115,7 @@ pub fn run() {
             commands_window::window_maximize,
             commands_window::window_close,
             commands_window::window_set_zoom,
+            commands_window::window_toggle_fullscreen,
             commands_window::window_guard_close,
             commands_window::window_close_now,
             commands_window::window_is_maximized,

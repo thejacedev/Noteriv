@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { middleClickOpens } from "@/lib/middle-click";
 import {
   buildCalendarMonth,
   dayContents,
@@ -23,8 +24,8 @@ interface CalendarPanelProps {
   caseless: boolean;
   /** The note open in the editor; its day is marked when it is a daily note. */
   activeFile: string | null;
-  /** Open a note, at a line when one is given. */
-  onOpenFile: (filePath: string, line?: number) => void;
+  /** Open a note, at a line when one is given; in a new tab on a middle click (issue 103). */
+  onOpenFile: (filePath: string, line?: number, how?: { newTab?: boolean }) => void;
   onCreateDailyNote: (date: string) => void;
   onClose: () => void;
   /** A second calendar shown beside the Gregorian dates (issue 85), or "" for none. */
@@ -169,9 +170,9 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
     setSelectedDate(formatDate(now));
   }, [showMonth]);
 
-  const pickDay = useCallback((d: CalendarDay) => {
+  const pickDay = useCallback((d: CalendarDay, newTab = false) => {
     setSelectedDate(formatDate(d.date));
-    if (d.dailyNotePath) onOpenFile(d.dailyNotePath);
+    if (d.dailyNotePath) onOpenFile(d.dailyNotePath, undefined, { newTab });
   }, [onOpenFile]);
 
   const dailyForSelected = summary.dailyNotes.get(selectedDate) ?? null;
@@ -226,7 +227,7 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
               d.taskCount > 0 ? `${d.taskCount} due` : "",
             ].filter(Boolean).join(", ");
             return (
-              <button key={date} className={classes} title={about} aria-label={about} onClick={() => pickDay(d)}>
+              <button key={date} className={classes} title={about} aria-label={about} onClick={() => pickDay(d)} {...middleClickOpens(() => pickDay(d, true))}>
                 <span className="cal-day-number">{d.dayOfMonth}</span>
                 {secondCalendar && <span className="cal-day-second">{secondDayNumber(d.date, secondCalendar)}</span>}
                 <span className="cal-dots">
@@ -256,7 +257,7 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
                 <div className="cal-section">
                   <div className="cal-section-title">Notes</div>
                   {day.named.map((n) => (
-                    <button key={n.filePath} className="cal-item" title={n.filePath} onClick={() => onOpenFile(n.filePath)}>
+                    <button key={n.filePath} className="cal-item" title={n.filePath} onClick={() => onOpenFile(n.filePath)} {...middleClickOpens(() => onOpenFile(n.filePath, undefined, { newTab: true }))}>
                       {n.name}
                     </button>
                   ))}
@@ -266,7 +267,7 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
                 <div className="cal-section">
                   <div className="cal-section-title">Due</div>
                   {day.dueNotes.map((n) => (
-                    <button key={n.filePath} className="cal-item" title={n.filePath} onClick={() => onOpenFile(n.filePath)}>
+                    <button key={n.filePath} className="cal-item" title={n.filePath} onClick={() => onOpenFile(n.filePath)} {...middleClickOpens(() => onOpenFile(n.filePath, undefined, { newTab: true }))}>
                       {n.name}
                     </button>
                   ))}
@@ -276,6 +277,7 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
                       className={`cal-item cal-task${t.completed ? " cal-task-done" : ""}`}
                       title={`${t.filePath}, line ${t.line}`}
                       onClick={() => onOpenFile(t.filePath, t.line)}
+                      {...middleClickOpens(() => onOpenFile(t.filePath, t.line, { newTab: true }))}
                     >
                       <span className="cal-task-box">{t.completed ? "✓" : "○"}</span>
                       <span className="cal-task-text">{t.text || "(no text)"}</span>

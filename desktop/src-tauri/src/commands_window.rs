@@ -42,6 +42,53 @@ pub fn window_set_zoom(window: tauri::WebviewWindow, percent: u32) -> Result<(),
 }
 
 // ============================================================
+// Full screen (issue 101)
+// ============================================================
+
+/// A second toggle this soon after the last one is the same key press.
+const FULLSCREEN_REPEAT: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// When a window last went in or out of full screen, by window label.
+static FULLSCREEN_TOGGLED: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// Whether a toggle of `label` at `now` is a new one, not the other owner of
+/// F11 hearing the press `last` came from.
+fn is_new_fullscreen_toggle(last: Option<&(String, std::time::Instant)>, label: &str, now: std::time::Instant) -> bool {
+    match last {
+        Some((l, at)) if l == label => now.saturating_duration_since(*at) >= FULLSCREEN_REPEAT,
+        _ => true,
+    }
+}
+
+/// Puts the window in or out of full screen the way the window manager does
+/// it. F11 used to run the page's own fullscreen call, and the WebKitGTK
+/// that the AppImage carries (2.50) never asked the window manager and
+/// aborted the app ten seconds later (issue 101). F11 has two owners, the
+/// menu's accelerator where the menu is in use and the page's shortcut, so a
+/// second toggle within FULLSCREEN_REPEAT is dropped: one press never toggles
+/// twice. Returns whether the window is now in full screen.
+pub fn toggle_fullscreen(window: &WebviewWindow) -> bool {
+    let full = window.is_fullscreen().unwrap_or(false);
+    if let Ok(mut last) = FULLSCREEN_TOGGLED.lock() {
+        let now = std::time::Instant::now();
+        if !is_new_fullscreen_toggle(last.as_ref(), window.label(), now) {
+            return full;
+        }
+        *last = Some((window.label().to_string(), now));
+    }
+    match window.set_fullscreen(!full) {
+        Ok(()) => !full,
+        Err(_) => full,
+    }
+}
+
+/// F11 and the command palette's Toggle Fullscreen, for the calling window.
+#[tauri::command]
+pub fn window_toggle_fullscreen(window: tauri::WebviewWindow) -> bool {
+    toggle_fullscreen(&window)
+}
+
+// ============================================================
 // Closing a window whose page has unsaved work
 // ============================================================
 
@@ -208,7 +255,18 @@ pub fn close_popouts(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::CloseGuards;
+    use super::{is_new_fullscreen_toggle, CloseGuards, FULLSCREEN_REPEAT};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn one_f11_press_heard_twice_toggles_full_screen_once() {
+        let t0 = Instant::now();
+        assert!(is_new_fullscreen_toggle(None, "main", t0), "the first toggle goes through");
+        let last = ("main".to_string(), t0);
+        assert!(!is_new_fullscreen_toggle(Some(&last), "main", t0 + Duration::from_millis(30)));
+        assert!(is_new_fullscreen_toggle(Some(&last), "main", t0 + FULLSCREEN_REPEAT), "a press later on toggles again");
+        assert!(is_new_fullscreen_toggle(Some(&last), "popout-2", t0), "another window is its own");
+    }
 
     #[test]
     fn a_window_whose_page_never_asked_closes_at_once() {

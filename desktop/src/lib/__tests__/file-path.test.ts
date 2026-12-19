@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ancestorFoldersOf,
   childPath,
+  copyNameOf,
   fileNameOf,
   isInsideFolder,
   isWindowsPath,
@@ -247,5 +248,19 @@ describe("listedPaths", () => {
   it("keeps every tab on Linux and macOS", () => {
     const tabs = ["/home/me/vault/A.md", "/home/me/vault/sub/B.md"];
     expect(listedPaths(tabs, "/home/me/vault")).toEqual(tabs);
+  });
+});
+
+describe("copyNameOf (issue 106)", () => {
+  it("numbers a copy as Obsidian does, skipping names already there", () => {
+    expect(copyNameOf("Plan.md", () => false)).toBe("Plan 1.md");
+    const there = new Set(["plan 1.md", "plan 2.md"]);
+    expect(copyNameOf("Plan.md", (n) => there.has(n.toLowerCase()))).toBe("Plan 3.md");
+  });
+
+  it("keeps the last extension and names without one", () => {
+    expect(copyNameOf("my.notes.md", () => false)).toBe("my.notes 1.md");
+    expect(copyNameOf("Makefile", () => false)).toBe("Makefile 1");
+    expect(copyNameOf(".env", () => false)).toBe(".env 1");
   });
 });
