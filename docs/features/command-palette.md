@@ -86,7 +86,8 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Toggle Bookmark | `Ctrl+Shift+B` |
 | File Recovery | -- |
 | Export as PDF | -- |
-| Pin/Unpin Tab | `Ctrl+Shift+T` |
+| Undo Close Tab | `Ctrl+Shift+T` |
+| Pin/Unpin Tab | `Ctrl+Shift+A` |
 | Open Trash | -- |
 | New Canvas / Whiteboard | -- |
 | Create New Unique Note | -- |

@@ -57,7 +57,7 @@ Days of the previous and next month fill the first and last rows, dimmed.
 
 ### Picking a Day
 
-Click a day to select it. If the day has a daily note, the note opens. Under the month the panel lists what the day holds:
+Click a day to select it. If the day has a daily note, the note opens. A middle click on a day, or on a note or task listed under it, opens it in a new tab, whatever **Open notes in** says (since 4.4.0). Under the month the panel lists what the day holds:
 
 - **Notes** -- the notes whose name starts with the day, such as `2025-11-03.md` or `2025-11-03 Meeting.md`.
 - **Due** -- the notes whose `due` property is the day and the tasks due that day. Click a task to open its note at the task's line. A finished task is crossed out.

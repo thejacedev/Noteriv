@@ -50,12 +50,14 @@ Open files appear as tabs in the title bar, similar to a web browser or code edi
 - **Drag** tabs to reorder them.
 - **Right-click** a tab for a context menu with additional options:
   - Close tab, close other tabs, close all tabs, close tabs to the right.
-  - Pin/unpin the tab (pinned tabs cannot be accidentally closed and appear first).
+  - Pin/unpin the tab (pinned tabs cannot be accidentally closed and appear first). `Ctrl+Shift+A` does the same for the tab in front; up to 4.3.0 that was `Ctrl+Shift+T`.
   - Open in split editor (side-by-side view).
   - Reveal in sidebar (highlights the file in the file tree).
   - Copy file path to clipboard.
 
 Pinned tabs are visually distinguished and always stay at the left end of the tab bar. They persist across sessions and are protected from "Close All" and "Close Other" operations.
+
+**Undo Close Tab** (`Ctrl+Shift+T`, since 4.4.0) brings back the tab you closed last, in the place it had, as a browser does. Press it again for the one before. It remembers the last 20 tabs closed in the vault you are in; a note that was deleted or moved since is passed over, and one you opened again yourself is skipped. Tabs closed together with **Close All** or **Close Others** come back one at a time, each in its place.
 
 ### Opening notes in the current tab
 
@@ -66,7 +68,7 @@ Pinned tabs are visually distinguished and always stay at the left end of the ta
 
 In the current tab, the note you leave is closed as closing its tab would close it. With auto-save on, its changes are saved first; with auto-save off, you are asked whether to save them, and **Cancel** keeps you on that note. A pinned tab is never replaced: the note opens in a new tab beside it. A note already open in a tab is switched to, not opened again.
 
-Some things always open a new tab: a middle click on a file or a bookmark, the **+** button in the tab bar, and **Open copy** on a sync conflict, so the two versions sit side by side.
+Some things always open a new tab: a middle click on a file, a bookmark, a folder with a note or a day in the calendar, **Open in New Tab** in a note's right-click menu, the **+** button in the tab bar, and **Open copy** on a sync conflict, so the two versions sit side by side. **Open in Current Tab** in the same menu always opens the note in place of the one in front, even with **Open notes in** set to **A new tab** (since 4.4.0).
 
 **Hide the tab bar with one tab** (Settings > Appearance, off by default, added in 4.2.0) leaves the tab bar out while fewer than two tabs are open, so the note gets the room, and shows it again as soon as a second tab opens. While it is hidden, `Ctrl+W` closes the note and `Ctrl+N` starts a new one; the tab's right-click menu, pinning and the **+** button come back with the tab bar.
 
@@ -115,7 +117,8 @@ The sidebar occupies the left side of the window. Toggle it with `Ctrl+B`. When 
 The primary sidebar content is the file tree, which shows all files and folders in your vault. Files and folders are displayed in a hierarchical structure that mirrors the vault's folder layout on disk.
 
 - **Click** a file to open it in a new tab (or switch to its existing tab). With **Open notes in** set to **The current tab**, it takes the place of the note in front instead: see [Opening notes in the current tab](#opening-notes-in-the-current-tab).
-- **Middle-click** a file to open it in a new tab, whatever **Open notes in** says (since 4.3.0). On Linux this does not paste the selected text anywhere.
+- **Middle-click** a file to open it in a new tab, whatever **Open notes in** says (since 4.3.0). On Linux this does not paste the selected text anywhere. A middle click on a folder that has a [folder note](../features/file-list.md#folder-notes) opens the note in a new tab (since 4.4.0).
+- **Right-click** a note and choose **Open in New Tab** or **Open in Current Tab** to open it there whatever **Open notes in** says, or **Duplicate** to make a copy of it beside it (since 4.4.0). See [Opening and Copying a Note](../features/file-list.md#opening-and-copying-a-note).
 - **Click** a folder to expand or collapse it.
 - **Drag files** between folders to move them.
 - **Drag files** within a folder to reorder them. The custom sort order is saved per-vault.
@@ -202,7 +205,9 @@ Zen mode pairs well with focus mode (`Ctrl+Shift+D`) for a completely immersive 
 
 ## Fullscreen
 
-Press `F11` to toggle fullscreen mode. This expands Noteriv to fill your entire screen, hiding the operating system's title bar and taskbar. Press `F11` again to return to windowed mode.
+Press `F11` to toggle fullscreen mode. This expands Noteriv to fill your entire screen, hiding the operating system's title bar and taskbar. Press `F11` again to return to windowed mode. `Esc` does not leave full screen.
+
+Since 4.4.0, `F11` asks the window manager for full screen, as **View > Toggle Full Screen** does. Up to 4.3.0 it used the page's own full screen, and in the Linux AppImage that never went full screen and closed Noteriv about ten seconds later.
 
 ## Customizing the interface
 

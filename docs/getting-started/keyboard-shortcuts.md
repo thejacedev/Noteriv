@@ -29,11 +29,14 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | `Ctrl+W` | Close the current tab |
 | `Ctrl+Shift+W` | Close all tabs |
 | `Ctrl+Shift+B` | Toggle bookmark on the current note |
-| `Ctrl+Shift+T` | Pin or unpin the current tab |
+| `Ctrl+Shift+T` | Reopen the tab closed last (Undo Close Tab) |
+| `Ctrl+Shift+A` | Pin or unpin the current tab |
 
 ### File management details
 
 **Save** writes the current editor content to disk. If auto-save is enabled in Settings, files are saved automatically at the configured interval, but `Ctrl+S` lets you save immediately at any time. If GitHub sync with "sync on save" is enabled, saving also triggers a push to the remote repository. If the note changed on disk after you opened it, Save first asks whether to overwrite the version on disk; the version it replaces is kept in [File Recovery](../features/file-recovery.md). Up to 3.3.0 this question did not wait for the answer, and the note was saved at once.
+
+**Undo Close Tab** (since 4.4.0) brings back the tab closed last, in its place; press it again for the one before. Up to 4.3.0 `Ctrl+Shift+T` pinned and unpinned the tab, which is now `Ctrl+Shift+A`. If you had given `Ctrl+Shift+T` or `Ctrl+Shift+A` to another action yourself, it keeps that action and the new one has no key until you set one in Settings.
 
 **Close tab** closes the active tab. If the file has unsaved changes, you are asked whether to save them, discard them or keep the tab open: see [Closing tabs with unsaved changes](./interface.md#closing-tabs-with-unsaved-changes). Pinned tabs are protected from close operations -- you must unpin them first, or use `Ctrl+W` directly on the pinned tab.
 
@@ -169,7 +172,8 @@ Here is every default shortcut in a single table, sorted by category:
 | File | Close Tab | `Ctrl+W` |
 | File | Close All Tabs | `Ctrl+Shift+W` |
 | File | Toggle Bookmark | `Ctrl+Shift+B` |
-| File | Pin/Unpin Tab | `Ctrl+Shift+T` |
+| File | Undo Close Tab | `Ctrl+Shift+T` |
+| File | Pin/Unpin Tab | `Ctrl+Shift+A` |
 | Navigation | Quick Open | `Ctrl+P` |
 | Navigation | Command Palette | `Ctrl+Shift+P` |
 | Navigation | Next Tab | `Ctrl+Tab` |

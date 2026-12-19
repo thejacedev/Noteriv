@@ -63,6 +63,7 @@ With the setting on:
 - **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
 - **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
 - **Right-click a folder** to open its note, delete it, or make one when it has none.
+- **A middle click on the folder** opens its note in a new tab, whatever **Open notes in** says (since 4.4.0).
 
 Two more settings appear once it is on:
 
@@ -74,6 +75,16 @@ Two more settings appear once it is on:
 To find the note you are working on in the file list, open the command palette (`Ctrl+Shift+P`) and run **Reveal the Open Note in the File List**. Noteriv opens the sidebar if it is closed, opens the folders the note is inside, and scrolls the list to the note.
 
 To have this happen on its own, go to Settings > General and switch on **Reveal the open note**. The file list then opens at each note you open or switch to. The setting is off by default.
+
+## Opening and Copying a Note
+
+Right-click a note in the file list for these (since 4.4.0):
+
+- **Open in New Tab** opens it in a tab of its own, whatever **Open notes in** (Settings > General) says. A middle click on the note does the same.
+- **Open in Current Tab** opens it in place of the note in front, as **Open notes in: The current tab** would. The note you leave is closed as closing its tab would close it, so you are asked about unsaved changes when auto-save is off. A pinned tab is never replaced: the note opens beside it.
+- **Duplicate** makes a copy of the note in the same folder, named as Obsidian names a copy (`Plan 1.md`, or `Plan 2.md` if that is taken), and opens it. The copy is exact, properties included, so a `title` or a bookmark kept in the note is copied too. It never replaces a file that is already there.
+
+A note already open in a tab is switched to, not opened twice.
 
 ## Open File Location
 

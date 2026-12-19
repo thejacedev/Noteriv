@@ -98,7 +98,6 @@ These are the most commonly needed shortcuts when working with the syntax docume
 | `Ctrl+Shift+K` | Insert code block |
 | `Ctrl+Shift+M` | Insert math block |
 | `Ctrl+Shift+X` | Strikethrough (`~~text~~`) |
-| `Ctrl+Shift+T` | Insert table |
 | `Ctrl+Shift+]` | Increase heading level |
 | `Ctrl+Shift+[` | Decrease heading level |
 | `Ctrl+Enter` | Toggle task checkbox |
