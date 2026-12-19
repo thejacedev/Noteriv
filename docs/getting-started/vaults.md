@@ -113,7 +113,7 @@ Inside a vault, you can organize your notes however you like:
 - **Rename** files and folders by right-clicking and selecting "Rename" or by pressing F2.
 - **Move** files by dragging them in the sidebar from one folder to another.
 - **Reorder** files within a folder by dragging them up or down. The custom order is saved per-vault. You can also sort the list by name or date: see [File List](../features/file-list.md#sort-order).
-- **Delete** files by right-clicking and selecting "Delete" or "Move to Trash". Soft-deleted files go to the vault's `.trash/` folder and can be restored from the Trash panel. To send deleted files to your computer's own trash instead, see [Deleted Files](../features/file-settings.md#deleted-files).
+- **Delete** files by right-clicking and selecting "Delete" or "Move to Trash". Deleted files and folders go to the vault's `.trash/` folder and can be restored from the Trash panel. To send deleted files to your computer's own trash instead, see [Deleted Files](../features/file-settings.md#deleted-files).
 - **Multi-select** files with `Ctrl+Click` (toggle individual files) or `Shift+Click` (select a range). Then right-click to merge, delete, or move the selection in bulk.
 
 ## Deleting a vault

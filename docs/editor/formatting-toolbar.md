@@ -16,6 +16,7 @@ The toolbar is hidden in View mode, Zen mode, and board notes.
 | Bold | Wraps the selection in `**...**`, or inserts an empty bold pair. |
 | Italic | Wraps the selection in `*...*`, or inserts an empty italic pair. |
 | Strikethrough | Wraps the selection in `~~...~~`, or inserts an empty strikethrough pair. |
+| Highlight | Opens the highlight colors: Default (the theme's color), Red, Orange, Yellow, Green, Blue and Purple. A color highlights the selection, or changes the color of the highlight the cursor is in. Inside a highlight, **Remove Highlight** takes it away. See [Live Mode](./live-mode#highlights). |
 | Inline code | Wraps the selection in backticks, or inserts an empty backtick pair. |
 | Link | Inserts Markdown link syntax, using the selection as link text when present. |
 | Image | Inserts Markdown image syntax, using the selection as alt text when present. |

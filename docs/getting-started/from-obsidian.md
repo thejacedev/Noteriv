@@ -46,7 +46,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | File properties view | The **Toggle Note Properties** command or the ribbon button shows the open note's properties in a side panel (since 3.3.0). See [Note Properties Panel](/features/properties#note-properties-panel) |
 | Bases: `.base` files, `base` code blocks and `![[file.base]]` embeds | Shown as tables, cards and lists, with filters, formulas, sorting, grouping and summaries (after 2.4.13). Views of other kinds are shown as tables, and there is no visual editor: a base is changed as YAML text. See [Bases](/views/bases) |
 | Callouts (`> [!note]`) | Work |
-| `==Highlights==`, task lists, tables, footnotes | Work |
+| `==Highlights==`, colored highlights (`==🔴text==`), task lists, tables, footnotes | Work |
 | Inline footnotes (`^[text]`) | Shown in place, small and raised (after 2.4.13) |
 | `%%comments%%`, inline and as a block | Dimmed in live mode, hidden in view mode, and left out of published pages and PDFs (after 2.4.13). See [Comments](/editor/comments) |
 | LaTeX math and Mermaid diagrams | Work |

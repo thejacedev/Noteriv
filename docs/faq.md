@@ -137,7 +137,7 @@ Absolutely. The daily notes feature creates a new note for each day in a `Daily/
 
 ### What happens if I delete a note accidentally?
 
-Noteriv uses soft delete by default. When you delete a note, it moves to the `.trash/` folder in your vault, the folder Obsidian uses for its trash (before 4.1.0 it was `.noteriv/trash/`). You can restore it from the trash panel at any time. Additionally, if your vault is synced with git, you can recover any previous version from the git history. The file recovery system also keeps automatic snapshots in `.noteriv/snapshots/`.
+Noteriv uses soft delete by default. When you delete a note or a folder, it moves to the `.trash/` folder in your vault, the folder Obsidian uses for its trash (before 4.1.0 it was `.noteriv/trash/`). You can restore it from the trash panel at any time. Additionally, if your vault is synced with git, you can recover any previous version from the git history. The file recovery system also keeps automatic snapshots in `.noteriv/snapshots/`.
 
 ### Can I use Noteriv without the desktop app?
 

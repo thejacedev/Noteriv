@@ -37,6 +37,26 @@ The underscore forms, `__bold__` and `_italic_`, are rendered since 3.0.9; up to
 
 `==highlighted==` text is rendered with a background highlight color that matches your current theme. The `==` delimiters are hidden on non-cursor lines.
 
+A highlight can have a color, written as Obsidian writes it: a color emoji right after the opening `==`. Colors were added in 4.2.0.
+
+| You write | Color |
+| --- | --- |
+| `==🔴text==` | Red |
+| `==🟠text==` | Orange |
+| `==🟡text==` | Yellow |
+| `==🟢text==` | Green |
+| `==🔵text==` | Blue |
+| `==🟣text==` | Purple |
+
+The emoji stays in the note, so the color carries over to Obsidian and back, but it is not shown where the highlight is drawn. A highlight without one keeps the theme's color. The six colors are your theme's own red, orange, yellow, green, blue and purple.
+
+There are four ways to pick a color without typing an emoji:
+
+- Typing `==` that starts a highlight lists the six colors. Pick one with the arrow keys and `Enter`, or keep typing to skip it.
+- With the cursor in a highlight, a round swatch in its color appears before it. Click the swatch to change the color, go back to the theme's color, or remove the highlight.
+- The **Highlight** button on the [formatting toolbar](./formatting-toolbar) and **Highlight…** in the editor's right-click menu open the same colors for the selection, or for the highlight the cursor is in.
+- The **Highlight Color** command opens them at the cursor. The **Highlight** command turns a highlight on or off. Neither has a shortcut until you set one in **Settings > Shortcuts**.
+
 ### Inline Code
 
 `` `inline code` `` is rendered with a monospaced font and a subtle background, matching the style you see in view mode.

@@ -159,7 +159,8 @@ Added in 4.1.0. A deleted file keeps its own name in `.trash/`; a second file of
 - **Files from Obsidian and Noteriv on the phone** in `.trash/` are listed in the Trash too. Their old folder is not known, so **Restore** puts them at the top of the vault. Noteriv never clears them by itself: they show **Kept** in place of the days left.
 - **Noteriv clears only files it is sure it put there**, by the time each file was last changed. A file of Noteriv's whose time changed in the trash, for instance because Git wrote it again during a pull, shows **Kept** too, and **Restore** still puts it back in its folder.
 - **Files deleted before 4.1.0** stay in `.noteriv/trash/`. They are listed, restored and cleared after 30 days as before.
-- **Restore** never replaces a note: if a file of that name is there again, the restored one gets a number.
+- **Folders** go to `.trash/` whole, with everything in them, and are one item in the Trash. **Restore** puts the folder back with all it held; **Delete Forever** and **Empty Trash** delete it with all it holds. A second folder of the same name becomes `Projects 1`. Folders Obsidian put in `.trash/` are listed too. Folders go to the Trash since 4.2.0.
+- **Restore** never replaces a note or a folder: if one of that name is there again, the restored one gets a number.
 - **Git sync:** a vault set up by Noteriv has `.trash/` in its `.gitignore`, so deleted notes do not travel to your other devices through Git. `.noteriv/trash-info/` is never committed. Notes deleted before 4.1.0 were committed with `.noteriv/trash/`.
 - Folder and WebDAV sync never carry the trash; a note deleted on another device lands in this device's trash.
 
@@ -168,11 +169,13 @@ The setting applies to:
 - **Delete** in the right-click menu of the file list, and **Delete N Files** when several files are selected.
 - The **Delete File** command, which deletes the open note.
 
-Before anything is deleted, Noteriv asks, and the question says where the file will go.
+Before anything is deleted, Noteriv asks, and the question says where the file will go. Edits not yet saved in a note you delete, or in a note inside a folder you delete, are saved first, so they go to the trash with it.
 
 Folders depend on the choice:
 
 | Choice | Deleting a folder from the file list |
 |---|---|
-| Move to Noteriv's trash | The folder and everything in it are deleted for good. Noteriv's trash holds files only. The question says so before anything is deleted |
+| Move to Noteriv's trash | The folder and everything in it are moved to the vault's `.trash/` folder, as one item you can restore from the Trash. Up to 4.1.0 the folder was deleted for good with this choice, and the question said so first |
 | Move to the system trash | The folder and everything in it go to the system trash, and can be put back from there |
+
+A folder is only ever moved, never copied and deleted. If it cannot be moved, for instance on Windows while another program has a file in it open, the status bar says so and the folder stays where it is.

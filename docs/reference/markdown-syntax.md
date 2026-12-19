@@ -64,6 +64,14 @@ Renders as: ~~strikethrough text~~
 
 Renders with a colored background (yellow by default). Highlighting is a Noteriv extension not found in standard markdown.
 
+A color emoji right after the opening `==` gives the highlight that color, as in Obsidian (since 4.2.0):
+
+```markdown
+==🔴red== ==🟠orange== ==🟡yellow== ==🟢green== ==🔵blue== ==🟣purple==
+```
+
+The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
+
 ### Inline Code
 
 ```markdown

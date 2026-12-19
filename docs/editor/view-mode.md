@@ -16,7 +16,7 @@ In view mode, every Markdown construct is rendered to its final visual form:
 - **Bold** (`**text**`): Rendered with bold weight.
 - *Italic* (`*text*`): Rendered with italic style.
 - ~~Strikethrough~~ (`~~text~~`): Rendered with a line through the text.
-- ==Highlight== (`==text==`): Rendered with a background color matching your theme's highlight color.
+- ==Highlight== (`==text==`): Rendered with a background color matching your theme's highlight color. `==🔴text==` and the other color emoji give it a color of its own ([Live Mode](./live-mode#highlights) lists them).
 - `Inline code` (`` `text` ``): Rendered in a monospaced font with a background tint.
 
 ### Headings

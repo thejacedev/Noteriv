@@ -57,6 +57,8 @@ Open files appear as tabs in the title bar, similar to a web browser or code edi
 
 Pinned tabs are visually distinguished and always stay at the left end of the tab bar. They persist across sessions and are protected from "Close All" and "Close Other" operations.
 
+**Hide the tab bar with one tab** (Settings > Appearance, off by default, added in 4.2.0) leaves the tab bar out while fewer than two tabs are open, so the note gets the room, and shows it again as soon as a second tab opens. While it is hidden, `Ctrl+W` closes the note and `Ctrl+N` starts a new one; the tab's right-click menu, pinning and the **+** button come back with the tab bar.
+
 ### Closing tabs with unsaved changes
 
 When you close a note that has unsaved changes, Noteriv asks what to do with them:
@@ -195,6 +197,7 @@ Press `F11` to toggle fullscreen mode. This expands Noteriv to fill your entire 
 You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
+- **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.
 - **Text font** -- The font for note text in Live and View: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.
