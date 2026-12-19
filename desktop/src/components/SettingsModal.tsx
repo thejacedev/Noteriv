@@ -506,6 +506,12 @@ export default function SettingsModal({
           ))}
         </select>
       </Row>
+      <Row
+        label="Hide the tab bar with one tab"
+        desc="The tab bar shows again when a second tab opens. While it is hidden, Ctrl+W closes the note and Ctrl+N starts a new one."
+      >
+        <Toggle checked={settings.hideSingleTabBar} onChange={(v) => update({ hideSingleTabBar: v })} />
+      </Row>
       <Row label="Accent color" desc="Primary color used for highlights, links, and active states.">
         <div className="st-colors">
           {ACCENT_COLORS.map((c) => (

@@ -489,6 +489,74 @@ body {
 .formatting-toolbar-bold { font-weight: 700; font-size: 13px; }
 .formatting-toolbar-italic { font-size: 13px; font-style: italic; }
 .formatting-toolbar-strike { text-decoration: line-through; }
+.formatting-toolbar-highlight mark { background: none; color: inherit; border-bottom: 2px solid var(--yellow); padding: 0 1px; }
+
+/* ─── Highlights: ==text==, and ==🔴text== in a color (issue 87) ─── */
+
+/* One color per highlight, shared by the highlight, its swatch, the palette
+   and the suggestions after "==". --blue and --peach are set by the theme. */
+.md-highlight, .hl-dot, .md-hl-swatch { --hl: var(--yellow); }
+.md-highlight-red, .hl-red { --hl: var(--red); }
+.md-highlight-orange, .hl-orange { --hl: var(--peach, #fab387); }
+.md-highlight-yellow, .hl-yellow { --hl: var(--yellow); }
+.md-highlight-green, .hl-green { --hl: var(--green); }
+.md-highlight-blue, .hl-blue { --hl: var(--blue, #89b4fa); }
+.md-highlight-purple, .hl-purple { --hl: var(--mauve); }
+
+mark.md-highlight {
+  background: color-mix(in srgb, var(--hl) 34%, transparent);
+  color: inherit;
+  padding: 0.05em 0.15em;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.hl-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hl);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+/* The swatch before the highlight the cursor is in, in Live mode. */
+.md-hl-swatch {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 0 0.3em 0 0.05em;
+  border-radius: 50%;
+  background: var(--hl);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 35%, transparent);
+  vertical-align: 0.05em;
+  cursor: pointer;
+}
+.md-hl-swatch:hover { box-shadow: 0 0 0 2px var(--accent); }
+
+.hl-palette { min-width: 170px; }
+.hl-palette .ctx-item { justify-content: flex-start; gap: 9px; }
+.hl-palette .ctx-item:focus-visible { outline: none; color: var(--text-primary, #cdd6f4); background: var(--bg-tertiary, #313244); }
+.hl-palette-check { margin-left: auto; color: var(--accent); }
+
+/* The colors offered after "==": a dot drawn by CSS, not an emoji. */
+.cm-tooltip-autocomplete .cm-completionIcon[class*="cm-completionIcon-hl-"] { width: 1.2em; opacity: 1; }
+.cm-tooltip-autocomplete .cm-completionIcon[class*="cm-completionIcon-hl-"]::after {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hl);
+}
+.cm-completionIcon-hl-red { --hl: var(--red); }
+.cm-completionIcon-hl-orange { --hl: var(--peach, #fab387); }
+.cm-completionIcon-hl-yellow { --hl: var(--yellow); }
+.cm-completionIcon-hl-green { --hl: var(--green); }
+.cm-completionIcon-hl-blue { --hl: var(--blue, #89b4fa); }
+.cm-completionIcon-hl-purple { --hl: var(--mauve); }
 
 .tab {
   position: relative;
@@ -9040,6 +9108,13 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.trash-item-folder {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--text-muted, #6c7086);
 }
 
 .trash-item-meta {

@@ -83,6 +83,12 @@ export function generatePublishHTML(markdown: string, title: string): string {
   strong { color: var(--text); font-weight: 600; }
   em { font-style: italic; }
   del { color: var(--muted); }
+  mark { background: color-mix(in srgb, var(--yellow) 34%, transparent); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
+  mark.md-highlight-red { background: color-mix(in srgb, var(--red) 34%, transparent); }
+  mark.md-highlight-orange { background: color-mix(in srgb, var(--peach) 34%, transparent); }
+  mark.md-highlight-green { background: color-mix(in srgb, var(--green) 34%, transparent); }
+  mark.md-highlight-blue { background: color-mix(in srgb, var(--blue) 34%, transparent); }
+  mark.md-highlight-purple { background: color-mix(in srgb, var(--mauve) 34%, transparent); }
   code {
     background: var(--surface);
     padding: 2px 6px;

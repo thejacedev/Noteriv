@@ -88,6 +88,7 @@ import { unfoldAll } from "@codemirror/language";
 import { Transaction } from "@codemirror/state";
 import { foldAllHeadingsAndLists, propertiesAdded } from "@/lib/editor-extensions";
 import { insertAtCursor } from "@/lib/editor-commands";
+import { showHighlightPalette, showHighlightPaletteAtCursor, toggleHighlight } from "@/components/markdown/highlight-palette";
 import {
   HotkeyBinding,
   HotkeyAction,
@@ -1630,7 +1631,7 @@ function Home() {
    * True when every one of them was written. With `waitForSync` (the app is
    * closing) "sync on save" is waited for, so it is not cut off.
    */
-  const saveTabsBeforeClose = useCallback(async (paths: string[], waitForSync = false): Promise<boolean> => {
+  const saveTabsBeforeClose = useCallback(async (paths: string[], waitForSync = false, startSync = true): Promise<boolean> => {
     if (!window.electronAPI) return false;
     // What went to disk, and the text the tab holds now (with a fresh table of contents).
     const written = new Map<string, { text: string; content: string }>();
@@ -1681,7 +1682,7 @@ function Home() {
       ));
     }
     const now = settingsRef.current;
-    const syncNow = written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider);
+    const syncNow = startSync && written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider);
     if (notSaved.length > 0) {
       if (syncNow) void performSyncRef.current();
       showStatusNote(`${notSaved.join(", ")} ${notSaved.length === 1 ? "was" : "were"} not saved, so nothing was closed`);
@@ -2090,6 +2091,15 @@ function Home() {
         },
       },
       { label: "Delete", disabled: !somethingSelected || !canEdit, onClick: () => deleteSelection(view) },
+      { label: "", separator: true, onClick: () => {} },
+      {
+        label: "Highlight…",
+        disabled: !canEdit,
+        // The right-click has put the cursor where it was made (unless it was
+        // in the selection), and Live mode has shown that line as written since,
+        // so the click's place on screen no longer says where it was made.
+        onClick: () => showHighlightPalette(view, { left: editorContextMenu?.x ?? 0, top: editorContextMenu?.y ?? 0 }),
+      },
       { label: "", separator: true, onClick: () => {} },
       { label: "Select All", shortcut: `${mod}+A`, onClick: () => selectWholeNote(view) },
       { label: "", separator: true, onClick: () => {} },
@@ -2504,6 +2514,14 @@ function Home() {
 
   const handleTrashFileFromSidebar = useCallback(async (filePath: string) => {
     if (!activeVault) return;
+    // Edits still in the editor go with the note, or the folder it is in,
+    // into the trash: closing its tab would otherwise drop them. Canvases and
+    // boards save themselves. No sync is started for this save, so none runs
+    // while the note is being moved.
+    const inside = (path: string) =>
+      path === filePath || path.startsWith(`${filePath}/`) || path.startsWith(`${filePath}\\`);
+    const open = tabsRef.current.filter((t) => !t.kind && inside(t.filePath)).map((t) => t.filePath);
+    if (open.length > 0 && !(await saveTabsBeforeClose(open, false, false))) return;
     let success = false;
     if (settings.deletedFiles === "system") {
       // The system's trash: the file can be put back from there, not from the app.
@@ -2515,12 +2533,14 @@ function Home() {
       }
     } else {
       success = await trashFile(activeVault.path, filePath);
+      // A folder is moved whole or not at all, so nothing was lost.
+      if (!success) showStatusNote(`"${fileNameOf(filePath)}" could not be moved to the Trash, so it was left where it is.`);
     }
     if (success) {
       handleFileDelete(filePath);
       setSidebarRefresh((k) => k + 1);
     }
-  }, [activeVault, handleFileDelete, settings.deletedFiles, showStatusNote]);
+  }, [activeVault, handleFileDelete, settings.deletedFiles, showStatusNote, saveTabsBeforeClose]);
   useEffect(() => {
     trashFromSidebarRef.current = handleTrashFileFromSidebar;
   }, [handleTrashFileFromSidebar]);
@@ -3043,6 +3063,8 @@ function Home() {
       toggleItalic: () => { if (view) wrapSelection(view, "*", "*"); },
       toggleCode: () => { if (view) wrapSelection(view, "`", "`"); },
       toggleStrikethrough: () => { if (view) wrapSelection(view, "~~", "~~"); },
+      toggleHighlight: () => { if (view) toggleHighlight(view); },
+      highlightColor: () => { if (view) showHighlightPaletteAtCursor(view); },
       insertLink: () => { if (view) editorInsertLink(view); },
       insertImage: () => { if (view) editorInsertImage(view); },
       insertHorizontalRule: () => { if (view) editorInsertHR(view); },
@@ -3378,6 +3400,7 @@ function Home() {
             navigator.clipboard.writeText(filePath);
           }}
           onSplitRight={(filePath) => handleSplitRight(filePath)}
+          hideTabBar={settings.hideSingleTabBar && tabs.length < 2}
         />
       )}
 
@@ -3588,7 +3611,13 @@ function Home() {
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
                     viewMode !== "view" && (
-                      <FormattingToolbar onAction={handleCommandExecute} />
+                      <FormattingToolbar
+                        onAction={handleCommandExecute}
+                        onHighlightColor={(at) => {
+                          const view = editorViewRef.current;
+                          if (view) showHighlightPalette(view, at);
+                        }}
+                      />
                     )}
                   {viewMode !== "source" &&
                     !showNoteProperties &&

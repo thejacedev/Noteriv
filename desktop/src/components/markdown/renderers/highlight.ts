@@ -1,25 +1,19 @@
 import type { InlineRenderer, InlineReplacement } from "../types";
+import { findHighlights, markClass } from "@/lib/highlight-colors";
 
-// Highlight: ==text==
+// Highlight: ==text==, or ==🔴text== in a color (issue 87). The color emoji
+// stays in the note and is not drawn.
 export const highlightRenderer: InlineRenderer = {
   name: "inline-highlight",
   priority: 45,
 
   find(text: string, offset: number): InlineReplacement[] {
-    const results: InlineReplacement[] = [];
-    const regex = /==([^=]+)==/g;
-    let match;
-
-    while ((match = regex.exec(text)) !== null) {
-      results.push({
-        from: offset + match.index,
-        to: offset + match.index + match[0].length,
-        html: `<mark class="md-highlight">${match[1]}</mark>`,
-        className: "md-highlight-wrapper",
-      });
-    }
-
-    return results;
+    return findHighlights(text).map((h) => ({
+      from: offset + h.from,
+      to: offset + h.to,
+      html: `<mark class="${markClass(h.color)}">${text.slice(h.textFrom, h.textTo)}</mark>`,
+      className: "md-highlight-wrapper",
+    }));
   },
 };
 

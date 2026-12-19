@@ -43,13 +43,15 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
   const handlePermanentDelete = useCallback(async (item: TrashItem) => {
     const confirmed = await confirmDialog({
       title: `Permanently delete "${item.fileName}"?`,
-      message: "It will be removed from the Trash and can't be restored.",
+      message: item.isDirectory
+        ? "The folder and everything in it will be removed from the Trash and can't be restored."
+        : "It will be removed from the Trash and can't be restored.",
       confirmLabel: "Delete Forever",
       danger: true,
     });
     if (!confirmed) return;
-    const success = await permanentDelete(vaultPath, item.id);
-    if (success) await refresh();
+    await permanentDelete(vaultPath, item.id);
+    await refresh();
   }, [vaultPath, refresh]);
 
   const handleEmptyTrash = useCallback(async () => {
@@ -155,7 +157,14 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
             filtered.map((item) => (
               <div key={item.id} className="trash-item">
                 <div className="trash-item-info">
-                  <div className="trash-item-name">{item.fileName}</div>
+                  <div className="trash-item-name">
+                    {item.isDirectory && (
+                      <svg className="trash-item-folder" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-label="Folder">
+                        <path d="M2 4.5A1.5 1.5 0 013.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                    {item.fileName}
+                  </div>
                   <div className="trash-item-meta">
                     <span className="trash-item-path">{getRelativePath(item.originalPath)}</span>
                     {item.deletedAt && <span className="trash-item-date">{formatDate(item.deletedAt)}</span>}
@@ -169,7 +178,7 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
                   <button
                     className="trash-action-btn trash-restore-btn"
                     onClick={() => handleRestore(item.id)}
-                    title="Restore file"
+                    title={item.isDirectory ? "Restore folder" : "Restore file"}
                   >
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                       <path d="M2 8a6 6 0 0110.5-4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
@@ -193,7 +202,7 @@ export default function TrashPanel({ vaultPath, onClose, onRestored }: TrashPane
         </div>
 
         <div className="trash-footer">
-          Files deleted in Noteriv are removed after 30 days. They are kept in the vault&apos;s .trash folder, which Obsidian uses too.
+          Files and folders deleted in Noteriv are removed after 30 days. They are kept in the vault&apos;s .trash folder, which Obsidian uses too.
         </div>
       </div>
     </div>

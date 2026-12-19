@@ -8,6 +8,7 @@ import { notePathFacet } from "./note-path";
 import { LinkIndex } from "./link-resolve";
 import { buildLinkIndex, writeLink } from "./vault-links";
 import { tagCompletions } from "./tag-completion";
+import { highlightColorCompletions } from "./highlight-completion";
 
 /** A note that can be suggested: what is shown for it, and its path inside the vault. */
 let cachedFiles: { label: string; target: string }[] = [];
@@ -126,7 +127,7 @@ function wikilinkCompletions(vaultPath: string) {
  */
 export function wikilinkAutocompletion(vaultPath: string) {
   return autocompletion({
-    override: [wikilinkCompletions(vaultPath), tagCompletions(vaultPath)],
+    override: [wikilinkCompletions(vaultPath), tagCompletions(vaultPath), highlightColorCompletions],
     activateOnTyping: true,
     defaultKeymap: true,
   });

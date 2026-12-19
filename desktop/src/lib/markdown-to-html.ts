@@ -9,6 +9,7 @@ import { renderTocHTML } from "@/lib/toc-utils";
 import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
 import { playerKind } from "./media-files";
+import { highlightsToHtml } from "./highlight-colors";
 
 /**
  * Convert a markdown string to HTML.
@@ -180,6 +181,9 @@ function inlineFormat(text: string): string {
 
   // Strikethrough: ~~text~~
   result = result.replace(/~~(.+?)~~/g, "<del>$1</del>");
+
+  // Highlights: ==text==, ==🔴text== in a color
+  result = highlightsToHtml(result);
 
   // Autolink bare URLs and emails. Runs after [text](url)/images so the
   // lookbehind can skip URLs already inside an href="" or anchor text (">…").

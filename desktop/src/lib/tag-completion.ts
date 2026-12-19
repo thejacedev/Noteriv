@@ -85,8 +85,8 @@ export function openNoteTags(state: EditorState, typedFrom: number, typedTo: num
   return tags;
 }
 
-/** Whether a position is in code or in the properties, where a # is not a tag. */
-function inCodeOrProperties(state: EditorState, pos: number): boolean {
+/** Whether a position is in code or in the properties, where a # is not a tag (nor a `==` a highlight). */
+export function inCodeOrProperties(state: EditorState, pos: number): boolean {
   const start = syntaxTree(state).resolveInner(pos, -1);
   for (let node: typeof start | null = start; node; node = node.parent) {
     if (/Code|Comment/.test(node.name)) return true;

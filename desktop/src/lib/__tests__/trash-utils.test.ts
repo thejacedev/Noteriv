@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanupOldTrash, emptyTrash, freeName, listTrash, permanentDelete, restoreFile, trashFile } from "../trash-utils";
 
-/** The file commands the trash uses, over files kept in memory. */
-function fakeFiles(initial: Record<string, string>) {
-  const files = new Map(Object.entries(initial));
+/**
+ * The file commands the trash uses, over files kept in memory. A key ending
+ * in "/" is a folder with nothing in it.
+ */
+function fakeFiles(initial: Record<string, string>, opts: { folderRenameFails?: boolean } = {}) {
+  const files = new Map(Object.entries(initial).filter(([path]) => !path.endsWith("/")));
+  const emptyDirs = new Set(Object.keys(initial).filter((path) => path.endsWith("/")).map((path) => path.slice(0, -1)));
   // Each file's modified time: a write gives a new one, a move keeps it.
   let clock = 1_700_000_000_000;
   const mtimes = new Map([...files.keys()].map((path) => [path, ++clock]));
+  // A folder's: given the first time it is listed, kept by a move.
+  const dirMtimes = new Map<string, number>();
+  const dirMtime = (path: string) => {
+    if (!dirMtimes.has(path)) dirMtimes.set(path, ++clock);
+    return dirMtimes.get(path)!;
+  };
+  const under = (path: string, folder: string) => path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
+  const isFolder = (path: string) => emptyDirs.has(path) || [...files.keys()].some((p) => under(p, path));
   const folders: string[] = [];
   const sep = (path: string) => (/^[A-Za-z]:/.test(path) ? "\\" : "/");
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -25,15 +37,43 @@ function fakeFiles(initial: Record<string, string>) {
       mtimes.delete(path);
       return files.delete(path);
     },
-    // Replaces what is at `to`, as a rename does on Linux and macOS.
+    // Replaces what is at `to`, as a rename does on Linux and macOS. A
+    // folder is moved with everything in it.
     rename: async (from: string, to: string) => {
       await tick();
       const content = files.get(from);
-      if (content === undefined) return false;
+      if (content === undefined) {
+        if (!isFolder(from) || opts.folderRenameFails) return false;
+        const move = <T,>(map: Map<string, T>) => {
+          for (const key of [...map.keys()]) {
+            if (key !== from && !under(key, from)) continue;
+            const value = map.get(key)!;
+            map.delete(key);
+            map.set(to + key.slice(from.length), value);
+          }
+        };
+        move(files);
+        move(mtimes);
+        move(dirMtimes);
+        for (const dir of [...emptyDirs]) {
+          if (dir !== from && !under(dir, from)) continue;
+          emptyDirs.delete(dir);
+          emptyDirs.add(to + dir.slice(from.length));
+        }
+        return true;
+      }
       files.delete(from);
       files.set(to, content);
       mtimes.set(to, mtimes.get(from)!);
       mtimes.delete(from);
+      return true;
+    },
+    deleteDir: async (path: string) => {
+      if (!isFolder(path)) return false;
+      for (const map of [files, mtimes, dirMtimes] as Map<string, unknown>[]) {
+        for (const key of [...map.keys()]) if (key === path || under(key, path)) map.delete(key);
+      }
+      for (const dir of [...emptyDirs]) if (dir === path || under(dir, path)) emptyDirs.delete(dir);
       return true;
     },
     // What is directly in a folder, as the app lists it: dot names left out.
@@ -47,13 +87,18 @@ function fakeFiles(initial: Record<string, string>) {
         const [name, ...deeper] = rest.split(/[\\/]/);
         if (!name.startsWith(".")) seen.set(name, deeper.length > 0 || seen.get(name) === true);
       }
+      for (const dir of emptyDirs) {
+        if (!dir.startsWith(prefix)) continue;
+        const [name] = dir.slice(prefix.length).split(/[\\/]/);
+        if (!name.startsWith(".")) seen.set(name, true);
+      }
       return [...seen].map(([name, isDirectory]) => {
         const path = `${prefix}${name}`;
-        return { name, path, isDirectory, mtime: isDirectory ? 0 : mtimes.get(path) };
+        return { name, path, isDirectory, mtime: isDirectory ? dirMtime(path) : mtimes.get(path) };
       });
     },
   };
-  return { files, folders, mtimes, api };
+  return { files, folders, mtimes, dirMtimes, emptyDirs, api };
 }
 
 const scope = globalThis as { window?: unknown };
@@ -63,8 +108,8 @@ const V = "/home/me/vault";
 describe("the app's own trash", () => {
   let fake: ReturnType<typeof fakeFiles>;
 
-  const use = (initial: Record<string, string>) => {
-    fake = fakeFiles(initial);
+  const use = (initial: Record<string, string>, opts?: { folderRenameFails?: boolean }) => {
+    fake = fakeFiles(initial, opts);
     scope.window = { electronAPI: fake.api };
   };
 
@@ -258,5 +303,97 @@ describe("the app's own trash", () => {
     expect(freeName("Plan.md", (c) => taken.has(c.toLowerCase()))).toBe("Plan 2.md");
     expect(freeName("Notes", () => false)).toBe("Notes");
     expect(freeName(".env", (c) => c === ".env")).toBe(".env 1");
+    // A folder has no extension.
+    expect(freeName("v1.2 notes", (c) => c === "v1.2 notes", true)).toBe("v1.2 notes 1");
+  });
+
+  describe("folders (issue 88)", () => {
+    it("moves a deleted folder whole, as one item, and puts it back", async () => {
+      use({
+        [`${V}/Projects/Plan.md`]: "plan",
+        [`${V}/Projects/img/a.png`]: "png",
+        [`${V}/Projects/Empty/`]: "",
+      });
+      expect(await trashFile(V, `${V}/Projects`)).toBe(true);
+
+      expect([...fake.files.keys()].filter((p) => p.startsWith(`${V}/Projects`))).toEqual([]);
+      expect(fake.files.get(`${V}/.trash/Projects/Plan.md`)).toBe("plan");
+      expect(fake.files.get(`${V}/.trash/Projects/img/a.png`)).toBe("png");
+      expect(fake.emptyDirs.has(`${V}/.trash/Projects/Empty`)).toBe(true);
+      const note = JSON.parse(fake.files.get(`${V}/.noteriv/trash-info/Projects.json`)!);
+      expect(note.originalPath).toBe(`${V}/Projects`);
+      expect(note.mtime).toBe(fake.dirMtimes.get(`${V}/.trash/Projects`));
+
+      const items = await listTrash(V);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ fileName: "Projects", originalPath: `${V}/Projects`, isDirectory: true, noted: true });
+
+      expect(await restoreFile(V, items[0].id)).toBe(true);
+      expect(fake.files.get(`${V}/Projects/Plan.md`)).toBe("plan");
+      expect(fake.files.get(`${V}/Projects/img/a.png`)).toBe("png");
+      expect(fake.emptyDirs.has(`${V}/Projects/Empty`)).toBe(true);
+      expect(fake.files.has(`${V}/.noteriv/trash-info/Projects.json`)).toBe(false);
+      expect(await listTrash(V)).toEqual([]);
+    });
+
+    it("numbers a folder after its whole name, into the trash and back", async () => {
+      use({ [`${V}/A/v1.2 notes/x.md`]: "a", [`${V}/B/v1.2 notes/y.md`]: "b" });
+      await trashFile(V, `${V}/A/v1.2 notes`);
+      await trashFile(V, `${V}/B/v1.2 notes`);
+      expect(fake.files.get(`${V}/.trash/v1.2 notes/x.md`)).toBe("a");
+      expect(fake.files.get(`${V}/.trash/v1.2 notes 1/y.md`)).toBe("b");
+
+      // A new folder of that name is there now: the restored one goes beside it.
+      fake.files.set(`${V}/A/v1.2 notes/new.md`, "new");
+      const first = (await listTrash(V)).find((i) => i.originalPath === `${V}/A/v1.2 notes`)!;
+      expect(await restoreFile(V, first.id)).toBe(true);
+      expect(fake.files.get(`${V}/A/v1.2 notes/new.md`)).toBe("new");
+      expect(fake.files.get(`${V}/A/v1.2 notes 1/x.md`)).toBe("a");
+    });
+
+    it("leaves a folder where it is when it cannot be moved", async () => {
+      use({ [`${V}/Projects/Plan.md`]: "plan" }, { folderRenameFails: true });
+      expect(await trashFile(V, `${V}/Projects`)).toBe(false);
+      expect(fake.files.get(`${V}/Projects/Plan.md`)).toBe("plan");
+      expect([...fake.files.keys()]).toEqual([`${V}/Projects/Plan.md`]);
+    });
+
+    it("deletes a folder for good, alone or when the trash is emptied", async () => {
+      use({ [`${V}/Old/a.md`]: "a", [`${V}/Keep/b.md`]: "b", [`${V}/c.md`]: "c" });
+      await trashFile(V, `${V}/Old`);
+      await trashFile(V, `${V}/Keep`);
+      await trashFile(V, `${V}/c.md`);
+      const old = (await listTrash(V)).find((i) => i.fileName === "Old")!;
+      expect(await permanentDelete(V, old.id)).toBe(true);
+      expect([...fake.files.keys()].some((p) => p.includes("/Old"))).toBe(false);
+      expect((await listTrash(V)).map((i) => i.fileName).sort()).toEqual(["Keep", "c.md"]);
+
+      expect(await emptyTrash(V)).toBe(true);
+      expect(fake.files.size).toBe(0);
+    });
+
+    it("clears a folder it trashed after the days given, and keeps one changed since", async () => {
+      use({
+        [`${V}/Done/a.md`]: "a",
+        [`${V}/Changed/b.md`]: "b",
+        [`${V}/.trash/From Obsidian/n.md`]: "o",
+        [`${V}/.trash/1797600000000_Odd/n.md`]: "q",
+      });
+      await trashFile(V, `${V}/Done`);
+      await trashFile(V, `${V}/Changed`);
+      // Something was added to it in the trash since: its time is not the noted one.
+      fake.dirMtimes.set(`${V}/.trash/Changed`, 1);
+
+      const items = await listTrash(V);
+      const obsidian = items.find((i) => i.fileName === "From Obsidian")!;
+      expect(obsidian).toMatchObject({ isDirectory: true, noted: false, deletedAt: "", originalPath: `${V}/From Obsidian` });
+      // The phone's "<milliseconds>_" names are for files only.
+      expect(items.some((i) => i.fileName === "1797600000000_Odd")).toBe(true);
+      expect(items.find((i) => i.fileName === "Changed")!.noted).toBe(false);
+
+      expect(await cleanupOldTrash(V, 30)).toBe(0);
+      expect(await cleanupOldTrash(V, -1)).toBe(1);
+      expect((await listTrash(V)).map((i) => i.fileName).sort()).toEqual(["1797600000000_Odd", "Changed", "From Obsidian"]);
+    });
   });
 });

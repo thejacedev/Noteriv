@@ -39,6 +39,8 @@ interface TitleBarProps {
   onRevealInSidebar?: (filePath: string) => void;
   onCopyPath?: (filePath: string) => void;
   onSplitRight?: (filePath: string) => void;
+  /** Leave the tab bar out (issue 89: hidden while fewer than two tabs are open). */
+  hideTabBar?: boolean;
 }
 
 export default function TitleBar({
@@ -68,6 +70,7 @@ export default function TitleBar({
   onRevealInSidebar,
   onCopyPath,
   onSplitRight,
+  hideTabBar = false,
 }: TitleBarProps) {
   const [isMaximized, setIsMaximized] = useState(false);
   const [platform, setPlatform] = useState("linux");
@@ -285,6 +288,7 @@ export default function TitleBar({
       </div>
 
       {/* Tab bar */}
+      {!hideTabBar && (
       <div className="tab-bar">
         {sortedTabs.map((tab, idx) => {
           const isActive = tab.filePath === activeTab;
@@ -334,6 +338,7 @@ export default function TitleBar({
           <svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>
         </button>
       </div>
+      )}
 
       {/* Tab context menu */}
       {tabContextMenu && (

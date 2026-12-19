@@ -781,9 +781,9 @@ export default function Sidebar({
 
   const handleDelete = useCallback(async (entry: FileEntry) => {
     if (!window.electronAPI) return;
-    // The system's trash takes folders too; the app's own trash holds files only.
+    // Both trashes take folders, whole (issue 88).
     const system = deletedFiles === "system" && !!onTrashFile;
-    const toTrash = !!onTrashFile && (system || !entry.isDirectory);
+    const toTrash = !!onTrashFile;
     const confirmed = await confirmDialog(system
       ? {
           title: `Move "${entry.name}" to the system trash?`,
@@ -796,7 +796,9 @@ export default function Sidebar({
       : toTrash
       ? {
           title: `Move "${entry.name}" to Trash?`,
-          message: "You can restore it from the Trash for 30 days.",
+          message: entry.isDirectory
+            ? "The folder and everything in it can be restored from the Trash for 30 days."
+            : "You can restore it from the Trash for 30 days.",
           confirmLabel: "Move to Trash",
           danger: true,
         }

@@ -51,6 +51,8 @@ export interface AppSettings {
   uniqueNoteTemplate: string;
   /** The zoom of the whole app, in percent (see `interface-zoom.ts`). */
   interfaceZoom: number;
+  /** Hide the tab bar until two or more tabs are open (issue 89). */
+  hideSingleTabBar: boolean;
   /** The folder inside the vault for daily notes. Empty: the top of the vault. */
   dailyNoteFolder: string;
   /** A note inside the vault whose text a new daily note starts with. Empty: a heading with the date. */
@@ -118,6 +120,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uniqueNoteFormat: "YYYYMMDDHHmm",
   uniqueNoteTemplate: "",
   interfaceZoom: 100,
+  hideSingleTabBar: false,
   dailyNoteFolder: "Daily",
   dailyNoteTemplate: "",
   attachmentFolder: "attachments",

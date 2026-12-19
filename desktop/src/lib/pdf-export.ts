@@ -163,6 +163,20 @@ const PRINT_STYLES = `
     color: #9ca3af;
   }
 
+  mark {
+    background: #fde68a;
+    color: inherit;
+    padding: 0.05em 0.15em;
+    border-radius: 2px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  mark.md-highlight-red { background: #fecaca; }
+  mark.md-highlight-orange { background: #fed7aa; }
+  mark.md-highlight-green { background: #bbf7d0; }
+  mark.md-highlight-blue { background: #bfdbfe; }
+  mark.md-highlight-purple { background: #e9d5ff; }
+
   .pdf-title {
     font-size: 28pt;
     font-weight: 700;

@@ -511,13 +511,8 @@ export const markdownRenderTheme = EditorView.baseTheme({
     verticalAlign: "middle",
   },
 
-  // Highlight
-  "& .md-highlight mark": {
-    background: "color-mix(in srgb, var(--yellow) 20%, transparent)",
-    color: "var(--yellow)",
-    padding: "0.05em 0.2em",
-    borderRadius: "2px",
-  },
+  // Highlights are colored in globals.css, which also reaches embedded
+  // notes, canvas cards and slides.
 
   // Superscript / Subscript
   "& .md-superscript sup": {

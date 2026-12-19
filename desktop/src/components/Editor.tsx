@@ -19,6 +19,7 @@ import {
   mathExtension,
 } from "./markdown";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
+import { highlightSwatch } from "./markdown/highlight-swatch";
 import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
@@ -82,6 +83,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         EditorView.editorAttributes.of({ class: "cm-prose" }),
         markdownRenderTheme,
         liveMarkdownPlugin,
+        highlightSwatch,
         mathExtension(),
         search({ top: true }),
         imagePaste(imageTarget),

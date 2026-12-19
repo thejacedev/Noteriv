@@ -28,3 +28,11 @@ describe("slideToHTML", () => {
     expect(slideToHTML("# Title\n\ntext")).toBe("<h1>Title</h1>\n<p>text</p>");
   });
 });
+
+describe("slideToHTML highlights", () => {
+  it("draws plain and colored highlights without the emoji", () => {
+    expect(slideToHTML("==🟣Key point== and ==this==")).toBe(
+      '<p><mark class="md-highlight md-highlight-purple">Key point</mark> and <mark class="md-highlight">this</mark></p>',
+    );
+  });
+});

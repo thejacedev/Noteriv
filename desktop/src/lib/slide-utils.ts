@@ -9,6 +9,7 @@
  */
 
 import { sanitizeHtml, isSafeUrl } from "@/lib/sanitize-html";
+import { highlightsToHtml } from "@/lib/highlight-colors";
 
 export interface Slide {
   content: string;   // markdown content
@@ -307,6 +308,9 @@ function inlineFormat(text: string): string {
 
   // Strikethrough
   result = result.replace(/~~(.+?)~~/g, "<del>$1</del>");
+
+  // Highlights: ==text==, ==🔴text== in a color
+  result = highlightsToHtml(result);
 
   // Line breaks
   result = result.replace(/\n/g, "<br>");

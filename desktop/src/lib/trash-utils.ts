@@ -5,6 +5,11 @@
  * `.noteriv/trash-info/<name in the trash>.json`, so the trash itself holds
  * nothing but the files.
  *
+ * A deleted folder (issue 88) goes the same way, whole: it is one item in the
+ * trash, with everything in it, and is put back or cleared as one. Folders
+ * Obsidian put in `.trash` are listed too. A folder is only ever moved, never
+ * copied: if it cannot be moved, it stays where it is.
+ *
  * Files Obsidian or the phone put in `.trash` have no such note: they are
  * listed and can be put back at the top of the vault. Files deleted by
  * versions before 4.1.0 are in `.noteriv/trash`, each with a `.meta.json`
@@ -37,6 +42,8 @@ export interface TrashItem {
   metaFile: string | null;
   /** Whether this app noted its deletion, so that it is cleared after a while. */
   noted: boolean;
+  /** A folder, with everything in it, rather than a file. */
+  isDirectory: boolean;
 }
 
 /** The vault's trash folder. */
@@ -75,10 +82,13 @@ function fullPath(vaultPath: string, path: string): string {
   return path.split(/[\\/]/).filter(Boolean).reduce(childPath, vaultPath);
 }
 
-/** "Plan.md", or "Plan 1.md", "Plan 2.md"… when the name is taken. */
-export function freeName(name: string, taken: (candidate: string) => boolean): string {
+/**
+ * "Plan.md", or "Plan 1.md", "Plan 2.md"… when the name is taken. A folder
+ * has no extension: "v1.2 notes" becomes "v1.2 notes 1".
+ */
+export function freeName(name: string, taken: (candidate: string) => boolean, isFolder = false): string {
   if (!taken(name)) return name;
-  const dot = name.lastIndexOf(".");
+  const dot = isFolder ? -1 : name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const ext = dot > 0 ? name.slice(dot) : "";
   for (let n = 1; ; n++) {
@@ -101,9 +111,13 @@ async function namesIn(folder: string): Promise<Set<string>> {
   return new Set((await entriesIn(folder)).map((e) => e.name.toLowerCase()));
 }
 
-/** Move a file, or copy and delete it when moving is refused. */
-async function moveFile(from: string, to: string): Promise<boolean> {
+/**
+ * Move a file, or copy and delete it when moving is refused. A folder is
+ * only moved: copying one and deleting it could lose what was not copied.
+ */
+async function moveFile(from: string, to: string, isDirectory = false): Promise<boolean> {
   if (await window.electronAPI.rename(from, to).catch(() => false)) return true;
+  if (isDirectory) return false;
   const content = await window.electronAPI.readFile(from);
   if (content === null) return false;
   if (!(await window.electronAPI.writeFile(to, content))) return false;
@@ -111,9 +125,9 @@ async function moveFile(from: string, to: string): Promise<boolean> {
 }
 
 /**
- * Move a file to the vault's `.trash`, noting where it was. True once the
- * file is in the trash; if the note could not be written, it is listed like
- * a file another app trashed.
+ * Move a file or a folder to the vault's `.trash`, noting where it was. True
+ * once it is in the trash; if the note could not be written, it is listed
+ * like one another app trashed.
  */
 export function trashFile(vaultPath: string, filePath: string): Promise<boolean> {
   return oneAtATime(async () => {
@@ -125,11 +139,12 @@ export function trashFile(vaultPath: string, filePath: string): Promise<boolean>
     await window.electronAPI.createDir(info);
 
     const fileName = fileNameOf(filePath) || "unknown";
+    const isDirectory = (await entriesIn(parentFolderOf(filePath))).some((e) => e.name === fileName && e.isDirectory);
     const inTrash = await namesIn(trash);
     const noted = await namesIn(info);
     // A name with an old note about it is passed over too.
-    const name = freeName(fileName, (c) => inTrash.has(c.toLowerCase()) || noted.has(`${c}.json`.toLowerCase()));
-    if (!(await moveFile(filePath, childPath(trash, name)))) return false;
+    const name = freeName(fileName, (c) => inTrash.has(c.toLowerCase()) || noted.has(`${c}.json`.toLowerCase()), isDirectory);
+    if (!(await moveFile(filePath, childPath(trash, name), isDirectory))) return false;
 
     const moved = (await entriesIn(trash)).find((e) => e.name === name);
     const meta = { originalPath: filePath, deletedAt: new Date().toISOString(), fileName, mtime: moved?.mtime ?? 0 };
@@ -172,7 +187,6 @@ export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
   const info = infoFolder(vaultPath);
   const notes = await namesIn(info);
   for (const entry of await entriesIn(trash)) {
-    if (entry.isDirectory) continue;
     const metaFile = childPath(info, `${entry.name}.json`);
     const hasNote = notes.has(`${entry.name}.json`.toLowerCase());
     const meta = hasNote ? await readMeta(metaFile) : null;
@@ -188,11 +202,12 @@ export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
         contentFile: entry.path,
         metaFile,
         noted: belongsTo(meta, entry),
+        isDirectory: entry.isDirectory,
       });
       continue;
     }
     // Noteriv on the phone names a deleted file "<milliseconds>_<name>".
-    const phone = entry.name.match(/^(\d{12,14})_(.+)$/);
+    const phone = entry.isDirectory ? null : entry.name.match(/^(\d{12,14})_(.+)$/);
     const fileName = phone ? phone[2] : entry.name;
     items.push({
       id: `trash:${entry.name}`,
@@ -203,6 +218,7 @@ export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
       // A note that cannot be read goes with it.
       metaFile: hasNote ? metaFile : null,
       noted: false,
+      isDirectory: entry.isDirectory,
     });
   }
 
@@ -228,6 +244,7 @@ export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
       contentFile: childPath(old, content),
       metaFile: metaEntry.path,
       noted: true,
+      isDirectory: false,
     });
   }
 
@@ -256,38 +273,55 @@ export function restoreFile(vaultPath: string, trashId: string): Promise<boolean
     const folder = parentFolderOf(item.originalPath) || vaultPath;
     await window.electronAPI.createDir(folder);
     const there = await namesIn(folder);
-    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(c.toLowerCase()));
-    if (!(await moveFile(item.contentFile, childPath(folder, name)))) return false;
+    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+    if (!(await moveFile(item.contentFile, childPath(folder, name), item.isDirectory))) return false;
     if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
     return true;
   });
 }
 
 /**
- * Permanently delete a file from trash.
+ * Delete one item in the trash for good, and its note once it is gone. A
+ * folder is deleted with everything in it, so only one directly in the
+ * vault's `.trash` is.
+ */
+async function removeItem(vaultPath: string, item: TrashItem): Promise<boolean> {
+  let deleted: boolean;
+  if (item.isDirectory) {
+    const inTrash = parentFolderOf(item.contentFile) === trashFolder(vaultPath);
+    deleted = inTrash && (await window.electronAPI.deleteDir(item.contentFile).catch(() => false));
+  } else {
+    deleted = await window.electronAPI.deleteFile(item.contentFile).catch(() => false);
+  }
+  // A note whose file is still there would let it be cleared later; one whose
+  // file is gone is cleared by cleanupOldTrash.
+  if (deleted && item.metaFile) await window.electronAPI.deleteFile(item.metaFile).catch(() => false);
+  return deleted;
+}
+
+/**
+ * Permanently delete a file or folder from the trash.
  */
 export function permanentDelete(vaultPath: string, trashId: string): Promise<boolean> {
   return oneAtATime(async () => {
     if (!window.electronAPI) return false;
     const item = await findItem(vaultPath, trashId);
     if (!item) return false;
-    const deleted = await window.electronAPI.deleteFile(item.contentFile);
-    if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
-    return deleted;
+    return removeItem(vaultPath, item);
   });
 }
 
 /**
- * Empty the entire trash.
+ * Empty the entire trash. False when something in it could not be deleted.
  */
 export function emptyTrash(vaultPath: string): Promise<boolean> {
   return oneAtATime(async () => {
     if (!window.electronAPI) return false;
+    let all = true;
     for (const item of await listTrash(vaultPath)) {
-      await window.electronAPI.deleteFile(item.contentFile);
-      if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
+      if (!(await removeItem(vaultPath, item))) all = false;
     }
-    return true;
+    return all;
   });
 }
 
@@ -308,9 +342,7 @@ export function cleanupOldTrash(vaultPath: string, days: number = 30): Promise<n
     for (const item of await listTrash(vaultPath)) {
       if (!item.noted || !item.deletedAt) continue;
       if (new Date(item.deletedAt).getTime() >= cutoff) continue;
-      await window.electronAPI.deleteFile(item.contentFile);
-      if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
-      removed++;
+      if (await removeItem(vaultPath, item)) removed++;
     }
 
     const inTrash = new Map((await entriesIn(trashFolder(vaultPath))).map((e) => [e.name, e]));
