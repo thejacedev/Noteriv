@@ -1,9 +1,14 @@
 {
   "name": "noteriv-mcp",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "mcpName": "io.github.thejacedev/noteriv",
-  "description": "MCP server for Noteriv — lets AI assistants read, write, and search your notes",
+  "description": "MCP server for Noteriv — lets AI assistants read, write, search and organize your notes the way the app does",
   "main": "index.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/server.test.mjs",
+    "prepublishOnly": "node --test test/server.test.mjs"
+  },
   "type": "module",
   "bin": {
     "noteriv-mcp": "index.js"

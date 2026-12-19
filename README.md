@@ -257,7 +257,8 @@ claude mcp add --scope user noteriv -- npx -y noteriv-mcp
 
 Or run `npx noteriv-mcp` yourself. It finds your active vault from the Noteriv config, so there's no path to set up.
 
-- **22 tools**: read, write, append, delete and rename notes; list, create and delete folders; full-text search; tags, backlinks and outgoing links; vault stats; daily notes
+- **33 tools**: read, write, append, create, delete and rename notes; unique notes; list, create and delete folders; the trash and restoring from it; properties; bookmarks; full-text search; tags, backlinks, outgoing links and tasks; vault stats; daily notes from your template
+- **Works like the app**: notes go to the app's trash, and daily and unique notes, properties, bookmarks, tags and links follow your Noteriv settings and use the app's own code
 - **Multi-vault**: switch vaults, or pass a path as a CLI argument
 - **Live sync**: the desktop app watches the vault and refreshes the sidebar and open files whenever the MCP server changes something
 - **Soft delete**: deleted notes go to `.noteriv/trash/` and can be restored from the app
@@ -504,7 +505,7 @@ Noteriv/
 │   ├── src/components/   41 React components + markdown rendering engine
 │   ├── src/lib/          33 utility modules
 │   └── public/           Platform icons + pdf.js worker
-├── mcp/                  MCP server for AI assistant integration (22 tools, auto-discovers vaults)
+├── mcp/                  MCP server for AI assistant integration (33 tools, auto-discovers vaults)
 ├── extension/            Web Clipper browser extension (Manifest V3)
 ├── phone/                Expo + React Native mobile application
 │   ├── app/              19 screens (Expo Router)

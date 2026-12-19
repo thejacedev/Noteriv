@@ -51,12 +51,25 @@ Add to your MCP config:
 ### From source
 
 ```bash
-cd mcp && npm install
+cd desktop && npm ci          # the app's code and esbuild, which the build uses
+cd ../mcp && npm install && npm run build
 ```
 
-Then use `node /path/to/Noteriv/mcp/index.js` as the command instead of `npx noteriv-mcp`.
+Then use `node /path/to/Noteriv/mcp/index.js` as the command instead of `npx noteriv-mcp`. `npm test` runs the tests against a scratch vault.
 
-## Tools (22)
+`index.js` is built from `src/server.js` and the desktop app's own code in `desktop/src/lib`: the trash, properties, bookmarks, daily and unique notes, tags and links are the app's code, so the server does what the app does with the same files. Edit `src/`, not `index.js`.
+
+## Works like the app
+
+- **Trash.** Deleted notes and folders go to the vault's `.trash` folder, the same trash as the app's: restore them with `restore_from_trash` or from the app's Trash, and the app empties it after 30 days.
+- **Your settings.** The server reads the app's settings (never writes them): the daily notes folder and template, where new notes go, the unique note format, folder and template, excluded files, "Fill in created and modified" and "Keep note bookmarks in the notes". Without the app's settings file the app's defaults apply.
+- **Created and modified.** With "Fill in created and modified" on, a note the server makes gets `created` and `modified`, and a note it changes gets `modified`, as in the app.
+- **Line endings.** A note with Windows line endings keeps them.
+- **Inside the vault.** Every path stays inside the vault: `../` and paths into `.git`, `.noteriv` and `.trash` are refused.
+- **Bookmarks** are the Bookmarks pane's. The app reads them when it starts, and its next bookmark change writes its own list over the file, so change bookmarks through the server while the app is closed, or restart the app before you change bookmarks in it.
+- **Renaming** does not overwrite a file, and bookmarks follow the note. Links to it are not rewritten (rename in the app for that); the server lists the notes that still link to the old path.
+
+## Tools (33)
 
 ### Vault Management
 | Tool | Description |
@@ -66,14 +79,16 @@ Then use `node /path/to/Noteriv/mcp/index.js` as the command instead of `npx not
 | `switch_vault` | Switch to a vault by name or ID |
 | `set_vault_path` | Use a custom vault path |
 
-### Note CRUD
+### Notes
 | Tool | Description |
 |------|-------------|
 | `read_note` | Read a note by relative path |
 | `write_note` | Create or overwrite a note |
 | `append_to_note` | Append text to a note |
-| `delete_note` | Soft delete (moves to trash) |
-| `rename_note` | Rename or move a note |
+| `create_note` | New note where the app puts new notes, optionally from a template |
+| `create_unique_note` | Note named from the time, with the app's unique note settings |
+| `delete_note` | Move a note or file to the trash |
+| `rename_note` | Rename or move a note (never overwrites) |
 
 ### Browsing & Search
 | Tool | Description |
@@ -81,31 +96,52 @@ Then use `node /path/to/Noteriv/mcp/index.js` as the command instead of `npx not
 | `list_notes` | List markdown notes (optionally by folder) |
 | `list_folders` | List all folders |
 | `list_all_files` | List all files (images, PDFs, etc.) |
-| `search_notes` | Full-text search with line numbers |
+| `search_notes` | Full-text search with line numbers (excluded files left out) |
 
-### Folder Management
+### Folders
 | Tool | Description |
 |------|-------------|
 | `create_folder` | Create a folder |
-| `delete_folder` | Delete a folder and contents |
+| `delete_folder` | Move a folder and everything in it to the trash |
+
+### Trash
+| Tool | Description |
+|------|-------------|
+| `list_trash` | What is in the trash, where it was, when it was deleted |
+| `restore_from_trash` | Put an item back (numbered if the name is taken) |
+
+### Properties
+| Tool | Description |
+|------|-------------|
+| `get_properties` | A note's properties (frontmatter) as JSON |
+| `set_property` | Set one property: text, number, true/false, list or null |
+| `delete_property` | Remove one property |
+
+### Bookmarks
+| Tool | Description |
+|------|-------------|
+| `list_bookmarks` | The vault's bookmarks, as the Bookmarks pane shows them |
+| `add_bookmark` | Bookmark a note, folder, heading or search |
+| `remove_bookmark` | Remove a bookmark |
 
 ### Knowledge Graph
 | Tool | Description |
 |------|-------------|
 | `get_tags` | All #tags and their notes |
-| `get_backlinks` | Notes linking to a given note |
-| `get_outgoing_links` | Wiki-links in a note |
+| `get_backlinks` | Notes linking to a given note (wiki links, embeds and markdown links) |
+| `get_outgoing_links` | The links in a note and the file each one points at |
+| `list_tasks` | Task checkboxes in the vault, a folder or a note |
 
 ### Stats & Metadata
 | Tool | Description |
 |------|-------------|
 | `get_vault_stats` | Note count, words, characters |
-| `get_note_info` | Frontmatter, tags, links, word count |
+| `get_note_info` | Properties, tags, links, word count |
 
 ### Daily Notes
 | Tool | Description |
 |------|-------------|
-| `create_daily_note` | Create or get today's note |
+| `create_daily_note` | Create or get today's note (or a date's), from the app's daily template |
 | `get_recent_daily_notes` | Last N daily notes |
 
 ## Resources
@@ -129,6 +165,7 @@ Everything Noteriv supports — useful context when writing or editing notes via
 ***bold italic***         Bold and italic
 ~~strikethrough~~         Strikethrough
 ==highlight==             Highlighted text
+==🔴highlight==           Colored highlight (🔴 🟠 🟡 🟢 🔵 🟣)
 `inline code`             Inline code
 $x^2$                     Inline math (KaTeX)
 $$x^2 = y$$               Block math (KaTeX)
@@ -246,7 +283,7 @@ Here is a note.[^1]
 
 ### Tags
 
-Use `#tag` anywhere in a note body to tag it. Tags are searchable across the vault via `get_tags`.
+Use `#tag` anywhere in a note body to tag it. Tags are searchable across the vault via `get_tags`. A `#` in a heading, in code or in a link is not a tag.
 
 ---
 
@@ -262,7 +299,7 @@ status: active
 ---
 ```
 
-Frontmatter fields are queryable via Dataview and visible via `get_note_info`.
+Frontmatter fields are the note's properties: queryable via Dataview, shown in the app's Properties panel, and read and changed with `get_properties`, `set_property` and `delete_property`. The app can fill in `created` and `modified` by itself, and `favorite: true` bookmarks a note when "Keep note bookmarks in the notes" is on.
 
 ---
 
@@ -366,7 +403,7 @@ Snapshot-based recovery separate from git history. Useful for recovering from ac
 
 ### Trash / Soft Delete
 
-Deleted notes move to `.trash/` in the vault root — never permanently lost. Restore from the Trash panel.
+Deleted notes and folders move to `.trash/` in the vault root and stay there for 30 days. Restore from the Trash panel or with `restore_from_trash`.
 
 ---
 
