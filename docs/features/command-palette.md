@@ -101,6 +101,8 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Command Palette | `Ctrl+Shift+P` |
 | Next Tab | `Ctrl+Tab` |
 | Previous Tab | `Ctrl+Shift+Tab` |
+| Go to Tab 1 to Go to Tab 9 | `Ctrl+1` to `Ctrl+9` |
+| Switch to Vault 1 to Switch to Vault 9 | `Ctrl+Alt+1` to `Ctrl+Alt+9` |
 | Open Daily Note | `Ctrl+D` |
 | Open Random Note | `Ctrl+Shift+R` |
 | Flashcard Review | -- |

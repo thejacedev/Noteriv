@@ -96,10 +96,15 @@ For Windsurf, add the server to your MCP configuration at `~/.codeium/windsurf/m
 If you have cloned the Noteriv repository and want to run the MCP server from source:
 
 ```bash
-cd Noteriv/mcp
+cd Noteriv/desktop
+npm ci
+cd ../mcp
 npm install
+npm run build
 node index.js
 ```
+
+The build puts the desktop app's code, which the server uses, into `index.js`, so the desktop app's packages have to be installed first. `npm test` runs the server's tests against a scratch vault.
 
 To use the source version with Claude Code:
 
@@ -146,7 +151,7 @@ When no vault path is provided as a command-line argument, the server reads the 
 |---|---|
 | macOS | `~/Library/Application Support/Noteriv/config.json` |
 | Windows | `%APPDATA%/Noteriv/config.json` |
-| Linux | `~/.config/noteriv/config.json` |
+| Linux | `~/.config/Noteriv/config.json` (or the older `~/.config/noteriv/config.json`) |
 
 The configuration file contains a list of vaults with their names, paths, and IDs, along with the ID of the currently active vault. The server uses the active vault by default.
 

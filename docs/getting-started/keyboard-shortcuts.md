@@ -13,6 +13,8 @@ On macOS, `Ctrl` is replaced by `Cmd` throughout.
 
 All shortcuts can be changed in Settings (`Ctrl+,`). Navigate to the Shortcuts section to see every action and its current binding. Click on a shortcut to record a new key combination. Changes take effect immediately and persist across sessions.
 
+A shortcut can use the Space key, such as `Ctrl+Space` or `Shift+Space`. Up to 4.2.0 such a shortcut could be recorded but did nothing when pressed.
+
 If you rebind a shortcut, the command palette and this documentation will reflect your custom binding. To reset a shortcut to its default, clear the binding in Settings.
 
 ## File
@@ -47,6 +49,8 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | `Ctrl+Shift+P` | Open the command palette |
 | `Ctrl+Tab` | Switch to the next tab |
 | `Ctrl+Shift+Tab` | Switch to the previous tab |
+| `Ctrl+1` to `Ctrl+9` | Go to the first to ninth tab |
+| `Ctrl+Alt+1` to `Ctrl+Alt+9` | Switch to the first to ninth vault |
 | `Ctrl+D` | Open today's daily note |
 | `Ctrl+Shift+R` | Open a random note |
 
@@ -57,6 +61,10 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 **Command palette** lists every available action in Noteriv, organized by category (File, Navigation, Search, View, Edit, Formatting, Sync). Each entry shows its keyboard shortcut if one is assigned. Start typing to filter commands. Recently used commands appear at the top of the list when the search field is empty, putting your most frequent actions within easy reach. Commands you pin are listed above them.
 
 **Daily note** opens (or creates) a note for today's date. The note is named with the current date (e.g., `2026-03-20.md`) and placed in the root of your vault or in a configured daily notes folder.
+
+**Tabs by number** (since 4.3.0): `Ctrl+1` goes to the first tab, `Ctrl+2` to the second, and so on up to `Ctrl+9` for the ninth. Tabs are counted as the tab bar shows them, pinned tabs first. `Ctrl+Tab` and `Ctrl+Shift+Tab` go through them in the same order. On Linux `Ctrl+Shift+Tab` did nothing up to 4.2.0.
+
+**Vaults by number** (since 4.3.0): `Ctrl+Alt+1` switches to the first vault in the vault menu, `Ctrl+Alt+2` to the second, and so on. On Windows, Ctrl+Alt is also how AltGr reaches the app, so a key that types a character with AltGr, such as `{` on a German keyboard, still types it. These keys are not given to a key you had already bound to another action; rebind them in Settings if you want them.
 
 **Random note** opens a randomly selected note from your vault. This is useful for rediscovering forgotten ideas or reviewing old notes.
 
@@ -166,6 +174,8 @@ Here is every default shortcut in a single table, sorted by category:
 | Navigation | Command Palette | `Ctrl+Shift+P` |
 | Navigation | Next Tab | `Ctrl+Tab` |
 | Navigation | Previous Tab | `Ctrl+Shift+Tab` |
+| Navigation | Go to Tab 1 to Go to Tab 9 | `Ctrl+1` to `Ctrl+9` |
+| Navigation | Switch to Vault 1 to Switch to Vault 9 | `Ctrl+Alt+1` to `Ctrl+Alt+9` |
 | Navigation | Open Daily Note | `Ctrl+D` |
 | Navigation | Open Random Note | `Ctrl+Shift+R` |
 | Search | Find in File | `Ctrl+F` |

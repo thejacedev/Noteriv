@@ -52,7 +52,7 @@ features:
     link: /plugins/
   - icon: 🤖
     title: MCP Server & AI
-    details: noteriv-mcp gives Claude, Cursor and other MCP clients 22 tools to read, write, search and manage your vault.
+    details: noteriv-mcp gives Claude, Cursor and other MCP clients 33 tools to read, write, search and manage your vault.
     link: /mcp/
   - icon: 📱
     title: Mobile
@@ -89,7 +89,7 @@ Noteriv runs on desktop (Windows, macOS, Linux) via Tauri 2 and on mobile (Andro
 | **Sync** | Any Git remote (GitHub, GitLab, Gitea/Forgejo, Bitbucket, self-hosted), folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
 | **Collaboration** | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper extension |
 | **Study** | Flashcards with SM-2 spaced repetition, cloze deletions |
-| **AI** | MCP server with 22 tools for Claude, Cursor, and other AI assistants |
+| **AI** | MCP server with 33 tools for Claude, Cursor, and other AI assistants |
 | **Customization** | 10 themes, 8 accent colors, community themes, CSS snippets, plugins |
 | **Mobile** | Full-featured React Native app with swipe navigation, board view, graph view |
 

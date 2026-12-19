@@ -43,6 +43,14 @@ The theme applies immediately. Both the editor and the preview update in real ti
 
 You can also switch themes from the **Command Palette** (`Ctrl+P`) by searching for "Theme" and selecting from the available options.
 
+### A Theme for Each Vault
+
+Since 4.3.0 each vault keeps its own theme on the desktop, as in Obsidian. The theme you choose applies to the vault that is open; switching vaults shows that vault's theme, and a restart keeps them. **Follow the system** and the light and dark themes chosen for it are kept for each vault too. Accent colour, fonts and zoom are still the same for every vault.
+
+A vault you have not chosen a theme in since 4.3.0 shows the theme every vault had before, so nothing changes when you update. A pop-out window shows the theme of its vault.
+
+The themes are kept in the app's settings file, under `vaultTheme`, not inside the vault.
+
 ## Following the System
 
 Noteriv can show one theme while your system is set to light and another while it is set to dark, and change with it:

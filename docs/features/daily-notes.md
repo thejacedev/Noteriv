@@ -103,6 +103,19 @@ Then open **Settings > General** and set **Template for daily notes** to `Templa
 
 In a daily note's template, `{{date}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are the note's own day, also when you make the note for another day in the calendar. `{{title}}` is the note's name, its date. `{{time}}` is the time the note was made. See [Templates](./templates.md) for the other variables.
 
+### A Template for Each Day of the Week
+
+Since 4.3.0 the template's name can hold the same variables, filled in with the note's own day. Set **Template for daily notes** to `Templates/{{weekday}}`, or `Templates/{{dddd}}` as in Obsidian, and make one note for each day:
+
+```text
+Templates/Monday.md
+Templates/Tuesday.md
+...
+Templates/Sunday.md
+```
+
+A daily note for a Monday then starts with `Templates/Monday`. `{{date}}`, `{{month}}` and `{{year}}` work in the name too, for example `Templates/{{month}}` for one template a month. `{{dddd}}` must be written in small letters; other variables in braces are left as they are. When the template for that day does not exist, the status bar names the one it looked for.
+
 If the template is not found, for example because it was renamed, the daily note starts with the date as its heading and the status bar says so. Without a template set, a new daily note starts with the date as its heading, as it did up to 3.4.0, when there was no template setting.
 
 ## Tasks and Due Dates

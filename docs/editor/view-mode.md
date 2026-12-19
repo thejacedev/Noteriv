@@ -114,6 +114,10 @@ Each code block has a copy button that copies the block content to the clipboard
 
 View mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position.
 
+## New Notes Open in Live Mode
+
+Since 4.3.0 a note you make while in view mode opens in [live mode](./live-mode.md), ready to type in: a note from **New File** in the file list or the app menu, the **New note** and **Unique note** ribbon buttons, **Create Folder Note**, and a daily note that did not exist yet. Opening a daily note that already exists does not change the mode. Source mode is a way of editing too, so a note made in source mode stays in source mode.
+
 ## Search in View Mode
 
 You can use `Ctrl+F` to search within the rendered content. The search highlights matches in the rendered output and supports case-insensitive matching and regular expressions.

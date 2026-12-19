@@ -57,6 +57,17 @@ Open files appear as tabs in the title bar, similar to a web browser or code edi
 
 Pinned tabs are visually distinguished and always stay at the left end of the tab bar. They persist across sessions and are protected from "Close All" and "Close Other" operations.
 
+### Opening notes in the current tab
+
+**Open notes in** (Settings > General, since 4.3.0) sets where a note opens when you click it in the file list, follow a link, pick it in Quick Open or a search, or make a new one:
+
+- **A new tab** (the default) opens a tab for it, as before.
+- **The current tab** opens it in place of the note in front, so you keep one tab as you move from note to note. This goes well with **Hide the tab bar with one tab**.
+
+In the current tab, the note you leave is closed as closing its tab would close it. With auto-save on, its changes are saved first; with auto-save off, you are asked whether to save them, and **Cancel** keeps you on that note. A pinned tab is never replaced: the note opens in a new tab beside it. A note already open in a tab is switched to, not opened again.
+
+Some things always open a new tab: a middle click on a file or a bookmark, the **+** button in the tab bar, and **Open copy** on a sync conflict, so the two versions sit side by side.
+
 **Hide the tab bar with one tab** (Settings > Appearance, off by default, added in 4.2.0) leaves the tab bar out while fewer than two tabs are open, so the note gets the room, and shows it again as soon as a second tab opens. While it is hidden, `Ctrl+W` closes the note and `Ctrl+N` starts a new one; the tab's right-click menu, pinning and the **+** button come back with the tab bar.
 
 ### Closing tabs with unsaved changes
@@ -103,7 +114,8 @@ The sidebar occupies the left side of the window. Toggle it with `Ctrl+B`. When 
 
 The primary sidebar content is the file tree, which shows all files and folders in your vault. Files and folders are displayed in a hierarchical structure that mirrors the vault's folder layout on disk.
 
-- **Click** a file to open it in a new tab (or switch to its existing tab).
+- **Click** a file to open it in a new tab (or switch to its existing tab). With **Open notes in** set to **The current tab**, it takes the place of the note in front instead: see [Opening notes in the current tab](#opening-notes-in-the-current-tab).
+- **Middle-click** a file to open it in a new tab, whatever **Open notes in** says (since 4.3.0). On Linux this does not paste the selected text anywhere.
 - **Click** a folder to expand or collapse it.
 - **Drag files** between folders to move them.
 - **Drag files** within a folder to reorder them. The custom sort order is saved per-vault.
@@ -198,6 +210,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
 - **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
+- **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.
 - **Text font** -- The font for note text in Live and View: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.

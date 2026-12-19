@@ -5,9 +5,13 @@ order: 1
 
 # Sync Overview
 
-Noteriv provides built-in synchronization to keep your notes backed up and accessible across devices. There are three sync providers, each suited to a different workflow. You can use one or combine several -- for example, git sync for version control and folder sync for real-time cloud backup.
+Noteriv can sync each vault with SelfHost, Git, a folder or WebDAV. SelfHost runs on its own for each connected vault. Git can also run alongside folder sync or WebDAV.
 
 ## Sync Providers
+
+### Notervv SelfHost
+
+Use your own server for encrypted sync between desktop computers and phones. Each vault has a separate key. You can generate device tokens, connect a vault, sync and recover prior versions directly in **Settings → Sync → Notervv SelfHost**. See [SelfHost setup](./selfhost-sync.md).
 
 ### Git Sync
 
@@ -94,16 +98,16 @@ WebDAV sync keeps both versions when a file changed on both sides since the last
 
 ## Provider Comparison
 
-| Feature | Git | Folder | WebDAV |
-|---|---|---|---|
-| Version history | Full git log | None (overwrite) | None (overwrite) |
-| Conflict handling | Merge/rebase | Keeps both versions | Keeps both versions |
-| Requires internet | For push/pull | No (local folder) | Yes |
-| Setup complexity | Moderate (token) | Low (pick folder) | Moderate (URL/auth) |
-| Mobile support | Yes (via the provider's API) | No | Yes (since 1.2.0, not encrypted folders) |
-| Self-hostable | Yes (any git server) | Yes | Yes |
-| Choosing what syncs | Through `.gitignore` | Yes (after 2.4.13) | Yes (after 2.4.13) |
-| Encrypts file contents | No | No | Optional (after 2.4.13) |
+| Feature | Git | Folder | WebDAV | SelfHost |
+|---|---|---|---|---|
+| Version history | Full git log | None (overwrite) | None (overwrite) | Encrypted revisions |
+| Conflict handling | Merge/rebase | Keeps both versions | Keeps both versions | Keeps both versions |
+| Requires internet | For push/pull | No (local folder) | Yes | Needs access to your server |
+| Setup complexity | Moderate (token) | Low (pick folder) | Moderate (URL/auth) | Server, device token and vault key |
+| Mobile support | Yes (via the provider's API) | No | Yes (since 1.2.0, not encrypted folders) | Yes |
+| Self-hostable | Yes (any git server) | Yes | Yes | Yes |
+| Choosing what syncs | Through `.gitignore` | Yes (after 2.4.13) | Yes (after 2.4.13) | Fixed list of supported files |
+| Encrypts file contents | No | No | Optional (after 2.4.13) | Always, including filenames |
 
 ## Settings Location
 

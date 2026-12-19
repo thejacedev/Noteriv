@@ -58,6 +58,8 @@ Each bookmark is a row with:
 - A **Move to group** menu, once you have made at least one group.
 - A remove button (an X).
 
+A middle click on a note or heading bookmark opens it in a new tab, also when notes open in the current tab (since 4.3.0).
+
 The group menu and the remove button show when the pointer is on the row. If a bookmarked note is the one open in the editor, its row is highlighted.
 
 ### Removing a Bookmark
@@ -99,6 +101,21 @@ Notes, folders and headings are stored by their path from the top of the vault, 
 To have the same bookmarks on every device, switch on **Vault settings** for folder sync or WebDAV sync. When two devices have changed their bookmarks, the newer file replaces the other whole; nothing is merged. See [Vault Settings](../sync/what-syncs.md#vault-settings) for the rule, and for how push-only and pull-only folder sync differ.
 
 The file is written only when the bookmarks change. A vault that has never had a bookmark has no `bookmarks.json`.
+
+## Keeping Note Bookmarks in the Notes
+
+Since 4.3.0 a note's bookmark can be kept in the note itself, so it goes wherever the note goes, also to a computer you copy the notes to by hand. Switch on **Keep note bookmarks in the notes** in **Settings > General**. It is off by default, so nothing is written into your notes unless you choose it.
+
+With it on:
+
+- Bookmarking a note adds `favorite: true` to its [properties](./properties.md). Taking the bookmark away sets it to `favorite: false`.
+- The bookmarks panel lists every note in the vault with `favorite: true`, also one you never bookmarked in this vault, and leaves out a note with `favorite: false`. You can set the property by hand, in the note or in the properties panel, and the panel follows.
+- Folders, searches and headings stay in `.noteriv/bookmarks.json`, as do groups. A note bookmark is kept there too, so that switching the option off later leaves your bookmarks as they were.
+- Only notes can carry the property. Boards, canvases, PDFs and other files are bookmarked in the list as before.
+
+When you switch it on, Noteriv asks whether to write `favorite: true` into the notes bookmarked so far in the open vault. If you say **Not now**, they stay bookmarked, from the list.
+
+A note whose properties cannot be read is not changed; the status bar says so.
 
 ## Renaming, Moving and Deleting
 

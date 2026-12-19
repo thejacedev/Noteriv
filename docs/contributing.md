@@ -197,7 +197,7 @@ State management uses React context (`AppContext` for vault/file state, `ThemeCo
 
 ### MCP Server Architecture
 
-The MCP server is a single `index.js` file that implements the Model Context Protocol using the `@modelcontextprotocol/sdk`. It communicates over stdio, auto-discovers vaults from the Noteriv config, and provides 22 tools for vault management, note CRUD, browsing, knowledge graph queries, statistics, and daily notes.
+The MCP server implements the Model Context Protocol using the `@modelcontextprotocol/sdk`. It communicates over stdio, auto-discovers vaults from the Noteriv config, and provides 33 tools for vault management, notes, browsing, the trash, properties, bookmarks, knowledge graph queries, tasks, statistics, and daily notes. Its source is `mcp/src/server.js`, which uses the desktop app's own code from `desktop/src/lib` for everything the app also does (the trash, properties, bookmarks, daily and unique notes, tags and links). `npm run build` in `mcp/` bundles it into the `index.js` that npm publishes, and `npm test` drives the built server against a scratch vault. Edit `src/`, not `index.js`.
 
 ## Code Style
 

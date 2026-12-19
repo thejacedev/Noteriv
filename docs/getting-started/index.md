@@ -77,7 +77,7 @@ Here is a quick look at what Noteriv offers. Each of these is covered in more de
 | Media | Images, audio, video, attachment manager, canvas/whiteboard, PDF annotation, drawing editor |
 | Sync | GitHub, folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
 | Collaboration | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper browser extension |
-| AI | MCP server with 22 tools for connecting AI assistants to your vault |
+| AI | MCP server with 33 tools for connecting AI assistants to your vault |
 | Customization | 10 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
 
 ## Tech stack
@@ -104,7 +104,7 @@ Both apps share the same core architecture: vaults as filesystem folders, plain 
 
 ## MCP server for AI integration
 
-Noteriv includes an MCP (Model Context Protocol) server that lets AI assistants like Claude read, write, search, and manage your notes directly. The server provides 22 tools covering every vault operation: reading and writing notes, creating folders, full-text search, tag extraction, backlink discovery, vault statistics, and daily note management.
+Noteriv includes an MCP (Model Context Protocol) server that lets AI assistants like Claude read, write, search, and manage your notes directly. The server provides 33 tools covering every vault operation: reading and writing notes, creating folders, full-text search, the trash, properties, bookmarks, tasks, tag extraction, backlink discovery, vault statistics, and daily and unique notes.
 
 Install it with a single command:
 

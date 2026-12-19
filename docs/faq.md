@@ -41,7 +41,7 @@ Yes. The mobile app is built with React Native and Expo and runs natively on And
 
 ## 8. What is the MCP server?
 
-The MCP (Model Context Protocol) server gives AI assistants like Claude, ChatGPT, and Cursor direct access to your notes. It exposes 22 tools for reading, writing, searching, and managing your vault. Install it with `npx -y noteriv-mcp` and connect it to any MCP-compatible AI assistant. See the [MCP Server](./mcp/) documentation for setup instructions.
+The MCP (Model Context Protocol) server gives AI assistants like Claude, ChatGPT, and Cursor direct access to your notes. It exposes 33 tools for reading, writing, searching, and managing your vault. Install it with `npx -y noteriv-mcp` and connect it to any MCP-compatible AI assistant. See the [MCP Server](./mcp/) documentation for setup instructions.
 
 ## 9. Can I install plugins?
 

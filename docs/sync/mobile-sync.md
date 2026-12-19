@@ -5,6 +5,8 @@ order: 5
 
 # Mobile Sync
 
+For end-to-end encrypted sync with your own Notervv server, see [SelfHost setup](./selfhost-sync.md). You can set up a phone and a computer using the apps’ settings screens. The desktop app has it since 4.3.0; the phone app gets it in its next release.
+
 The Noteriv mobile app (iOS and Android, built with React Native and Expo) supports vault synchronization with GitHub, GitLab, Gitea, and Forgejo repositories, and with a WebDAV server (since 1.2.0, see [WebDAV Sync](#webdav-sync)). Most of this page is about the Git providers.
 
 Since mobile platforms do not have a `git` binary available, the app communicates directly with each provider's REST API to push and pull files. The experience is designed to feel seamless: configure a repository once, then sync it in the background.
