@@ -19,7 +19,8 @@ interface FileEntry {
 interface SidebarProps {
   vault: Vault | null;
   currentFile: string | null;
-  onFileSelect: (filePath: string) => void;
+  /** Open a file: in a new tab whatever the settings say (a middle click), or as a note just made. */
+  onFileSelect: (filePath: string, how?: { newTab?: boolean; newNote?: boolean }) => void;
   onFileDelete: (filePath: string) => void;
   onFileRename: (oldPath: string, newPath: string) => void;
   onMoveFile: (sourcePath: string, destDir: string) => void;
@@ -124,7 +125,7 @@ function FolderItem({
   depth: number;
   parentDir: string;
   currentFile: string | null;
-  onFileSelect: (path: string) => void;
+  onFileSelect: (path: string, how?: { newTab?: boolean; newNote?: boolean }) => void;
   expandedFolders: string[];
   onToggleFolder: (path: string) => void;
   onContextMenu: (e: React.MouseEvent, entry: FileEntry, parentDir: string) => void;
@@ -257,6 +258,15 @@ function FolderItem({
       >
         <button
           onClick={(e) => toggle(e)}
+          // A middle click opens a file in a new tab, whatever "Open notes
+          // in" says (issue 98). The press is held back so nothing scrolls,
+          // and the app's guard keeps the primary selection from pasting.
+          onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+          onMouseUp={(e) => {
+            if (e.button !== 1 || entry.isDirectory) return;
+            e.preventDefault();
+            onFileSelect(entry.path, { newTab: true });
+          }}
           onContextMenu={(e) => onContextMenu(e, entry, parentDir)}
           className={`${rowClass}${isSelected ? " sb-selected" : ""}`}
           style={{ paddingLeft: `${indent}px` }}
@@ -871,7 +881,7 @@ export default function Sidebar({
       onExpandedFoldersChange([...expandedFolders, dirPath]);
     }
     await refreshEntries();
-    onFileSelect(filePath);
+    onFileSelect(filePath, { newNote: true });
     setRenamingPath(filePath);
     setRenameValue(name.replace(/\.(md|markdown)$/i, ""));
   }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, onFileSelect, newNoteText]);

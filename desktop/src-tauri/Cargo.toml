@@ -38,7 +38,8 @@ notify-debouncer-mini = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 tiny_http = "0.12"
 
-# (No OS keyring — see src/auth.rs for rationale. Disk-only matches Electron.)
+# Git retains its existing token store. SelfHost keys use the system credential store.
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
 # Encoding helpers
 atomicwrites = "0.4"
@@ -81,6 +82,9 @@ flate2 = { version = "1.1", default-features = false, features = ["rust_backend"
 html5ever = "0.29"
 
 # Sync encryption
+ring = "0.17"
+hex = "0.4"
+unicode-normalization = "0.1"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 zeroize = "1"

@@ -18,6 +18,7 @@
  */
 
 import { DEFAULT_SETTINGS, type AppSettings } from "./settings";
+import { isVaultThemeKey, pickVaultTheme } from "./vault-theme-settings";
 
 export const VAULT_SYNC_KEYS = ["extraSyncProvider", "folderSync", "webdavSync", "syncFilter"] as const;
 
@@ -63,7 +64,7 @@ export function vaultSyncFrom(stored: StoredSettings, vaultId: string): VaultSyn
 
   const provider = entry.extraSyncProvider;
   return {
-    extraSyncProvider: provider === "folder" || provider === "webdav" ? provider : "none",
+    extraSyncProvider: provider === "folder" || provider === "webdav" || provider === "selfhost" ? provider : "none",
     folderSync: { ...none.folderSync, ...(isObject(entry.folderSync) ? entry.folderSync : {}) } as VaultSyncSettings["folderSync"],
     webdavSync: { ...none.webdavSync, ...(isObject(entry.webdavSync) ? entry.webdavSync : {}) } as VaultSyncSettings["webdavSync"],
     syncFilter: { ...none.syncFilter, ...(isObject(entry.syncFilter) ? entry.syncFilter : {}) } as VaultSyncSettings["syncFilter"],
@@ -81,9 +82,12 @@ export function withVaultSync(settings: AppSettings, sync: VaultSyncSettings | n
 
 /**
  * What to write to the settings file. Every setting but the four sync
- * settings goes to the top level, as it always has. The four go under the
- * vault they were shown for. With `vaultId` null they are not written at
- * all: they were not a vault's, so they must not replace one's.
+ * settings and the four theme settings goes to the top level, as it always
+ * has. Those go under the vault they were shown for (`vaultSync`,
+ * `vaultTheme`). With `vaultId` null they are not written at all: they were
+ * not a vault's, so they must not replace one's. The theme is written at the
+ * top level only with no vault open at all (`noVaultOpen`): that one is the
+ * theme of every vault that has none of its own.
  *
  * Only the app's own settings are taken from `settings`. It is made from the
  * whole file as it was when the app started, so it also carries that old
@@ -93,16 +97,20 @@ export function withVaultSync(settings: AppSettings, sync: VaultSyncSettings | n
 export function settingsToStore(
   stored: StoredSettings,
   settings: AppSettings,
-  vaultId: string | null
+  vaultId: string | null,
+  noVaultOpen = false
 ): StoredSettings {
   const from = settings as unknown as StoredSettings;
   const rest: StoredSettings = {};
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (!(VAULT_SYNC_KEYS as readonly string[]).includes(key) && key in from) rest[key] = from[key];
+    if ((VAULT_SYNC_KEYS as readonly string[]).includes(key) || !(key in from)) continue;
+    if (isVaultThemeKey(key) && !noVaultOpen) continue;
+    rest[key] = from[key];
   }
   const next: StoredSettings = { ...stored, ...rest };
   if (vaultId) {
     next.vaultSync = { ...(isObject(stored.vaultSync) ? stored.vaultSync : {}), [vaultId]: pickVaultSync(settings) };
+    next.vaultTheme = { ...(isObject(stored.vaultTheme) ? stored.vaultTheme : {}), [vaultId]: pickVaultTheme(settings) };
   }
   return next;
 }

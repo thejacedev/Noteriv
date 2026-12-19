@@ -49,7 +49,15 @@ pub async fn vault_update(args: UpdateVaultInput) -> Option<Vault> {
 }
 
 #[tauri::command]
-pub async fn vault_delete(app: AppHandle, id: String) -> bool {
+pub async fn vault_delete(app: AppHandle, id: String, force: Option<bool>) -> Result<bool, String> {
+    // A vault's saved SelfHost key goes with it. When the credential store
+    // can't be reached, the app asks first and `force` leaves the key there.
+    if let Err(e) = crate::selfhost::selfhost_disconnect(id.clone()).await {
+        if force != Some(true) {
+            return Err(e);
+        }
+        crate::selfhost::forget(&id).await;
+    }
     let _ = crate::auth::remove_token(&id);
     let ok = store::delete_vault(&id);
     // Also restart watcher so we don't leave it pointing at a deleted vault.
@@ -63,7 +71,7 @@ pub async fn vault_delete(app: AppHandle, id: String) -> bool {
             None => w.stop(),
         }
     }
-    ok
+    Ok(ok)
 }
 
 #[tauri::command]

@@ -19,6 +19,7 @@ mod menu;
 mod paths;
 mod scope;
 mod search;
+mod selfhost;
 mod shim;
 mod store;
 mod sync_crypto;
@@ -200,6 +201,13 @@ pub fn run() {
             // sync providers
             commands_sync::sync_run,
             commands_sync::sync_test,
+            selfhost::selfhost_info,
+            selfhost::selfhost_generate,
+            selfhost::selfhost_link,
+            selfhost::selfhost_disconnect,
+            selfhost::selfhost_reveal,
+            selfhost::selfhost_history,
+            selfhost::selfhost_restore,
             // clipper
             commands_misc::clipper_get_port,
             commands_misc::clipper_set_enabled,

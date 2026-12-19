@@ -12,7 +12,8 @@
   min-width: 220px;
   max-width: 320px;
   height: 100%;
-  background: var(--bg-primary);
+  /* The same as every other right side panel (issue 93). */
+  background: var(--bg-secondary);
   border-left: 1px solid var(--border);
 }
 

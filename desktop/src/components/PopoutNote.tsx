@@ -11,6 +11,7 @@ import { hasProperties } from "@/lib/frontmatter-block";
 import { changeBetween } from "@/lib/replace-document";
 import { applySettings, mergeSettings } from "@/lib/settings";
 import { applyThemeById } from "@/lib/theme-utils";
+import { vaultThemeFrom, withVaultTheme } from "@/lib/vault-theme-settings";
 import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
 import { setVaultPrefs } from "@/lib/vault-prefs";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
@@ -82,8 +83,10 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     void (async () => {
       const api = window.electronAPI;
       if (!api) return;
-      const settings = mergeSettings(await api.loadSettings());
+      const stored = await api.loadSettings();
       const vault = await api.getActiveVault();
+      // The vault's own theme (issue 94), as in the main window.
+      const settings = withVaultTheme(mergeSettings(stored), vaultThemeFrom(stored, vault?.id));
       if (cancelled) return;
       applySettings(settings);
       datePropertiesRef.current = settings.dateProperties;

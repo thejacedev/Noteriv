@@ -13,6 +13,24 @@ export type HotkeyAction =
   // Navigation
   | "nextTab"
   | "prevTab"
+  | "goToTab1"
+  | "goToTab2"
+  | "goToTab3"
+  | "goToTab4"
+  | "goToTab5"
+  | "goToTab6"
+  | "goToTab7"
+  | "goToTab8"
+  | "goToTab9"
+  | "switchToVault1"
+  | "switchToVault2"
+  | "switchToVault3"
+  | "switchToVault4"
+  | "switchToVault5"
+  | "switchToVault6"
+  | "switchToVault7"
+  | "switchToVault8"
+  | "switchToVault9"
   | "quickOpen"
   | "commandPalette"
   // Search
@@ -112,6 +130,8 @@ export interface HotkeyBinding {
   keys: string; // e.g. "Ctrl+S", "Ctrl+Shift+F"
   category: string;
 }
+
+const NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 /** Default keybindings */
 export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
@@ -234,7 +254,33 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "unfoldAll", label: "Unfold All Headings and Lists", keys: "", category: "View" },
   // Knowledge
   { action: "knowledgeIngest", label: "Knowledge: Ingest Source", keys: "", category: "Knowledge" },
+  // Tabs and vaults by number (issues 95, 96). They come last, so a key a
+  // user had already given to another action keeps doing that.
+  ...NUMBERS.map((n): HotkeyBinding => ({
+    action: `goToTab${n}`,
+    label: `Go to Tab ${n}`,
+    keys: `Ctrl+${n}`,
+    category: "Navigation",
+  })),
+  ...NUMBERS.map((n): HotkeyBinding => ({
+    action: `switchToVault${n}`,
+    label: `Switch to Vault ${n}`,
+    keys: `Ctrl+Alt+${n}`,
+    category: "Navigation",
+  })),
 ];
+
+/** The tab a "Go to Tab" action goes to, counted from 1; null for other actions. */
+export function tabNumberOf(action: HotkeyAction): number | null {
+  const match = /^goToTab([1-9])$/.exec(action);
+  return match ? Number(match[1]) : null;
+}
+
+/** The vault a "Switch to Vault" action switches to, counted from 1; null for other actions. */
+export function vaultNumberOf(action: HotkeyAction): number | null {
+  const match = /^switchToVault([1-9])$/.exec(action);
+  return match ? Number(match[1]) : null;
+}
 
 /**
  * Parse a key combo string like "Ctrl+Shift+F" and check if
@@ -269,6 +315,31 @@ export function isAppHotkey(e: KeyboardEvent): boolean {
   );
 }
 
+/**
+ * The key of a key press, lower case, as a binding names it: "a", "1",
+ * "tab", "space", "f11". `e.key` is what the key types, so a letter is the
+ * one on the user's own keyboard layout. Three keys are also known by where
+ * they are (`e.code`):
+ *
+ * - Space: `e.key` is " ", which a binding writes as "Space" (issue 91).
+ * - Tab: WebKitGTK gives Ctrl+Shift+Tab an `e.key` of "Unidentified" on
+ *   Linux (issue 97), which no binding can name.
+ * - The digits: on a French keyboard the key marked 1 types "&", and on a
+ *   Mac Option changes what it types. Not with Ctrl and Alt both held: on
+ *   Windows that is how AltGr arrives, and AltGr+7 is how a German keyboard
+ *   types "{". That press must type its character, not switch vaults; a
+ *   Ctrl+Alt+7 that types nothing still has "7" as its `e.key`.
+ */
+function pressedKeys(e: KeyboardEvent): string[] {
+  const key = e.key.toLowerCase();
+  const keys = [key === " " ? "space" : key];
+  const code = e.code ?? "";
+  if (code === "Space") keys.push("space");
+  else if (code === "Tab") keys.push("tab");
+  else if (/^Digit[0-9]$/.test(code) && !(e.ctrlKey && e.altKey)) keys.push(code.slice(5));
+  return keys;
+}
+
 export function matchesHotkey(e: KeyboardEvent, keys: string): boolean {
   const parts = keys.toLowerCase().split("+").map((p) => p.trim());
   const needCtrl = parts.includes("ctrl") || parts.includes("cmd");
@@ -285,11 +356,7 @@ export function matchesHotkey(e: KeyboardEvent, keys: string): boolean {
   if (needShift !== e.shiftKey) return false;
   if (needAlt !== e.altKey) return false;
 
-  // Normalize the key
-  const eventKey = e.key.toLowerCase();
-  if (key === "tab") return eventKey === "tab";
-  if (key === ",") return eventKey === ",";
-  return eventKey === key;
+  return pressedKeys(e).includes(key);
 }
 
 /**
@@ -320,9 +387,15 @@ export function eventToKeyString(e: KeyboardEvent): string | null {
   if (e.shiftKey) parts.push("Shift");
   if (e.altKey) parts.push("Alt");
 
-  // Normalize key name
+  // Normalize key name. A key with no name (Ctrl+Shift+Tab on Linux, issue
+  // 97) is named by where it is, when that is a key a binding can name.
   let keyName = key;
-  if (key === " ") keyName = "Space";
+  if (key === "Unidentified" || key === "Dead") {
+    if (e.code === "Tab" || e.code === "Space") keyName = e.code;
+    else if (/^Key[A-Z]$/.test(e.code)) keyName = e.code.slice(3);
+    else if (/^Digit[0-9]$/.test(e.code)) keyName = e.code.slice(5);
+    else return null;
+  } else if (key === " ") keyName = "Space";
   else if (key.length === 1) keyName = key.toUpperCase();
   else if (key === "ArrowUp") keyName = "Up";
   else if (key === "ArrowDown") keyName = "Down";
@@ -337,10 +410,20 @@ export function eventToKeyString(e: KeyboardEvent): string | null {
 export function mergeHotkeys(
   saved: Partial<Record<HotkeyAction, string>>
 ): HotkeyBinding[] {
-  return DEFAULT_HOTKEYS.map((def) => ({
-    ...def,
-    keys: saved[def.action] ?? def.keys,
-  }));
+  // The keys the user gave actions themselves. A number key added in 4.3.0
+  // that one of them already uses is left unbound, so it does not take the
+  // key away from what it did before.
+  const taken = new Set(
+    Object.values(saved)
+      .filter((keys): keys is string => !!keys)
+      .map((keys) => keys.toLowerCase())
+  );
+  return DEFAULT_HOTKEYS.map((def) => {
+    const own = saved[def.action];
+    if (own !== undefined) return { ...def, keys: own };
+    const yields = (tabNumberOf(def.action) || vaultNumberOf(def.action)) && taken.has(def.keys.toLowerCase());
+    return { ...def, keys: yields ? "" : def.keys };
+  });
 }
 
 /** Extract just the action→keys map for saving */

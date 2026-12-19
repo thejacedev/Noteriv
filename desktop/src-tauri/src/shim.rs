@@ -140,7 +140,7 @@ pub const SHIM_JS: &str = r#"
       createVault: function (data) { return invoke("vault_create", { data: data }); },
       homeFolder: function () { return invoke("vault_home_folder"); },
       updateVault: function (id, updates) { return invoke("vault_update", { args: { id: id, updates: updates } }); },
-      deleteVault: function (id) { return invoke("vault_delete", { id: id }); },
+      deleteVault: function (id, force) { return invoke("vault_delete", { id: id, force: force === true }); },
       setActiveVault: function (id) { return invoke("vault_set_active", { id: id }); },
 
       // ---- auth
@@ -233,6 +233,13 @@ pub const SHIM_JS: &str = r#"
       syncProviderSync: function (vaultPath, providerType, config) {
         return invoke("sync_run", { args: { vaultPath: vaultPath, providerType: providerType, config: config } });
       },
+      selfHostInfo: function (id) { return invoke("selfhost_info", { id: id }); },
+      selfHostGenerate: function (device) { return invoke("selfhost_generate", { device: device }); },
+      selfHostLink: function (args) { return invoke("selfhost_link", { args: args }); },
+      selfHostDisconnect: function (id) { return invoke("selfhost_disconnect", { id: id }); },
+      selfHostReveal: function (id) { return invoke("selfhost_reveal", { id: id }); },
+      selfHostHistory: function (id, before) { return invoke("selfhost_history", { id: id, before: before || null }); },
+      selfHostRestore: function (id, revision) { return invoke("selfhost_restore", { id: id, revision: revision }); },
       syncProviderTest: function (providerType, config, vaultPath) {
         return invoke("sync_test", { args: { providerType: providerType, config: config, vaultPath: vaultPath || null } });
       },

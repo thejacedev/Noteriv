@@ -18,7 +18,8 @@ interface BookmarksPanelProps {
   vaultPath: string;
   currentFile: string | null;
   /** Open what a bookmark points at. */
-  onOpen: (bookmark: Bookmark) => void;
+  /** Open what a bookmark points to; `newTab` for a middle click (issue 98). */
+  onOpen: (bookmark: Bookmark, newTab?: boolean) => void;
   onChange: (store: BookmarkStore) => void;
   visible: boolean;
   onClose?: () => void;
@@ -67,6 +68,12 @@ export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, 
         key={`${bookmark.kind}:${bookmark.target}`}
         className={`bm-item ${isActive ? "bm-item-active" : ""}`}
         onClick={() => onOpen(bookmark)}
+        onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onMouseUp={(e) => {
+          if (e.button !== 1 || (bookmark.kind !== "file" && bookmark.kind !== "heading")) return;
+          e.preventDefault();
+          onOpen(bookmark, true);
+        }}
         title={bookmark.target}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="bm-star" aria-hidden="true">

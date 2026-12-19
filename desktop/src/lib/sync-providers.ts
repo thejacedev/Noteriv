@@ -1,4 +1,4 @@
-export type SyncProviderType = "none" | "folder" | "webdav";
+export type SyncProviderType = "none" | "folder" | "webdav" | "selfhost";
 
 export interface FolderSyncConfig {
   targetPath: string;
@@ -50,7 +50,10 @@ export function providerConfig(settings: {
   folderSync: FolderSyncConfig;
   webdavSync: WebDAVSyncConfig;
   syncFilter: SyncFilterSettings;
-}): Record<string, unknown> | null {
+}, vaultId?: string): Record<string, unknown> | null {
+  // Only the identifier crosses the bridge for a linked vault. The native
+  // client checks its registered path and retrieves its own credentials.
+  if (settings.extraSyncProvider === "selfhost") return vaultId ? { vaultId } : null;
   const filter = syncFilterConfig(settings.syncFilter);
   if (settings.extraSyncProvider === "folder") return { ...settings.folderSync, filter };
   if (settings.extraSyncProvider === "webdav") {
@@ -86,6 +89,7 @@ export interface SyncProviderInfo {
   description: string;
 }
 
+// SelfHost has its own connection form and cannot be combined with Git.
 export const SYNC_PROVIDERS: SyncProviderInfo[] = [
   {
     type: "none",

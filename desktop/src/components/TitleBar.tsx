@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { tabsInShownOrder } from "@/lib/tab-order";
 import VaultSwitcher from "./VaultSwitcher";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { TAB_DRAG } from "@/lib/drag-kinds";
@@ -124,14 +125,9 @@ export default function TitleBar({
   const isWindows = platform === "win32";
   const displayedPath = activeTab || activeVault?.path || "Noteriv";
 
-  // Sort tabs: pinned first, then unpinned (preserving relative order within each group)
-  const sortedTabs = [...tabs].sort((a, b) => {
-    const aPinned = pinnedTabs.has(a.filePath);
-    const bPinned = pinnedTabs.has(b.filePath);
-    if (aPinned && !bPinned) return -1;
-    if (!aPinned && bPinned) return 1;
-    return 0;
-  });
+  // Pinned first, then unpinned, each in its own order. The tab keys count
+  // tabs the same way.
+  const sortedTabs = tabsInShownOrder(tabs, pinnedTabs);
 
   const handleTabContextMenu = useCallback((e: React.MouseEvent, filePath: string) => {
     e.preventDefault();

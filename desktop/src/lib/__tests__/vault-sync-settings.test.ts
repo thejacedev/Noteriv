@@ -139,7 +139,9 @@ describe("settingsToStore", () => {
     const next = settingsToStore({}, withVaultSync(DEFAULT_SETTINGS, workSync), "work");
     expect(next.vaultSync).toEqual({ work: workSync });
     expect("extraSyncProvider" in next).toBe(false);
-    expect(next.theme).toBe(DEFAULT_SETTINGS.theme);
+    // The theme is the vault's own since 4.3.0 (issue 94).
+    expect("theme" in next).toBe(false);
+    expect((next.vaultTheme as Record<string, { theme: string }>).work.theme).toBe(DEFAULT_SETTINGS.theme);
   });
 
   it("round-trips: what is stored for a vault is what is shown for it again", () => {

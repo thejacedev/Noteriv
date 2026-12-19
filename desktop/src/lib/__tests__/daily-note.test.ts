@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyNoteFolder, dailyNoteText } from "../daily-note";
+import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "../daily-note";
 
 describe("dailyNoteFolder", () => {
   it("is the folder the settings name, inside the vault", () => {
@@ -43,5 +43,27 @@ describe("dailyNoteText", () => {
 
   it("keeps an empty template empty", () => {
     expect(dailyNoteText("2026-12-17", "", now)).toBe("");
+  });
+});
+
+describe("dailyTemplateName (issue 99)", () => {
+  // 2026-12-21 is a Monday; "now" is another day, to show the note's own day counts.
+  const now = new Date(2026, 11, 19, 9, 30);
+
+  it("fills in the note's own weekday, as {{dddd}} and as {{weekday}}", () => {
+    expect(dailyTemplateName("Templates/{{dddd}}", "2026-12-21", now)).toBe("Templates/Monday");
+    expect(dailyTemplateName("Templates/{{weekday}}", "2026-12-21", now)).toBe("Templates/Monday");
+    expect(dailyTemplateName("Templates/{{ dddd }}", "2026-12-20", now)).toBe("Templates/Sunday");
+  });
+
+  it("fills in the other day variables", () => {
+    expect(dailyTemplateName("T/{{year}}/{{month}}/{{DATE}}", "2026-12-21", now)).toBe("T/2026/December/2026-12-21");
+  });
+
+  it("leaves a name without variables, and unknown ones, as they are", () => {
+    expect(dailyTemplateName("Templates/Daily", "2026-12-21", now)).toBe("Templates/Daily");
+    expect(dailyTemplateName("Templates/{{DDDD}}", "2026-12-21", now)).toBe("Templates/{{DDDD}}");
+    expect(dailyTemplateName("Templates/{{time}}", "2026-12-21", now)).toBe("Templates/{{time}}");
+    expect(dailyTemplateName("", "2026-12-21", now)).toBe("");
   });
 });

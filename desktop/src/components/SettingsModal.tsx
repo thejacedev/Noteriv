@@ -25,6 +25,7 @@ import {
   providerConfig,
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
+import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
 import PluginMount from "@/components/PluginMount";
@@ -84,7 +85,7 @@ function gitHostInfo(url: string): GitHostInfo {
   return { isGitHub, tokenPageUrl };
 }
 
-interface SettingsModalProps {
+interface SettingsModalProps extends SelfHostControls {
   /** Asked before the restart that installs an update; false keeps Noteriv as it is. */
   beforeRestart?: () => Promise<boolean>;
   settings: AppSettings;
@@ -104,6 +105,9 @@ interface SettingsModalProps {
 
 export default function SettingsModal({
   beforeRestart,
+  selfHostStatus,
+  onSelfHostChange,
+  onSelfHostSync,
   settings,
   hotkeys,
   platform,
@@ -159,8 +163,11 @@ export default function SettingsModal({
           hotkeys.map((h) => {
             if (h.action === recording) return { ...h, keys: combo };
             if (conflict && h.action === conflict.action) {
+              // The action that had the key goes back to its own default,
+              // or to none when that default is this very key.
               const def = DEFAULT_HOTKEYS.find((d) => d.action === h.action);
-              return { ...h, keys: def?.keys ?? "" };
+              const back = def?.keys ?? "";
+              return { ...h, keys: back.toLowerCase() === combo.toLowerCase() ? "" : back };
             }
             return h;
           })
@@ -229,6 +236,19 @@ export default function SettingsModal({
       <Row label="Use [[Wikilinks]]" desc="Turn off to write new links as [text](path.md), which other markdown apps read too.">
         <Toggle checked={settings.useWikilinks} onChange={(v) => update({ useWikilinks: v })} />
       </Row>
+      <Row
+        label="Open notes in"
+        desc="Where a note opens when you click it, follow a link or make a new one. A pinned tab is never replaced. A middle click always opens a new tab."
+      >
+        <select
+          className="st-select"
+          value={settings.openNotesIn}
+          onChange={(e) => update({ openNotesIn: e.target.value as AppSettings["openNotesIn"] })}
+        >
+          <option value="newTab">A new tab</option>
+          <option value="currentTab">The current tab</option>
+        </select>
+      </Row>
       <Row label="New notes go" desc="Where a new note is created.">
         <select
           className="st-select"
@@ -290,7 +310,7 @@ export default function SettingsModal({
           onChange={(e) => update({ dailyNoteFolder: e.target.value })}
         />
       </Row>
-      <Row label="Template for daily notes" desc="A note inside the vault whose text a new daily note starts with, such as Templates/Daily. {{date}}, {{weekday}}, {{month}} and {{year}} are the note's own day. Leave it empty for a heading with the date.">
+      <Row label="Template for daily notes" desc="A note inside the vault whose text a new daily note starts with, such as Templates/Daily. {{date}}, {{weekday}}, {{month}} and {{year}} are the note's own day, in the note and in this name: Templates/{{weekday}} or Templates/{{dddd}} picks Templates/Monday on a Monday. Leave it empty for a heading with the date.">
         <input
           className="st-text-input"
           type="text"
@@ -374,6 +394,12 @@ export default function SettingsModal({
         desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets its modified property. Notes are not changed until you save them."
       >
         <Toggle checked={settings.dateProperties} onChange={(v) => update({ dateProperties: v })} />
+      </Row>
+      <Row
+        label="Keep note bookmarks in the notes"
+        desc="A bookmarked note gets favorite: true in its properties, and the Bookmarks pane lists every note that has it, so a bookmark goes wherever its note goes. Taking the bookmark away sets it to false. Folders, searches and headings stay in the vault's bookmark list."
+      >
+        <Toggle checked={settings.bookmarksInNotes} onChange={(v) => update({ bookmarksInNotes: v })} />
       </Row>
       <Row
         label="Open web links in the reader"
@@ -936,6 +962,7 @@ export default function SettingsModal({
   };
 
   const renderSync = () => {
+    const selfHost = settings.extraSyncProvider === "selfhost";
     const isConnected = hasToken || !!ghUser?.valid;
     const showTokenInput = !isConnected || editingToken;
     const remoteDirty = (vault?.gitRemote || "") !== remoteUrl.trim();
@@ -943,6 +970,21 @@ export default function SettingsModal({
 
     return (
     <div className="st-section">
+      {vault && (
+        <>
+          <SelfHostSettings
+            key={vault.id}
+            vault={vault}
+            enabled={selfHost}
+            blocked={!!vault.gitRemote || (!selfHost && settings.extraSyncProvider !== "none")}
+            selfHostStatus={selfHostStatus}
+            onSelfHostChange={onSelfHostChange}
+            onSelfHostSync={onSelfHostSync}
+          />
+          <div className="st-divider" />
+        </>
+      )}
+      {!selfHost && <>
       <div className="st-group-label">Git Repository</div>
       {!vault ? (
         <div className="st-row-desc" style={{ padding: "8px 0" }}>
@@ -1078,7 +1120,8 @@ export default function SettingsModal({
       )}
 
       <div className="st-divider" />
-      <div className="st-group-label">Git Sync</div>
+      </>}
+      <div className="st-group-label">{selfHost ? "Sync schedule" : "Git Sync"}</div>
       <Row label="Auto sync interval" desc="Periodically sync in the background.">
         <select
           className="st-select"
@@ -1093,9 +1136,10 @@ export default function SettingsModal({
       <Row label="Sync on save" desc="Sync every time you manually save a file.">
         <Toggle checked={settings.syncOnSave} onChange={(v) => update({ syncOnSave: v })} />
       </Row>
-      <Row label="Pull on open" desc="Fetch the latest changes from remote when opening a vault.">
+      <Row label={selfHost ? "Sync on open" : "Pull on open"} desc={selfHost ? "Sync linked SelfHost vaults when Noteriv opens." : "Fetch the latest changes from remote when opening a vault."}>
         <Toggle checked={settings.pullOnOpen} onChange={(v) => update({ pullOnOpen: v })} />
       </Row>
+      {!selfHost && <>
       <Row label="Commit message" desc="Template for sync commits. Use {date}, {time}, {count}.">
         <input
           type="text"
@@ -1267,6 +1311,7 @@ export default function SettingsModal({
           )}
         </div>
       )}
+      </>}
     </div>
     );
   };

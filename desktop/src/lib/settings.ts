@@ -17,7 +17,7 @@ export interface AppSettings {
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
   commitMessageFormat: string; // template: {date}, {time}, {count}
-  extraSyncProvider: "none" | "folder" | "webdav";
+  extraSyncProvider: import("./sync-providers").SyncProviderType;
   folderSync: { targetPath: string; direction: "push" | "pull" | "both" };
   webdavSync: { url: string; username: string; password: string; remotePath: string; encryptionPassword?: string };
   /** What the cloud folder and WebDAV sync carry. The same choice applies to both sides. */
@@ -53,6 +53,17 @@ export interface AppSettings {
   interfaceZoom: number;
   /** Hide the tab bar until two or more tabs are open (issue 89). */
   hideSingleTabBar: boolean;
+  /**
+   * Where a note opens from a click, a link or a search: in a tab of its
+   * own, or in place of the open note (issue 90). A middle click and the
+   * tab bar's + button always open a new tab.
+   */
+  openNotesIn: "newTab" | "currentTab";
+  /**
+   * A bookmarked note carries `favorite: true` in its properties, and the
+   * Bookmarks pane lists the notes that do (issue 92). See `bookmarks-in-notes.ts`.
+   */
+  bookmarksInNotes: boolean;
   /** The folder inside the vault for daily notes. Empty: the top of the vault. */
   dailyNoteFolder: string;
   /** A note inside the vault whose text a new daily note starts with. Empty: a heading with the date. */
@@ -121,6 +132,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uniqueNoteTemplate: "",
   interfaceZoom: 100,
   hideSingleTabBar: false,
+  openNotesIn: "newTab",
+  bookmarksInNotes: false,
   dailyNoteFolder: "Daily",
   dailyNoteTemplate: "",
   attachmentFolder: "attachments",

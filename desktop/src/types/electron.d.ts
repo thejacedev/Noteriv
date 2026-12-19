@@ -71,6 +71,18 @@ interface WorkspaceState {
   bookmarksPane?: "open" | "closed"; // the bookmarks pane, once opened or closed by hand
 }
 
+interface SelfHostInfo {
+  url: string;
+  revision: number | null;
+  sessionOnly: boolean;
+  needsUnlock: boolean;
+}
+
+interface SelfHostRevision {
+  revision: number;
+  created: number;
+}
+
 interface ElectronAPI {
   // Window controls
   windowMinimize: () => Promise<void>;
@@ -200,7 +212,8 @@ interface ElectronAPI {
   /** The user's home folder, or null when the system does not say. */
   homeFolder: () => Promise<string | null>;
   updateVault: (id: string, updates: Partial<Vault>) => Promise<Vault | null>;
-  deleteVault: (id: string) => Promise<boolean>;
+  /** Rejects when the vault's saved SelfHost key can't be removed; `force` removes the vault anyway. */
+  deleteVault: (id: string, force?: boolean) => Promise<boolean>;
   setActiveVault: (id: string) => Promise<Vault | null>;
 
   // GitHub auth
@@ -295,8 +308,18 @@ interface ElectronAPI {
   onUpdaterUpdateDownloaded: (callback: (data: { version: string }) => void) => () => void;
   onUpdaterError: (callback: (data: { message: string }) => void) => () => void;
 
-  // Sync providers (folder, webdav, s3)
+  // SelfHost secrets never go through settings, workspace or plugin storage.
+  selfHostInfo: (id: string) => Promise<SelfHostInfo | null>;
+  selfHostGenerate: (device: boolean) => Promise<[secret: string, hash: string]>;
+  selfHostLink: (args: { vaultId: string; url: string; token: string; key: string; create: boolean; remember: boolean }) => Promise<SelfHostInfo>;
+  selfHostDisconnect: (id: string) => Promise<void>;
+  selfHostReveal: (id: string) => Promise<string | null>;
+  selfHostHistory: (id: string, before?: number) => Promise<SelfHostRevision[]>;
+  selfHostRestore: (id: string, revision: number) => Promise<string | null>;
+
+  // Sync providers
   syncProviderSync: (vaultPath: string, providerType: string, config: Record<string, any>) => Promise<{
+    revision?: number;
     pushed: number;
     pulled: number;
     deleted: number;

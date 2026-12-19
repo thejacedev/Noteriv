@@ -13,6 +13,7 @@ import SettingsModal from "@/components/SettingsModal";
 import QuickOpen from "@/components/QuickOpen";
 import VaultSearch from "@/components/VaultSearch";
 import CommandPalette from "@/components/CommandPalette";
+import { neighbourTab, tabsInShownOrder } from "@/lib/tab-order";
 import OutlinePanel from "@/components/OutlinePanel";
 import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
@@ -43,7 +44,16 @@ import {
   type Layout,
   type LayoutStore,
 } from "@/lib/workspaces";
-import { parsePropertyTypes, serializePropertyTypes, type PropertyType } from "@/lib/properties";
+import { hasInvalidProperties, parsePropertyTypes, readProperties, serializePropertyTypes, setProperty, type PropertyType } from "@/lib/properties";
+import {
+  FAVORITE_PROPERTY,
+  bookmarksWithFavorites,
+  canHoldFavorite,
+  favoriteKey,
+  favoriteValue,
+  listAfterPaneChange,
+  type NoteFavorites,
+} from "@/lib/bookmarks-in-notes";
 import { frontmatterLineCount, hasProperties } from "@/lib/frontmatter-block";
 import NoteComposer from "@/components/NoteComposer";
 import FileRecovery from "@/components/FileRecovery";
@@ -94,6 +104,8 @@ import {
   HotkeyAction,
   DEFAULT_HOTKEYS,
   matchesHotkey,
+  tabNumberOf,
+  vaultNumberOf,
   mergeHotkeys,
   hotkeysToPersist,
   EDITOR_NATIVE_ACTIONS,
@@ -107,6 +119,7 @@ import {
   formatCommitMessage,
 } from "@/lib/settings";
 import { autoSyncApplies, providerConfig } from "@/lib/sync-providers";
+import { backgroundSelfHostVaults, selfHostError, selfHostSummary, type SelfHostStatus } from "@/lib/selfhost";
 import {
   pickVaultSync,
   settingsToStore,
@@ -114,6 +127,7 @@ import {
   withVaultSync,
   type VaultSyncSettings,
 } from "@/lib/vault-sync-settings";
+import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
 import { addConflicts, conflictsFor, dismissConflicts, removeConflictCopy, splitPath, type SyncConflict } from "@/lib/sync-conflicts";
 import SyncConflictNotice from "@/components/SyncConflictNotice";
 import {
@@ -153,7 +167,7 @@ import type { KnowledgeSourcePreset } from "@/components/KnowledgeIngest";
 import type { EditorView } from "@codemirror/view";
 import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
 import { copySelection, deleteSelection, pasteText, selectWholeNote } from "@/lib/editor-clipboard";
-import { dailyNoteFolder, dailyNoteText } from "@/lib/daily-note";
+import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "@/lib/daily-note";
 import { DEFAULT_ZOOM, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
@@ -241,6 +255,17 @@ async function writeTabGuarded(tab: TabState, content: string) {
  * count: `savedContent` is the file as it is on disk and `content` is the
  * editor's text, which has "\n" for every line break.
  */
+/** How `openFile` opens a note. */
+interface OpenHow {
+  /** In a tab of its own, whatever "Open notes in" says: a middle click, the tab bar's + button. */
+  newTab?: boolean;
+  /** The note was just made, so it opens for editing (issue 100). */
+  newNote?: boolean;
+}
+
+/** Where a note about to open goes; `settled` is the tab whose changes were dealt with for it. */
+type TabPlacement = { how: "add" } | { how: "cancel" } | { how: "replace"; settled: string };
+
 function isTabDirty(tab: TabState): boolean {
   return !sameText(tab.content, tab.savedContent);
 }
@@ -282,6 +307,13 @@ function askAboutUnsaved(dirty: TabState[]): Promise<DialogChoice> {
 }
 
 const neverChanges = () => () => {};
+
+/**
+ * What each open note's `favorite` property said when its text was last
+ * read, by path, so a note is parsed again only when its text changes
+ * ("Keep note bookmarks in the notes", issue 92).
+ */
+const tabFavoriteCache = new Map<string, { content: string; favorite: boolean | undefined }>();
 
 /**
  * The page is the whole app in the main window, and one note in a pop-out
@@ -390,7 +422,6 @@ function Home() {
   const [showAttachments, setShowAttachments] = useState(false);
   const [showSlidePresentation, setShowSlidePresentation] = useState(false);
   const [bookmarks, setBookmarks] = useState<BookmarkStore>(EMPTY_BOOKMARKS);
-  const showBookmarks = bookmarksPane ?? (bookmarks.items.length > 0 || bookmarks.groups.length > 0);
   // The vault whose bookmarks are loaded: nothing is written back before then.
   const bookmarksLoadedFor = useRef<string | null>(null);
   // The bookmarks file as it is on disk (null when there is none yet).
@@ -513,9 +544,11 @@ function Home() {
   const activeTabRef = useRef<string | null>(null);
 
   // Sync status
-  const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
-  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "error">("idle");
-  const [syncError, setSyncError] = useState<string | null>(null);
+  const [providerLastSync, setLastSyncTime] = useState<Date | null>(null);
+  const [providerStatus, setSyncStatus] = useState<"idle" | "syncing" | "error">("idle");
+  const [providerError, setSyncError] = useState<string | null>(null);
+  const [selfHostRuns, setSelfHostRuns] = useState<Record<string, SelfHostStatus>>({});
+  const selfHostInFlight = useRef(new Set<string>());
   // A short message in the status bar, such as how many links a rename updated.
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const statusNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -524,15 +557,10 @@ function Home() {
     setStatusNote(message);
     statusNoteTimerRef.current = setTimeout(() => setStatusNote(null), 8000);
   }, []);
-  // Bookmark something, or take its bookmark away. With the pane closed by
-  // hand nothing on screen shows that it happened, so a line says so.
-  const toggleBookmark = useCallback((kind: BookmarkKind, target: string) => {
-    if (!target) return;
-    if (bookmarksPane === false) {
-      showStatusNote(hasBookmark(bookmarks, kind, target) ? "Bookmark removed." : "Bookmarked.");
-    }
-    setBookmarks((b) => toggleBookmarkItem(b, kind, target));
-  }, [bookmarks, bookmarksPane, showStatusNote]);
+  // Bookmark something, or take its bookmark away; see `toggleBookmarkNow`
+  // below, which knows what the notes say about theirs (issue 92).
+  const toggleBookmarkRef = useRef<(kind: BookmarkKind, target: string) => void>(() => {});
+  const toggleBookmark = useCallback((kind: BookmarkKind, target: string) => toggleBookmarkRef.current(kind, target), []);
   // Notes that sync kept two versions of, until the notice is dismissed.
   const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([]);
   const [gitChanges, setGitChanges] = useState(0);
@@ -546,14 +574,20 @@ function Home() {
   // the open vault's sync settings in it, and "no sync" until those are read.
   // See `vault-sync-settings.ts`.
   const [appSettings, setSettings] = useState<AppSettings>({ ...DEFAULT_SETTINGS });
-  const [vaultSync, setVaultSync] = useState<{ vaultId: string; sync: VaultSyncSettings } | null>(null);
+  // The open vault's own theme is read with them, at the same time (issue 94).
+  const [vaultSync, setVaultSync] = useState<{ vaultId: string; sync: VaultSyncSettings; theme: VaultThemeSettings } | null>(null);
   const activeVaultId = activeVault?.id ?? null;
   // The vault whose sync settings are the ones in `settings`, when there is one.
   const syncVaultId = vaultSync && vaultSync.vaultId === activeVaultId ? activeVaultId : null;
-  const settings = useMemo(
-    () => withVaultSync(appSettings, vaultSync && vaultSync.vaultId === activeVaultId ? vaultSync.sync : null),
-    [appSettings, vaultSync, activeVaultId]
-  );
+  const settings = useMemo(() => {
+    const own = vaultSync && vaultSync.vaultId === activeVaultId ? vaultSync : null;
+    return withVaultTheme(withVaultSync(appSettings, own?.sync ?? null), own?.theme ?? null);
+  }, [appSettings, vaultSync, activeVaultId]);
+  const usingSelfHost = settings.extraSyncProvider === "selfhost";
+  const selfHostStatus = activeVaultId ? selfHostRuns[activeVaultId] : undefined;
+  const lastSyncTime = usingSelfHost ? selfHostStatus?.lastSync : providerLastSync;
+  const syncStatus = usingSelfHost ? (selfHostStatus?.busy ? "syncing" : selfHostStatus?.error ? "error" : "idle") : providerStatus;
+  const syncError = usingSelfHost ? selfHostStatus?.error : providerError;
 
   // Timers
   const autoSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -572,6 +606,58 @@ function Home() {
     settingsRef.current = settings;
   }, [settings]);
 
+  const favoritesVault = activeVault?.path ?? null;
+  // "Keep note bookmarks in the notes" (issue 92): what each note's
+  // `favorite` property says, read from every note, and from the open notes'
+  // text as it is being edited. Nothing is read while the option is off.
+  const [favoritesTick, setFavoritesTick] = useState(0);
+  const [indexFavorites, setIndexFavorites] = useState<{ vaultPath: string; notes: NoteFavorites } | null>(null);
+  useEffect(() => {
+    if (!settings.bookmarksInNotes || !favoritesVault) return;
+    let current = true;
+    loadVaultIndex(favoritesVault, { fresh: true })
+      .then((notes) => {
+        if (!current) return;
+        const found: NoteFavorites = new Map();
+        for (const note of notes) {
+          if (!canHoldFavorite(note.filePath)) continue;
+          const favorite = favoriteValue(note.properties[FAVORITE_PROPERTY]);
+          if (favorite !== undefined) found.set(favoriteKey(note.filePath), { path: note.filePath, favorite });
+        }
+        setIndexFavorites({ vaultPath: favoritesVault, notes: found });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [settings.bookmarksInNotes, favoritesVault, sidebarRefresh, vaultFilesTick, favoritesTick]);
+  const noteFavorites = useMemo((): NoteFavorites | null => {
+    if (!settings.bookmarksInNotes) return null;
+    const found: NoteFavorites = new Map(indexFavorites && indexFavorites.vaultPath === favoritesVault ? indexFavorites.notes : []);
+    const cache = tabFavoriteCache;
+    for (const tab of tabs) {
+      if (tab.kind || !canHoldFavorite(tab.filePath)) continue;
+      let known = cache.get(tab.filePath);
+      if (!known || known.content !== tab.content) {
+        known = { content: tab.content, favorite: favoriteValue(readProperties(tab.content).find((p) => p.key === FAVORITE_PROPERTY)?.value) };
+        cache.set(tab.filePath, known);
+      }
+      const key = favoriteKey(tab.filePath);
+      if (known.favorite === undefined) found.delete(key);
+      else found.set(key, { path: tab.filePath, favorite: known.favorite });
+    }
+    return found;
+  }, [settings.bookmarksInNotes, indexFavorites, favoritesVault, tabs]);
+  // What the Bookmarks pane shows, and what "is it bookmarked" is asked of.
+  // Only `bookmarks`, the vault's list, is ever written to its file.
+  const shownBookmarks = useMemo(
+    () => (noteFavorites ? bookmarksWithFavorites(bookmarks, noteFavorites) : bookmarks),
+    [bookmarks, noteFavorites]
+  );
+  const showBookmarks = bookmarksPane ?? (shownBookmarks.items.length > 0 || shownBookmarks.groups.length > 0);
+  // The editor's way of changing the open note's text, set once it is made below.
+  const applyTextEditRef = useRef<(next: string) => void>(() => {});
+
   useEffect(() => {
     syncVaultIdRef.current = syncVaultId;
   }, [syncVaultId]);
@@ -584,7 +670,13 @@ function Home() {
     window.electronAPI
       .loadSettings()
       .then((stored) => {
-        if (!cancelled) setVaultSync({ vaultId: activeVaultId, sync: vaultSyncFrom(stored, activeVaultId) });
+        if (!cancelled) {
+          setVaultSync({
+            vaultId: activeVaultId,
+            sync: vaultSyncFrom(stored, activeVaultId),
+            theme: vaultThemeFrom(stored, activeVaultId),
+          });
+        }
       })
       .catch(() => {});
     return () => {
@@ -854,6 +946,8 @@ function Home() {
 
       // Load saved settings
       let merged = DEFAULT_SETTINGS;
+      let startTheme: VaultThemeSettings | null = null;
+      let startVaultId: string | null = null;
       try {
         const saved = await window.electronAPI.loadSettings();
         if (saved.hotkeys) {
@@ -862,12 +956,16 @@ function Home() {
         merged = mergeSettings(saved);
         setSettings(merged);
         applySettings(merged);
-        // Apply theme. Whether the system is light or dark is asked for in
-        // every case, so that Settings knows it; it is only waited for when
-        // the theme depends on it.
+        // Apply theme: the one of the vault that is about to open (issue
+        // 94), so another one is not shown first. Whether the system is light
+        // or dark is asked for in every case, so that Settings knows it; it
+        // is only waited for when the theme depends on it.
+        const startVault = await window.electronAPI.getActiveVault().catch(() => null);
+        startVaultId = startVault?.id ?? null;
+        startTheme = vaultThemeFrom(saved, startVaultId);
         const schemeKnown = followSystemScheme();
-        if (merged.followSystemTheme) await schemeKnown;
-        void applyThemeById(themeToShow(merged, systemScheme()));
+        if (startTheme.followSystemTheme) await schemeKnown;
+        void applyThemeById(themeToShow(withVaultTheme(merged, startTheme), systemScheme()));
       } catch {}
 
       const setupDone = await window.electronAPI.isSetupComplete();
@@ -961,7 +1059,8 @@ function Home() {
 
         // The theme again, now that the vault is known: it can be one of the vault's own.
         try {
-          await applyThemeById(themeToShow(merged, systemScheme()), vault.path);
+          const own = startTheme && vault.id === startVaultId ? startTheme : vaultThemeFrom(await window.electronAPI.loadSettings(), vault.id);
+          await applyThemeById(themeToShow(withVaultTheme(merged, own), systemScheme()), vault.path);
         } catch {}
 
         setAppState("app");
@@ -976,6 +1075,17 @@ function Home() {
   // "Follow the system": when the system goes from light to dark or back,
   // the theme chosen for that side is shown.
   // ============================================================
+
+  // Each vault has its own theme (issue 94): show it once the open vault's
+  // settings are read, at start-up and after a switch. Until then the last
+  // vault's theme stays, so nothing flashes in between.
+  const themeVaultPath = syncVaultId ? activeVault?.path ?? null : null;
+  const { theme: vaultTheme, followSystemTheme: vaultFollows, lightTheme: vaultLight, darkTheme: vaultDark } = settings;
+  useEffect(() => {
+    if (appState !== "app" || !themeVaultPath) return;
+    const choice = { theme: vaultTheme, followSystemTheme: vaultFollows, lightTheme: vaultLight, darkTheme: vaultDark };
+    void applyThemeById(themeToShow(choice, systemScheme()), themeVaultPath);
+  }, [appState, themeVaultPath, vaultTheme, vaultFollows, vaultLight, vaultDark]);
 
   useEffect(() => {
     if (appState !== "app" || !settings.followSystemTheme) return;
@@ -1119,11 +1229,35 @@ function Home() {
   }, [appState, platform]);
 
   // ============================================================
-  // Git sync
+  // SelfHost uses the native sync bridge. Scope feedback to the vault that
+  // started a run, even if the user switches vaults before it finishes.
   // ============================================================
+
+  const runSelfHost = useCallback(async (vault: Vault) => {
+    if (!window.electronAPI || selfHostInFlight.current.has(vault.id)) return;
+    selfHostInFlight.current.add(vault.id);
+    const report = (value: SelfHostStatus) => setSelfHostRuns(prev => ({ ...prev, [vault.id]: value }));
+    report({ busy: true });
+    try {
+      const result = await window.electronAPI.syncProviderSync(vault.path, "selfhost", { vaultId: vault.id });
+      setSyncConflicts(prev => addConflicts(prev, vault.path, result.conflictCopies));
+      if ((result.pulled || result.deleted) && syncVaultIdRef.current === vault.id) {
+        invalidateVaultIndex();
+        setSidebarRefresh(n => n + 1);
+      }
+      // The run finished; `error` names the files it left out (too large, or a name Windows can't use).
+      report({ busy: false, revision: result.revision, summary: selfHostSummary(result), lastSync: new Date(),
+        error: result.error ?? undefined });
+    } catch (err) {
+      report({ busy: false, error: selfHostError(err) });
+    } finally {
+      selfHostInFlight.current.delete(vault.id);
+    }
+  }, []);
 
   const performSync = useCallback(async (message?: string) => {
     if (!window.electronAPI || !activeVault || showKnowledgeIngest) return;
+    if (settings.extraSyncProvider === "selfhost") return runSelfHost(activeVault);
     // A slow or unreachable remote can take a minute to fail; don't stack syncs.
     if (syncInFlightRef.current) return;
     syncInFlightRef.current = true;
@@ -1137,7 +1271,7 @@ function Home() {
         await window.electronAPI.gitSync(activeVault.path, msg, activeVault.id);
       }
 
-      // Extra sync provider (folder, webdav, s3)
+      // Extra sync provider (folder or WebDAV)
       if (settings.extraSyncProvider !== "none") {
         const config = providerConfig(settings);
         if (config) {
@@ -1175,9 +1309,7 @@ function Home() {
     } finally {
       syncInFlightRef.current = false;
     }
-  }, [activeVault, saveWorkspace, settings.commitMessageFormat, settings.extraSyncProvider, settings.folderSync, settings.webdavSync, settings.syncFilter, showKnowledgeIngest]);
-
-  const handleGitSync = performSync;
+  }, [activeVault, saveWorkspace, settings.commitMessageFormat, settings.extraSyncProvider, settings.folderSync, settings.webdavSync, settings.syncFilter, showKnowledgeIngest, runSelfHost]);
 
   // performSync is recreated whenever the open tabs change, so the timers
   // below call it through a ref; otherwise every keystroke would restart them.
@@ -1190,6 +1322,37 @@ function Home() {
 
   const syncVaultPath = activeVault?.path;
   const syncGitRemote = activeVault?.gitRemote;
+  const lastOpenedSync = useRef<string | null>(null);
+  useEffect(() => {
+    if (appState !== "app" || showKnowledgeIngest || !syncVaultId || !activeVault || lastOpenedSync.current === syncVaultId) return;
+    lastOpenedSync.current = syncVaultId;
+    if (usingSelfHost && settings.pullOnOpen) void runSelfHost(activeVault);
+  }, [appState, showKnowledgeIngest, activeVault, syncVaultId, usingSelfHost, settings.pullOnOpen, runSelfHost]);
+
+  useEffect(() => {
+    if (appState !== "app" || showKnowledgeIngest || !syncVaultId || vaults.length < 2) return;
+    let stopped = false;
+    let running = false;
+    const cycle = async () => {
+      if (running || !window.electronAPI) return;
+      running = true;
+      try {
+        const stored = await window.electronAPI.loadSettings();
+        for (const other of backgroundSelfHostVaults(vaults, syncVaultId, stored)) {
+          if (stopped) break;
+          await runSelfHost(other);
+        }
+      } catch (err) {
+        console.warn("[SelfHost] Could not load sync settings", selfHostError(err));
+      } finally {
+        running = false;
+      }
+    };
+    if (settings.pullOnOpen) void cycle();
+    const timer = settings.gitSyncInterval > 0 ? setInterval(cycle, settings.gitSyncInterval * 60_000) : null;
+    return () => { stopped = true; if (timer) clearInterval(timer); };
+  }, [appState, showKnowledgeIngest, syncVaultId, vaults, settings.pullOnOpen, settings.gitSyncInterval, runSelfHost]);
+
   useEffect(() => {
     const minutes = settings.gitSyncInterval;
     const hasGit = Boolean(syncGitRemote);
@@ -1267,6 +1430,18 @@ function Home() {
     return true;
   }, [tabs, settings.dateProperties, showModifiedStamp]);
 
+  const syncSelfHostNow = useCallback(async () => {
+    if (!activeVault || syncVaultIdRef.current !== activeVault.id) throw new Error("Reopen the vault to sync.");
+    if (!await saveDirtyTabs()) throw new Error("Save your changes before syncing.");
+    if (syncVaultIdRef.current === activeVault.id) await runSelfHost(activeVault);
+  }, [activeVault, saveDirtyTabs, runSelfHost]);
+
+  const handleGitSync = useCallback(async () => {
+    if (!usingSelfHost) return performSync();
+    try { await syncSelfHostNow(); }
+    catch (err) { showStatusNote(selfHostError(err)); }
+  }, [usingSelfHost, performSync, syncSelfHostNow, showStatusNote]);
+
   const handleSetupComplete = useCallback(async (vault: Vault) => {
     // A new vault has no workspace to read: it keeps the window as it is.
     workspaceLoadedFor.current = vault.id;
@@ -1331,7 +1506,18 @@ function Home() {
 
   const handleDeleteVault = useCallback(async (id: string) => {
     if (!window.electronAPI) return;
-    await window.electronAPI.deleteVault(id);
+    try {
+      await window.electronAPI.deleteVault(id);
+    } catch (err) {
+      const force = await confirmDialog({
+        title: "Remove the vault anyway?",
+        message: `${err instanceof Error ? err.message : String(err)} If you remove it now, its SelfHost device token and vault key stay in the system credential store, under com.noteriv.SelfHost.`,
+        confirmLabel: "Remove anyway",
+        danger: true,
+      });
+      if (!force) return;
+      await window.electronAPI.deleteVault(id, true);
+    }
     const allVaults = await window.electronAPI.getVaults();
     setVaults(allVaults);
     if (activeVault?.id === id) {
@@ -1351,7 +1537,59 @@ function Home() {
 
   const openingFilesRef = useRef(new Set<string>());
 
-  const openFile = useCallback(async (filePath: string) => {
+  // "Open notes in: the current tab" (issue 90): a note takes the place of
+  // the open one. The tab it replaces is closed as closing it would: its
+  // changes are saved first while autosave is on and asked about while it
+  // is off, and a pinned tab is never replaced.
+  const pinnedTabsRef = useRef(pinnedTabs);
+  useEffect(() => {
+    pinnedTabsRef.current = pinnedTabs;
+  }, [pinnedTabs]);
+  const settleUnsavedTabsRef = useRef<(closing: TabState[]) => Promise<boolean>>(async () => true);
+  const saveBeforeReplaceRef = useRef<(paths: string[]) => Promise<boolean>>(async () => false);
+  const tabPlacement = useCallback(async (newTab: boolean): Promise<TabPlacement> => {
+    if (newTab || settingsRef.current.openNotesIn !== "currentTab") return { how: "add" };
+    const current = activeTabRef.current;
+    const tab = current ? tabsRef.current.find((t) => t.filePath === current) : undefined;
+    if (!tab || pinnedTabsRef.current.has(tab.filePath)) return { how: "add" };
+    if (!isTabDirty(tab)) return { how: "replace", settled: tab.filePath };
+    if (settingsRef.current.autoSaveInterval > 0) {
+      return (await saveBeforeReplaceRef.current([tab.filePath]))
+        ? { how: "replace", settled: tab.filePath }
+        : { how: "add" };
+    }
+    return (await settleUnsavedTabsRef.current([tab])) ? { how: "replace", settled: tab.filePath } : { how: "cancel" };
+  }, []);
+  /**
+   * Show `tab`: in place of the open tab, or as a new one at the end. The tab
+   * to replace is the one open when the note is ready, so two quick clicks
+   * leave one tab. One that was not settled for this (it was opened in the
+   * meantime and has changes, or is pinned) is not replaced.
+   */
+  const placeTab = useCallback((tab: TabState, placement: TabPlacement) => {
+    const replacing = placement.how === "replace" ? activeTabRef.current : null;
+    const settled = placement.how === "replace" ? placement.settled : null;
+    setTabs((prev) => {
+      if (prev.some((t) => t.filePath === tab.filePath)) return prev;
+      const idx = replacing ? prev.findIndex((t) => t.filePath === replacing) : -1;
+      const old = idx >= 0 ? prev[idx] : null;
+      const mayGo = !!old && !pinnedTabsRef.current.has(old.filePath) && (old.filePath === settled || !isTabDirty(old));
+      if (!mayGo) return [...prev, tab];
+      const next = [...prev];
+      next[idx] = tab;
+      return next;
+    });
+    if (replacing) setSplitTab((split) => (split === replacing ? null : split));
+    activeTabRef.current = tab.filePath;
+    setActiveTab(tab.filePath);
+  }, []);
+  // A note that was just made opens in Live, not in View (issue 100). Source
+  // is a way of editing too, and is left as it is.
+  const editNewNote = useCallback(() => {
+    setViewMode((mode) => (mode === "view" ? "live" : mode));
+  }, []);
+
+  const openFile = useCallback(async (filePath: string, how: OpenHow = {}) => {
     // Canvas / drawing / PDF open as dedicated-view tabs (no text content;
     // each view manages its own file I/O). This makes them first-class tabs:
     // they show in the tab strip, own the title bar, and gate the export action.
@@ -1364,12 +1602,13 @@ function Home() {
     else if (isBaseFile(filePath)) kind = "base";
 
     if (kind) {
-      setTabs((prev) =>
-        prev.some((t) => t.filePath === filePath)
-          ? prev
-          : [...prev, { filePath, content: "", savedContent: "", kind }]
-      );
-      setActiveTab(filePath);
+      if (tabsRef.current.some((t) => t.filePath === filePath)) {
+        setActiveTab(filePath);
+        return;
+      }
+      const placement = await tabPlacement(!!how.newTab);
+      if (placement.how === "cancel") return;
+      placeTab({ filePath, content: "", savedContent: "", kind }, placement);
       return;
     }
 
@@ -1396,15 +1635,14 @@ function Home() {
       const fileContent = await window.electronAPI.readFile(filePath);
       if (fileContent === null) return;
 
-      setTabs((prev) => {
-        if (prev.some((t) => t.filePath === filePath)) return prev;
-        return [...prev, { filePath, content: fileContent, savedContent: fileContent }];
-      });
-      setActiveTab(filePath);
+      const placement = await tabPlacement(!!how.newTab);
+      if (placement.how === "cancel") return;
+      placeTab({ filePath, content: fileContent, savedContent: fileContent }, placement);
+      if (how.newNote) editNewNote();
     } finally {
       openingFilesRef.current.delete(filePath);
     }
-  }, []);
+  }, [tabPlacement, placeTab, editNewNote]);
 
   // "Open copy" in the sync conflict notice. The notice tells the user to
   // delete the copy they do not need, so the copy may be gone by the time
@@ -1418,7 +1656,8 @@ function Home() {
       entries = await window.electronAPI.readDir(folder);
     } catch {}
     if (entries.some((entry) => entry.name === name && !entry.isDirectory)) {
-      await openFile(filePath);
+      // Beside the note it is a copy of, to compare the two.
+      await openFile(filePath, { newTab: true });
     } else {
       setSyncConflicts((prev) => removeConflictCopy(prev, filePath));
     }
@@ -1467,6 +1706,87 @@ function Home() {
     }, 400);
     return () => clearTimeout(timer);
   }, [bookmarks, bookmarksVault]);
+
+
+  // Set a note's `favorite` property. An open note is changed as the
+  // properties panel changes it, and saved as any edit is; a closed one is
+  // written now. A note whose properties cannot be read is left alone.
+  const setNoteFavorite = useCallback(async (filePath: string, favorite: boolean) => {
+    if (!canHoldFavorite(filePath) || !window.electronAPI) return;
+    const name = fileNameOf(filePath);
+    const open = tabsRef.current.find((t) => t.filePath === filePath && !t.kind);
+    const text = open ? open.content : await window.electronAPI.readFile(filePath);
+    if (text === null || text === undefined) return;
+    if (favoriteValue(readProperties(text).find((p) => p.key === FAVORITE_PROPERTY)?.value) === favorite) return;
+    if (hasInvalidProperties(text)) {
+      showStatusNote(`The properties of ${name} could not be read, so its favorite property was not set.`);
+      return;
+    }
+    const next = setProperty(text, FAVORITE_PROPERTY, favorite);
+    if (open) {
+      if (filePath === activeTabRef.current) applyTextEditRef.current(next);
+      else setTabs((prev) => prev.map((t) => (t.filePath === filePath ? { ...t, content: next } : t)));
+      return;
+    }
+    if (await window.electronAPI.writeFile(filePath, next)) {
+      invalidateVaultIndex();
+      setFavoritesTick((t) => t + 1);
+    }
+  }, [showStatusNote]);
+
+  const toggleBookmarkNow = useCallback((kind: BookmarkKind, target: string) => {
+    if (!target) return;
+    const was = kind === "file"
+      ? shownBookmarks.items.some((b) => b.kind === "file" && favoriteKey(b.target) === favoriteKey(target))
+      : hasBookmark(shownBookmarks, kind, target);
+    // With the pane closed by hand nothing on screen shows that it happened, so a line says so.
+    if (bookmarksPane === false) showStatusNote(was ? "Bookmark removed." : "Bookmarked.");
+    if (noteFavorites && kind === "file" && canHoldFavorite(target)) {
+      // The note says it, and the list keeps it too, for when the option is turned off.
+      const own = noteFavorites.get(favoriteKey(target))?.favorite;
+      if (!was) void setNoteFavorite(target, true);
+      else if (own === true) void setNoteFavorite(target, false);
+      setBookmarks((b) => {
+        const rest = b.items.filter((i) => !(i.kind === "file" && favoriteKey(i.target) === favoriteKey(target)));
+        return was ? { ...b, items: rest } : rest.length === b.items.length ? { ...b, items: [...b.items, { kind, target }] } : b;
+      });
+      return;
+    }
+    setBookmarks((b) => toggleBookmarkItem(b, kind, target));
+  }, [shownBookmarks, bookmarksPane, noteFavorites, setNoteFavorite, showStatusNote]);
+  useEffect(() => {
+    toggleBookmarkRef.current = toggleBookmarkNow;
+  }, [toggleBookmarkNow]);
+
+  // A change made in the Bookmarks pane, to what it shows.
+  const changeBookmarks = useCallback((next: BookmarkStore) => {
+    if (!noteFavorites) {
+      setBookmarks(next);
+      return;
+    }
+    const after = listAfterPaneChange(bookmarks, shownBookmarks, next, noteFavorites);
+    for (const path of after.unfavorite) void setNoteFavorite(path, false);
+    setBookmarks(after.list);
+  }, [bookmarks, shownBookmarks, noteFavorites, setNoteFavorite]);
+
+  // When the option is turned on: the notes bookmarked now get the property,
+  // when the user says so, so that their bookmarks go with them too.
+  const offerFavoritesCopy = useCallback(async () => {
+    const notes = bookmarks.items.filter((b) => b.kind === "file" && canHoldFavorite(b.target)).map((b) => b.target);
+    if (notes.length === 0) return;
+    const write = await confirmDialog({
+      title: notes.length === 1 ? "Write favorite: true into the bookmarked note?" : `Write favorite: true into the ${notes.length} bookmarked notes?`,
+      message: "Then their bookmarks go with them, also to a computer the notes are copied to by hand. Without it they stay bookmarked here, in this vault's bookmark list.",
+      confirmLabel: "Write",
+      cancelLabel: "Not now",
+    });
+    if (!write) return;
+    for (const path of notes) await setNoteFavorite(path, true);
+  }, [bookmarks, setNoteFavorite]);
+  const offerFavoritesCopyRef = useRef(offerFavoritesCopy);
+  useEffect(() => {
+    offerFavoritesCopyRef.current = offerFavoritesCopy;
+  }, [offerFavoritesCopy]);
 
   // Property types live in the vault too, so every device and every note agrees on them.
   useEffect(() => {
@@ -1574,9 +1894,9 @@ function Home() {
     );
   }, [layoutStore, bookmarksVault, saveDirtyTabs, readTabs, changeLayouts, showStatusNote, applyPanels]);
 
-  const openBookmark = useCallback((bookmark: Bookmark) => {
+  const openBookmark = useCallback((bookmark: Bookmark, newTab = false) => {
     if (bookmark.kind === "file") {
-      void openFile(bookmark.target);
+      void openFile(bookmark.target, { newTab });
     } else if (bookmark.kind === "search") {
       setVaultSearchQuery(bookmark.target);
       setShowVaultSearch(true);
@@ -1601,7 +1921,7 @@ function Home() {
         anchor: { type: "heading", text: bookmark.target.slice(hash + 1) },
         expires: Date.now() + 3000,
       };
-      void openFile(filePath);
+      void openFile(filePath, { newTab });
       setJumpTick((t) => t + 1);
     }
   }, [openFile, activeVault, sidebarCollapsed]);
@@ -1708,6 +2028,10 @@ function Home() {
     if (choice === "confirm") return true;
     return saveTabsBeforeClose(closing.map((t) => t.filePath));
   }, [saveTabsBeforeClose]);
+  useEffect(() => {
+    settleUnsavedTabsRef.current = settleUnsavedTabs;
+    saveBeforeReplaceRef.current = (paths) => saveTabsBeforeClose(paths);
+  }, [settleUnsavedTabs, saveTabsBeforeClose]);
 
   // Closing the window asks about unsaved notes the way closing their tabs
   // does (issue 79): Save (and "sync on save", waited for), Discard Changes,
@@ -1919,6 +2243,9 @@ function Home() {
     const change = changeBetween(current, next);
     if (change) view.dispatch({ changes: change });
   }, [handleContentChange, viewMode]);
+  useEffect(() => {
+    applyTextEditRef.current = applyTextEdit;
+  }, [applyTextEdit]);
 
   const handleSplitContentChange = useCallback((newContent: string) => {
     if (!splitTab) return;
@@ -2260,9 +2587,13 @@ function Home() {
    */
   const createNote = useCallback(async (
     pickName: (taken: (name: string) => boolean) => string,
-    place?: { folder: string; template: string | null }
+    place?: { folder: string; template: string | null },
+    how: OpenHow = {}
   ) => {
     if (!window.electronAPI || !activeVault) return;
+    // Before the note is made: with the open note's changes kept, nothing is.
+    const placement = await tabPlacement(!!how.newTab);
+    if (placement.how === "cancel") return;
     const folder = place?.folder ?? newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
     const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
@@ -2283,19 +2614,19 @@ function Home() {
     } else {
       await window.electronAPI.createFile(filePath);
     }
-    setTabs((prev) => [...prev, { filePath, content: text, savedContent: text }]);
-    setActiveTab(filePath);
+    placeTab({ filePath, content: text, savedContent: text }, placement);
+    editNewNote();
     placeCursorInNewNote(filePath, text);
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties, showStatusNote, placeCursorInNewNote]);
+  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties, showStatusNote, placeCursorInNewNote, tabPlacement, placeTab, editNewNote]);
 
   const handleNewFile = useCallback(
-    () =>
+    (how?: OpenHow) =>
       createNote((taken) => {
         let name = "Untitled";
         for (let counter = 2; taken(name); counter++) name = `Untitled ${counter}`;
         return name;
-      }),
+      }, undefined, { newTab: how?.newTab === true }),
     [createNote]
   );
 
@@ -2335,7 +2666,7 @@ function Home() {
         const written = text ? await window.electronAPI.writeFile(filePath, text) : await window.electronAPI.createFile(filePath);
         if (!written) return false;
       }
-      if (open) await openFile(filePath);
+      if (open) await openFile(filePath, { newNote: !exists });
       setSidebarRefresh((k) => k + 1);
       return true;
     } finally {
@@ -2751,14 +3082,16 @@ function Home() {
     await api.createDir(dailyDir);
     const existing = await api.readFile(filePath);
     if (existing === null) {
-      const from = templatePath(activeVault.path, settings.dailyNoteTemplate);
+      // The template's name can depend on the day: Templates/{{dddd}} (issue 99).
+      const templateName = dailyTemplateName(settings.dailyNoteTemplate, dateStr);
+      const from = templatePath(activeVault.path, templateName);
       const template = from ? await api.readFile(from) : null;
-      if (from && template === null) showStatusNote(`The daily note template "${settings.dailyNoteTemplate.trim()}" was not found.`);
+      if (from && template === null) showStatusNote(`The daily note template "${templateName.trim()}" was not found.`);
       const text = newNoteText(filePath, dailyNoteText(dateStr, template), settings.dateProperties);
       await api.writeFile(filePath, text);
       placeCursorInNewNote(filePath, text);
     }
-    openFile(filePath);
+    openFile(filePath, { newNote: existing === null });
     setSidebarRefresh((k) => k + 1);
   }, [activeVault, openFile, settings.dateProperties, settings.dailyNoteFolder, settings.dailyNoteTemplate, placeCursorInNewNote, showStatusNote]);
 
@@ -2996,7 +3329,7 @@ function Home() {
     setSidebarRefresh((k) => k + 1);
     if (!request.silent) {
       if (isNew) placeCursorInNewNote(target, next);
-      void openFile(target);
+      void openFile(target, { newNote: isNew });
     }
   }, [activeVault, activeTab, handleSwitchVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, settings.uniqueNoteFolder, settings.uniqueNoteFormat, settings.uniqueNoteTemplate, settings.dateProperties, placeCursorInNewNote, tabs]);
   useEffect(() => {
@@ -3025,10 +3358,24 @@ function Home() {
   }, [appState]);
 
   const handleCommandExecute = useCallback((action: HotkeyAction) => {
+    // Ctrl+1 to Ctrl+9: a tab by its place in the tab bar (issue 96).
+    const tabNumber = tabNumberOf(action);
+    if (tabNumber !== null) {
+      const tab = tabsInShownOrder(tabs, pinnedTabs)[tabNumber - 1];
+      if (tab) setActiveTab(tab.filePath);
+      return;
+    }
+    // Ctrl+Alt+1 to Ctrl+Alt+9: a vault by its place in the vault list (issue 95).
+    const vaultNumber = vaultNumberOf(action);
+    if (vaultNumber !== null) {
+      const vault = vaults[vaultNumber - 1];
+      if (vault && vault.id !== activeVault?.id) void handleSwitchVault(vault.id);
+      return;
+    }
     const view = editorViewRef.current;
     // The editor on screen: the reading view has its own.
     const shownView = () => (viewMode === "view" ? readViewRef.current : editorViewRef.current);
-    const actions: Record<HotkeyAction, () => void> = {
+    const actions: Record<Exclude<HotkeyAction, `goToTab${string}` | `switchToVault${string}`>, () => void> = {
       save: handleSave,
       saveAs: handleSaveAs,
       newFile: handleNewFile,
@@ -3039,14 +3386,12 @@ function Home() {
       closeOtherTabs: handleCloseOtherTabs,
       deleteFile: handleDeleteFile,
       nextTab: () => {
-        if (tabs.length < 2) return;
-        const idx = tabs.findIndex((t) => t.filePath === activeTab);
-        setActiveTab(tabs[(idx + 1) % tabs.length].filePath);
+        const next = neighbourTab(tabsInShownOrder(tabs, pinnedTabs), activeTab, 1);
+        if (next) setActiveTab(next.filePath);
       },
       prevTab: () => {
-        if (tabs.length < 2) return;
-        const idx = tabs.findIndex((t) => t.filePath === activeTab);
-        setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].filePath);
+        const prev = neighbourTab(tabsInShownOrder(tabs, pinnedTabs), activeTab, -1);
+        if (prev) setActiveTab(prev.filePath);
       },
       quickOpen: () => setShowQuickOpen(true),
       commandPalette: () => {},
@@ -3162,8 +3507,8 @@ function Home() {
       foldAll: () => { const v = shownView(); if (v) foldAllHeadingsAndLists(v); },
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
-    actions[action]?.();
-  }, [handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
+    actions[action as keyof typeof actions]?.();
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
 
   // ============================================================
   // Recent commands handler
@@ -3194,18 +3539,19 @@ function Home() {
   }, []);
 
   const handleSettingsChange = useCallback(async (newSettings: AppSettings) => {
+    if (newSettings.bookmarksInNotes && !settingsRef.current.bookmarksInNotes) void offerFavoritesCopyRef.current();
     settingsRef.current = newSettings;
     setSettings(newSettings);
     // The sync settings in it are the open vault's, and are kept as that
     // vault's. When they were nobody's, they are not kept at all.
     const syncVault = syncVaultIdRef.current;
-    if (syncVault) setVaultSync({ vaultId: syncVault, sync: pickVaultSync(newSettings) });
+    if (syncVault) setVaultSync({ vaultId: syncVault, sync: pickVaultSync(newSettings), theme: pickVaultTheme(newSettings) });
     applySettings(newSettings);
     // Apply theme if changed
     void applyThemeById(themeToShow(newSettings, systemScheme()), activeVault?.path);
     if (window.electronAPI) {
       const stored = await window.electronAPI.loadSettings();
-      await window.electronAPI.saveSettings(settingsToStore(stored, newSettings, syncVault));
+      await window.electronAPI.saveSettings(settingsToStore(stored, newSettings, syncVault, !activeVault));
     }
   }, [activeVault]);
 
@@ -3307,7 +3653,7 @@ function Home() {
     const cleanups = [
       window.electronAPI.onMenuSave(handleSave),
       window.electronAPI.onMenuSaveAs(handleSaveAs),
-      window.electronAPI.onMenuNewFile(handleNewFile),
+      window.electronAPI.onMenuNewFile(() => { void handleNewFile(); }),
       window.electronAPI.onMenuOpenFile(handleOpenFile),
       window.electronAPI.onMenuSettings(() => setShowSettings(true)),
     ];
@@ -3365,7 +3711,7 @@ function Home() {
           onTabReorder={reorderTabs}
           onToggleSidebar={handleToggleSidebar}
           onViewModeChange={setViewMode}
-          onNewFile={handleNewFile}
+          onNewFile={() => { void handleNewFile({ newTab: true }); }}
           onSave={handleSave}
           onOpenSettings={() => setShowSettings(true)}
           onSwitchVault={handleSwitchVault}
@@ -3417,7 +3763,7 @@ function Home() {
                   <path d="M14 13l1 1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
-              <button className="ribbon-btn" title="New note" onClick={handleNewFile}>
+              <button className="ribbon-btn" title="New note" onClick={() => { void handleNewFile(); }}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <path d="M4 2h5l3 3v9H4V2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
                   <path d="M8 6v4M6 8h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
@@ -3689,7 +4035,7 @@ function Home() {
               <div className="text-center space-y-3">
                 <p className="text-[var(--text-muted)] text-sm">No file open</p>
                 <button
-                  onClick={handleNewFile}
+                  onClick={() => { void handleNewFile(); }}
                   className="text-xs text-[var(--accent)] hover:underline"
                 >
                   Create a new note
@@ -3808,11 +4154,11 @@ function Home() {
           onClose={() => setShowTagPane(false)}
         />
         <BookmarksPanel
-          store={bookmarks}
+          store={shownBookmarks}
           vaultPath={activeVault?.path || ""}
           currentFile={activeTab}
           onOpen={openBookmark}
-          onChange={setBookmarks}
+          onChange={changeBookmarks}
           visible={showBookmarks}
           onClose={() => showBookmarksPane(false)}
         />
@@ -3867,7 +4213,7 @@ function Home() {
             )}
             {(activeVault?.gitRemote || settings.extraSyncProvider !== "none") && (
               <button
-                onClick={() => performSync()}
+                onClick={handleGitSync}
                 className={`statusbar-sync${syncStatus === "syncing" ? " syncing" : ""}${syncStatus === "error" ? " sync-error" : ""}`}
                 title={syncStatus === "error" && syncError ? `Sync failed — click to retry.\n${syncError}` : lastSyncTime ? `Last synced: ${lastSyncTime.toLocaleTimeString()}` : "Click to sync"}
               >
@@ -3875,7 +4221,7 @@ function Home() {
                   <path d="M2 8a6 6 0 0110.5-4M14 8a6 6 0 01-10.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   <path d="M12 2v3h-3M4 14v-3h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                {syncStatus === "syncing" ? "syncing" : syncStatus === "error" ? "sync failed" : gitChanges > 0 ? `${gitChanges} changes` : lastSyncTime ? `synced ${lastSyncTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "sync"}
+                {syncStatus === "syncing" ? "syncing" : syncStatus === "error" ? "sync failed" : !usingSelfHost && gitChanges > 0 ? `${gitChanges} changes` : lastSyncTime ? `synced ${lastSyncTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "sync"}
               </button>
             )}
             {currentTab && !currentTab.kind && (
@@ -3914,6 +4260,13 @@ function Home() {
           vaultPath={activeVault?.path || ""}
           vault={activeVault}
           onSettingsChange={handleSettingsChange}
+          selfHostStatus={selfHostStatus}
+          onSelfHostChange={async (id, connected) => {
+            if (id !== syncVaultIdRef.current) throw new Error("Reopen this vault to finish connecting.");
+            await handleSettingsChange({ ...settingsRef.current, extraSyncProvider: connected ? "selfhost" : "none" });
+            if (!connected) setSelfHostRuns(prev => ({ ...prev, [id]: { busy: false } }));
+          }}
+          onSelfHostSync={syncSelfHostNow}
           onHotkeysChange={handleHotkeysChange}
           onVaultUpdate={(v) => { setActiveVault(v); setVaults((prev) => prev.map((x) => x.id === v.id ? v : x)); }}
           onOpenPlugins={() => { setShowSettings(false); setShowPluginManager(true); }}

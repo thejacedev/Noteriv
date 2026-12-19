@@ -6,6 +6,8 @@ use serde_json::Value;
 
 #[derive(Debug, Default, Serialize)]
 pub struct SyncResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<u64>,
     pushed: usize,
     pulled: usize,
     /// Files removed on one side because they were deleted on the other.
@@ -260,6 +262,7 @@ fn finish(outcome: crate::sync_webdav::Outcome, vault_path: &str) -> SyncResult 
         })
         .collect();
     SyncResult {
+        revision: None,
         pushed: outcome.pushed,
         pulled: outcome.pulled,
         deleted: outcome.deleted,
@@ -295,6 +298,15 @@ async fn run(
     listed: &[crate::sync_guard::ListedVault],
 ) -> Result<SyncResult, String> {
     match args.provider_type.as_str() {
+        "selfhost" => {
+            let id = args.config.get("vaultId").and_then(Value::as_str).ok_or("Missing vault id.")?;
+            let (outcome, revision) = crate::selfhost::run(id, &args.vault_path)
+                .await
+                .map_err(|e| format!("{e:#}"))?;
+            let mut result = finish(outcome, &args.vault_path);
+            result.revision = Some(revision);
+            Ok(result)
+        }
         "folder" => {
             let cfg: crate::sync_folder::FolderConfig =
                 serde_json::from_value(args.config).map_err(|e| e.to_string())?;

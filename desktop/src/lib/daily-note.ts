@@ -32,3 +32,23 @@ export function dailyNoteText(dateStr: string, template: string | null, now: Dat
   if (template === null) return `# ${dateStr}\n\n`;
   return processTemplate(template, getTemplateVariables(dateStr, momentOnDay(dateStr, now)));
 }
+
+/**
+ * The daily note template for the day `dateStr`, as the setting names it
+ * with its variables filled in (issue 99), so each day of the week can have
+ * its own: Templates/{{dddd}} is Templates/Monday on a Monday. {{dddd}} is
+ * the day's name, as in Obsidian's date formats, and so is {{weekday}};
+ * {{date}}, {{month}} and {{year}} are as in the template's text. Anything
+ * else in braces is left as it is.
+ */
+export function dailyTemplateName(setting: string, dateStr: string, now: Date = new Date()): string {
+  if (!setting.includes("{{")) return setting;
+  const day = momentOnDay(dateStr, now);
+  const vars = getTemplateVariables(dateStr, day);
+  const known: Record<string, string> = { date: vars.date, weekday: vars.weekday, month: vars.month, year: vars.year };
+  return setting.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (whole, name: string) => {
+    // Only "dddd" in lower case: "DDDD" is the day of the year in those formats.
+    if (name === "dddd") return vars.weekday;
+    return known[name.toLowerCase()] ?? whole;
+  });
+}
