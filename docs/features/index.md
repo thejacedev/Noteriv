@@ -101,6 +101,10 @@ Merge multiple notes into one or split a note into separate files at heading bou
 
 Select multiple files in the sidebar with `Ctrl+Click` and `Shift+Click`. Right-click the selection for bulk operations: merge, delete, or drag all selected files into a folder.
 
+### [Export as .zip](./export-zip.md)
+
+Pack a note with the files it embeds, a folder, or the whole vault into one .zip file.
+
 ## Study and Review
 
 ### [Intelligent Knowledge Base](./intelligent-knowledge-base.md)

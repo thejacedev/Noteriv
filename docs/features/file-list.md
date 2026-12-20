@@ -5,7 +5,7 @@ order: 18
 
 # File List
 
-The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
+The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles or with icons, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
 
 ## Sort Order
 
@@ -52,6 +52,26 @@ How it works:
 
 To fill in `title` for a note, use the properties editor. See [Properties](./properties.md).
 
+## Note Icons
+
+A note can have an emoji as its icon. Go to Settings > General and switch on **Show note icons**, and put the emoji in the note's `icon` property:
+
+```markdown
+---
+icon: 🐥
+---
+```
+
+The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note. The setting is off by default and was added in 4.5.0.
+
+How it works:
+
+- **One emoji is shown.** If the property holds several, or text after the emoji, the first emoji counts.
+- **Only an emoji is shown.** Icon plugins for Obsidian can also keep the name of a drawn icon (`LiHome`) or a picture's address there. Noteriv leaves those notes without an icon, and leaves the property as it is.
+- **The icon is not part of the name.** The file keeps its name, and renaming starts from the name alone.
+- **With [folder notes](#folder-notes) on**, a folder shows the icon of its note.
+- **It changes as you type** in an open note. For other notes, the list follows a save or a sync.
+
 ## Folder Notes
 
 A folder can have a note of its own: the note inside it with the folder's name, such as `Projects/Projects.md`. Go to Settings > General and switch on **Folder notes**. It is off by default and was added in 4.1.0.
@@ -82,9 +102,14 @@ Right-click a note in the file list for these (since 4.4.0):
 
 - **Open in New Tab** opens it in a tab of its own, whatever **Open notes in** (Settings > General) says. A middle click on the note does the same.
 - **Open in Current Tab** opens it in place of the note in front, as **Open notes in: The current tab** would. The note you leave is closed as closing its tab would close it, so you are asked about unsaved changes when auto-save is off. A pinned tab is never replaced: the note opens beside it.
+- **Open to the Side** shows it in the right pane of a [split](../editor/split-editor.md), beside the note in front (since 4.5.0). It is there for notes, boards and other text files.
 - **Duplicate** makes a copy of the note in the same folder, named as Obsidian names a copy (`Plan 1.md`, or `Plan 2.md` if that is taken), and opens it. The copy is exact, properties included, so a `title` or a bookmark kept in the note is copied too. It never replaces a file that is already there.
 
 A note already open in a tab is switched to, not opened twice.
+
+## Export as .zip
+
+Right-click a note or a folder and choose **Export as .zip**, or right-click the empty part of the list and choose **Export Vault as .zip** (since 4.5.0). See [Export as .zip](./export-zip.md).
 
 ## Open File Location
 

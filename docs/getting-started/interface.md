@@ -118,12 +118,12 @@ The primary sidebar content is the file tree, which shows all files and folders 
 
 - **Click** a file to open it in a new tab (or switch to its existing tab). With **Open notes in** set to **The current tab**, it takes the place of the note in front instead: see [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Middle-click** a file to open it in a new tab, whatever **Open notes in** says (since 4.3.0). On Linux this does not paste the selected text anywhere. A middle click on a folder that has a [folder note](../features/file-list.md#folder-notes) opens the note in a new tab (since 4.4.0).
-- **Right-click** a note and choose **Open in New Tab** or **Open in Current Tab** to open it there whatever **Open notes in** says, or **Duplicate** to make a copy of it beside it (since 4.4.0). See [Opening and Copying a Note](../features/file-list.md#opening-and-copying-a-note).
+- **Right-click** a note and choose **Open in New Tab** or **Open in Current Tab** to open it there whatever **Open notes in** says, **Open to the Side** to read it next to the note in front (since 4.5.0), or **Duplicate** to make a copy of it (since 4.4.0). See [Opening and Copying a Note](../features/file-list.md#opening-and-copying-a-note).
 - **Click** a folder to expand or collapse it.
 - **Drag files** between folders to move them.
 - **Drag files** within a folder to reorder them. The custom sort order is saved per-vault.
 - **Sort** the list by name, modified time or created time with the sort button in the sidebar header, and close every folder with the collapse button beside it. See [File List](../features/file-list.md).
-- **Right-click** for a context menu with options to create, rename, delete, move to trash, copy path, and more.
+- **Right-click** for a context menu with options to create, rename, delete, move to trash, copy path, [export as .zip](../features/export-zip.md), and more.
 - **Ctrl+Click** to select multiple files. **Shift+Click** to select a range. With multiple files selected, right-click to merge them into one note, delete them, or move them in bulk.
 
 The file tree automatically refreshes when files are changed externally, such as by the MCP server, a git sync, or another application editing files in the vault directory.
@@ -159,7 +159,7 @@ The editor area is the central workspace where you write and read your notes. It
 
 ### Split editor
 
-Press `Ctrl+\` to split the editor into two panes side by side. Each pane can show a different file, allowing you to reference one note while writing another. You can also split by right-clicking a tab and selecting "Open in Split".
+The split editor shows two notes side by side, so you can read one while you write the other. Right-click a note in the file list and choose **Open to the Side** (since 4.5.0), or right-click a tab and choose **Open in Split**. See [Split Editor](../editor/split-editor.md).
 
 Press `Ctrl+Shift+\` to close the split and return to a single pane.
 
@@ -224,7 +224,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 Inter and JetBrains Mono come with the app since 3.0.7, so notes look the same on every computer. Up to 3.0.6 the app only named these fonts and note text was monospace everywhere; on a computer without them it fell back to the system's default monospace.
 
 - **Tab size** -- 2, 4, or 8 spaces (4 by default). It sets how wide a tab is drawn and how far the `Tab` key indents a line. Up to 3.0.8 the setting had no effect: `Tab` always inserted two spaces.
-- **Theme** -- 10 built-in themes (8 dark, 2 light) plus community themes and custom theme creation.
+- **Theme** -- 16 built-in themes (8 dark, 8 light) plus community themes and custom theme creation.
 - **Accent color** -- 8 options: Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal.
 - **CSS snippets** -- Fine-tune any visual element with custom CSS.
 

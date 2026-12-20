@@ -110,6 +110,10 @@ All links -- standard Markdown links, wiki-links, and autolinks -- are clickable
 
 Each code block has a copy button that copies the block content to the clipboard. This is useful for grabbing code snippets from your notes.
 
+## Selecting and Copying
+
+Select text with the mouse, or press `Ctrl+A` for the whole note, and copy it with `Ctrl+C` or from the [right-click menu](./context-menu.md#in-view-mode) (the menu items since 4.5.0). The copy is the note's Markdown. The text cannot be changed here: typing, pasting and cutting do nothing to the note.
+
 ## Scroll Position
 
 View mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position.

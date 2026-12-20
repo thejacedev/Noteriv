@@ -42,7 +42,7 @@ There are several ways to change the active view mode:
 
 ## Split Editor
 
-The split editor lets you open two notes side by side in a single window. You can right-click any tab and choose "Open in Split", or press `Ctrl+\` to move the current note into a split pane. A draggable divider separates the two panes, and you can double-click it to reset to an even 50/50 split. Each pane operates independently and supports all three view modes.
+The split editor lets you open two notes side by side in a single window. Right-click a note in the file list and choose "Open to the Side" (since 4.5.0), or right-click a tab and choose "Open in Split". Both panes can be edited. A draggable divider separates them, and a double-click on it gives both the same width.
 
 See [Split Editor](./split-editor.md) for details.
 

@@ -73,12 +73,12 @@ Here is a quick look at what Noteriv offers. Each of these is covered in more de
 | Editor | Live preview, source mode, read-only view, formatting toolbar, auto-save, spell check, vim mode, focus mode, split editor |
 | Knowledge | Wiki-links, backlinks, tags, graph view, hover preview, outline panel |
 | Organization | Multiple vaults, nested folders, bookmarks, quick open, vault search, daily notes, random note |
-| Content | Templates, frontmatter editor, note composer (merge/split), file recovery, slide presentations, PDF export, table of contents, dataview queries |
+| Content | Templates, frontmatter editor, note composer (merge/split), file recovery, slide presentations, PDF and .zip export, table of contents, dataview queries |
 | Media | Images, audio, video, attachment manager, canvas/whiteboard, PDF annotation, drawing editor |
 | Sync | GitHub, folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
 | Collaboration | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper browser extension |
 | AI | MCP server with 33 tools for connecting AI assistants to your vault |
-| Customization | 10 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
+| Customization | 16 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
 
 ## Tech stack
 

@@ -85,7 +85,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Spell check**: toggle on or off
 - **Vim mode**: optional vim keybindings (desktop)
 - **Focus mode**: dims every line except the active one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>
-- **Split editor**: two notes side by side. Right-click a tab → "Open in Split", or <kbd>Ctrl</kbd>+<kbd>\\</kbd>
+- **Split editor**: two notes side by side. Right-click a note → "Open to the Side", a tab → "Open in Split", or <kbd>Ctrl</kbd>+<kbd>\\</kbd>
 - **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/View) per file, kept across restarts
 - **Multi-select sidebar**: <kbd>Ctrl</kbd>+click to toggle, <kbd>Shift</kbd>+click for a range. Merge, delete or move in bulk
 
@@ -128,7 +128,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🛠️ Content tools</b>: templates, Dataview queries, flashcards, slides, PDF and HTML export</summary>
+<summary><b>🛠️ Content tools</b>: templates, Dataview queries, flashcards, slides, PDF, HTML and .zip export</summary>
 <br />
 
 - **Templates**: create notes from templates with variables (`{{date}}`, `{{time}}`, `{{title}}` and more)
@@ -138,6 +138,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **File recovery**: automatic snapshots (up to 50 per file) with one-click restore
 - **Slide presentations**: present markdown as slides (split by `---`), with speaker notes
 - **PDF export**: export notes to PDF (desktop)
+- **.zip export**: pack a note with the files it embeds, a folder or the whole vault (desktop)
 - **Table of contents**: type `[TOC]` for a clickable table of contents. `<!-- toc -->` blocks update on save
 - **Dataview queries**: query your vault like a database with `TABLE`, `LIST` and `TASK` queries in ` ```dataview ` blocks. Filter by tags, folders, frontmatter fields and more
 - **Flashcard review**: SM-2 spaced repetition. Add `Q:`/`A:` pairs or `{{cloze}}` deletions to notes, then review with keyboard grading (Again/Hard/OK/Good/Easy). Progress is saved per vault
@@ -217,15 +218,15 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🎛️ Customization</b>: 10 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
+<summary><b>🎛️ Customization</b>: 16 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
 <br />
 
-**Themes.** 10 built-in themes, dark and light:
+**Themes.** 16 built-in themes on the desktop (10 on the phone), dark and light:
 
 | | |
 |---|---|
 | **Dark** | Catppuccin Mocha, Nord, Dracula, Solarized Dark, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark |
-| **Light** | Catppuccin Latte, Solarized Light |
+| **Light** | Catppuccin Latte, Solarized Light; desktop also Nord Light, Dracula Light, One Light, Gruvbox Light, Tokyo Night Light, GitHub Light |
 
 Plus community themes from [NoterivThemes](https://github.com/thejacedev/NoterivThemes), custom themes with import/export (desktop), and 8 accent colors: Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal.
 
@@ -241,7 +242,7 @@ Plus community themes from [NoterivThemes](https://github.com/thejacedev/Noteriv
 | Tab size | 2, 4, 8 |
 | Text font | Inter, System, Serif, Monospace (note text in Live and View) |
 | Code font | JetBrains Mono, System Mono, and Fira Code, Cascadia Code, Source Code Pro, SF Mono when installed |
-| Theme | 10 built-in + community + custom |
+| Theme | 16 built-in + community + custom |
 | Accent color | 8 options |
 | Spell check | On / Off |
 
@@ -325,7 +326,7 @@ The mobile app aims for parity with desktop, adapted for touch. Notes live in th
 | Editor | CodeMirror 6 | TextInput + toolbar |
 | Git sync | Native git binary | GitHub REST API + fresh clone |
 | File storage | Any filesystem path | App document directory |
-| Themes | 10 built-in + custom creator | 10 built-in + community install |
+| Themes | 16 built-in + custom creator | 10 built-in + community install |
 | Plugins | Sandbox execution | Install + enable/disable |
 | Navigation | Sidebar + tabs + split editor | Stack navigation + swipe between notes |
 | Graph view | Force-directed canvas | Force-directed WebView canvas |
@@ -358,7 +359,7 @@ A growing set of community extensions, all installable from inside the app.
     <td align="center" width="33%" valign="top">
       <h3>🎨 Themes</h3>
       <a href="https://github.com/thejacedev/NoterivThemes"><b>thejacedev/NoterivThemes</b></a>
-      <p>Color themes beyond the 10 built-ins, covering backgrounds, text, accent and syntax colors.</p>
+      <p>Color themes beyond the built-in ones, covering backgrounds, text, accent and syntax colors.</p>
       <sub><b>Format:</b> JSON with an id, name, type (dark/light) and 16 colors. Import/export on desktop</sub>
     </td>
     <td align="center" width="33%" valign="top">
@@ -581,7 +582,7 @@ desktop/
 │   │       └── slash-commands.ts  / command menu
 │   ├── lib/              33 utility modules
 │   │   ├── settings.ts          App settings + defaults
-│   │   ├── theme-utils.ts       10 built-in themes + community
+│   │   ├── theme-utils.ts       16 built-in themes + community
 │   │   ├── plugin-api.ts        Plugin sandbox + API
 │   │   ├── css-snippets.ts      CSS snippet system
 │   │   ├── hotkeys.ts           70+ rebindable shortcuts

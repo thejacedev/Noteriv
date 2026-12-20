@@ -44,7 +44,7 @@ features:
     link: /sync/
   - icon: 🎨
     title: Themes & CSS Snippets
-    details: 10 built-in themes, 8 accent colors, community themes, your own theme JSON, and CSS snippets for fine-grained control.
+    details: 16 built-in themes, 8 accent colors, community themes, your own theme JSON, and CSS snippets for fine-grained control.
     link: /themes/
   - icon: 🧩
     title: Plugins
@@ -90,7 +90,7 @@ Noteriv runs on desktop (Windows, macOS, Linux) via Tauri 2 and on mobile (Andro
 | **Collaboration** | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper extension |
 | **Study** | Flashcards with SM-2 spaced repetition, cloze deletions |
 | **AI** | MCP server with 33 tools for Claude, Cursor, and other AI assistants |
-| **Customization** | 10 themes, 8 accent colors, community themes, CSS snippets, plugins |
+| **Customization** | 16 themes, 8 accent colors, community themes, CSS snippets, plugins |
 | **Mobile** | Full-featured React Native app with swipe navigation, board view, graph view |
 
 ## Links

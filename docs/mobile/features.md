@@ -166,7 +166,7 @@ The sync engine handles merge conflicts by keeping both versions and letting you
 
 ## Themes
 
-The mobile app supports all 10 built-in themes (Catppuccin Mocha, Catppuccin Latte, Nord, Dracula, Solarized Dark, Solarized Light, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark) plus community themes and custom themes saved in your vault. Themes affect the entire interface: editor background, text colors, toolbar, navigation, and preview rendering.
+The mobile app has 10 built-in themes (Catppuccin Mocha, Catppuccin Latte, Nord, Dracula, Solarized Dark, Solarized Light, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark) plus community themes and custom themes saved in your vault. Themes affect the entire interface: editor background, text colors, toolbar, navigation, and preview rendering.
 
 You can also choose from 8 accent colors (Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal) that tint interactive elements like links, buttons, and selection highlights.
 

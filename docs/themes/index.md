@@ -5,11 +5,11 @@ order: 1
 
 # Themes
 
-Noteriv ships with 10 built-in themes and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
+Noteriv ships with 16 built-in themes on the desktop and 10 on the phone, and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
 
 ## Built-In Themes
 
-Every installation of Noteriv includes these 10 themes, ready to use without any configuration:
+These themes come with Noteriv, ready to use without any configuration:
 
 ### Dark Themes
 
@@ -30,6 +30,14 @@ Every installation of Noteriv includes these 10 themes, ready to use without any
 |---|---|---|
 | **Catppuccin Latte** | Catppuccin | Light theme with soft pastel tones. Pairs well with the Mocha dark variant. |
 | **Solarized Light** | Ethan Schoonover | Precision light theme with warm undertones and reduced contrast. |
+| **Nord Light** | Arctic Ice Studio | Nord's snow tones as the background, with its accent colors darkened so they read well. Nord has no official light theme; this is Noteriv's own mix of its colors. |
+| **Dracula Light** | Dracula Theme | Alucard, Dracula's own light palette. |
+| **One Light** | Atom | The light side of One Dark. |
+| **Gruvbox Light** | morhetz | Warm paper background with Gruvbox's deeper accent colors. |
+| **Tokyo Night Light** | enkia | Soft grey light theme with Tokyo Night's blues and purples. |
+| **GitHub Light** | GitHub | GitHub's default light theme. |
+
+The last six were added in 4.5.0 and are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
 
 ## Switching Themes
 

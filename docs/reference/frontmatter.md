@@ -46,6 +46,14 @@ TABLE title, status FROM #project
 ```
 ````
 
+### icon
+
+```yaml
+icon: 🐥
+```
+
+An emoji for the note. With **Show note icons** on in Settings > General, it is shown beside the note's name in the file list, on its tab and above the note (desktop, since 4.5.0). See [Note Icons](../features/file-list.md#note-icons).
+
 ### tags
 
 ```yaml

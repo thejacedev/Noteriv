@@ -5,127 +5,60 @@ order: 5
 
 # Split Editor
 
-The split editor lets you open two notes side by side in a single window. Each pane is a fully independent editor instance with its own active note, view mode, scroll position, and cursor. This is useful for referencing one note while writing another, comparing two versions of a document, or reviewing a note in view mode while editing it in live mode.
+The split editor shows two notes side by side in one window, so you can read one while you write the other. Both panes can be edited.
+
+The left pane is the note in front: the one whose tab is selected, with its title, formatting toolbar and properties above it. The right pane shows one other open note, with its file name and a close button at the top.
 
 ## Opening a Split
 
-There are several ways to open the split editor:
+| How | What opens on the right |
+|---|---|
+| Right-click a note in the file list and choose **Open to the Side** (since 4.5.0) | That note. The note in front stays where it is |
+| Right-click a tab and choose **Open in Split** | That tab's note |
+| `Ctrl+\`, the **Split Editor** command, or **Open in Split** in a note's own [right-click menu](./context-menu.md) | The note in front, so both panes show it |
 
-### Keyboard Shortcut
+A split has one note on the right. Opening another to the side takes its place; the first keeps its tab.
 
-Press `Ctrl+\` to move the currently active note into a new split pane. If no split is open, this creates a right pane with the current note and leaves the left pane with the same note (you can then open a different note in either pane). If a split is already open, this shortcut moves focus to the other pane.
+**Open to the Side** gives the note a tab if it has none. When no note is in front, because nothing is open or a drawing, a canvas, a PDF or the [web reader](../features/web-reader.md) is, it opens the note in a tab of its own instead.
 
-### Tab Context Menu
+### What Can Be Shown
 
-Right-click any tab in the tab bar and select **Open in Split**. The note is opened in the opposite pane from the one it is currently in. If no split exists, a new right pane is created.
+Notes, [boards](../views/board-view.md) and other text files. A drawing, a canvas, a PDF, a picture, a recording or a base has a view of its own that needs the whole area, so the menus do not offer a split for them. Up to 4.4.0 **Open in Split** was there for them too, and showed an empty note.
 
-### Drag and Drop
+While such a file is in front, the split is hidden. It is back when you go to a note's tab.
 
-You can drag a tab from the tab bar and drop it onto the right side of the editor area to open it in a split pane. A visual indicator shows where the tab will land as you drag.
+## Working in Two Panes
 
-### Command Palette
-
-Open the command palette (`Ctrl+P`) and search for "Open in Split" or "Split Editor". The current note is moved to a new split pane.
-
-## Pane Layout
-
-The split editor divides the editor area into two side-by-side panes separated by a vertical divider. Each pane has its own:
-
-- **Tab bar**: Each pane has an independent set of tabs. You can open, close, reorder, and pin tabs in each pane independently.
-- **Editor instance**: Each pane runs its own CodeMirror 6 editor with its own state, extensions, and cursor.
-- **View mode**: Each pane can be in a different view mode. For example, you can have live mode in the left pane and view mode in the right pane to preview the same note.
-- **Status bar section**: The status bar shows information for the currently focused pane (line number, column, word count, mode).
+- **Typing** goes to the pane you clicked in. When both panes show the same note, a change in one shows in the other as you type.
+- **Saving**: `Ctrl+S` saves the note in the pane you are typing in. Up to 4.4.0 it always saved the left one. Auto-save saves both.
+- **The right-click menu** acts on the note you right-clicked.
+- **Scrolling** is separate in each pane.
+- **The view mode** is one for both panes. Live, Source and View switch them together.
+- **Opening a note**, from the file list, a link or a search, opens it on the left, also when you click a link on the right.
+- **The side panels and the status bar**, such as the outline, the links panel and the word count, go by the note on the left. The properties editor is shown only there too.
 
 ## The Divider
 
-The vertical divider between the two panes is interactive:
-
-### Dragging
-
-Click and drag the divider left or right to resize the panes. The minimum pane width is approximately 20% of the editor area, preventing you from accidentally collapsing a pane to an unusable size. As you drag, the panes resize in real time.
-
-### Double-Click to Reset
-
-Double-click the divider to reset both panes to an equal 50/50 split. This is a quick way to restore a balanced layout after resizing.
-
-### Visual Feedback
-
-The divider shows a subtle hover effect when your mouse is over it, indicating that it is draggable. During a drag operation, the divider is highlighted with the accent color.
-
-## Working with Split Panes
-
-### Focus
-
-Click inside a pane to give it focus. The focused pane has a subtle border highlight and is the target for keyboard shortcuts, file operations, and mode changes. You can also press `Ctrl+\` to toggle focus between the two panes.
-
-### Opening Notes
-
-When you open a note from the file explorer sidebar, it opens in the currently focused pane. This means you can click in the right pane, then click a note in the sidebar, and it opens on the right side. The same applies to links -- clicking a wiki-link opens the linked note in the current pane.
-
-To open a note in the other pane, hold `Ctrl` while clicking the note in the sidebar or the wiki-link in the editor. This is useful for following a link without losing your place in the current note.
-
-### Independent Modes
-
-Each pane maintains its own view mode. Switching modes (via the status bar, command palette, or context menu) affects only the focused pane. This enables powerful workflows:
-
-- **Edit + Preview**: Open the same note in both panes with live mode on the left and view mode on the right. As you edit on the left, the right pane shows the fully rendered output.
-- **Source + Live**: Edit a complex table in source mode on one side while seeing the rendered table in live mode on the other.
-- **Reference + Write**: Open a reference note in view mode on the right while composing a new note in live mode on the left.
-
-### Scrolling
-
-Each pane scrolls independently. There is no linked scrolling by default. You can scroll one pane without affecting the other.
+Drag the line between the panes to change how the room is shared. Neither pane gets narrower than 200 pixels. Double-click the line to give both the same width again.
 
 ## Closing the Split
 
-### Keyboard Shortcut
+Press `Ctrl+Shift+\`, run the **Close Split** command, or click the X at the top of the right pane. The note keeps its tab. Closing that tab closes the split too.
 
-Press `Ctrl+Shift+\` to close the split editor. The note in the focused pane is kept, and the other pane is closed. Any open tabs in the closed pane are preserved in the tab history and can be reopened.
+## What Is Remembered
 
-### Close Button
+The split is not kept when Noteriv restarts. To get it back later, save it in a [workspace layout](../features/workspaces.md), which keeps the note on the right along with the open tabs.
 
-Each pane has a small close button (X) in its tab bar area. Clicking it closes that pane and expands the remaining pane to fill the editor area.
+## Limits
 
-### Closing All Tabs
+- There are two panes at most, side by side.
+- A tab cannot be dragged into a pane.
 
-If you close all tabs in one pane, that pane is automatically closed and the remaining pane expands.
-
-## State Persistence
-
-The split editor state is saved in your workspace configuration:
-
-- **Split open/closed**: Whether the split was open when you last closed Noteriv is remembered and restored on next launch.
-- **Divider position**: The position of the divider (e.g., 60/40 split) is preserved across sessions.
-- **Open tabs per pane**: Each pane's set of open tabs is saved and restored independently.
-- **Active tab per pane**: The last active tab in each pane is restored.
-- **View modes**: The view mode of each pane is saved.
-
-## Limitations
-
-- The split editor supports exactly two panes. There is no three-way or grid split.
-- The split is always vertical (side by side), not horizontal (top and bottom).
-- Drag and drop of tabs between panes is supported, but you cannot merge panes by dragging.
-- Some operations that affect the "current editor" (like certain plugin commands) apply to the focused pane only.
+To see a note in a window of its own, for example on another screen, use a [pop-out window](../features/pop-out-windows.md).
 
 ## Keyboard Reference
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+\` | Open split / toggle focus between panes |
-| `Ctrl+Shift+\` | Close split editor |
-| `Ctrl+Click` (sidebar) | Open note in the other pane |
-| `Ctrl+Click` (wiki-link) | Open linked note in the other pane |
-
-## Common Workflows
-
-### Comparing Two Notes
-
-Open note A in the left pane and note B in the right pane, both in source mode. Scroll through each to compare content, structure, or formatting differences.
-
-### Writing with References
-
-Open your reference material or outline in view mode in the right pane. Write in live mode in the left pane, glancing at the reference as needed without switching tabs or windows.
-
-### Same Note, Dual View
-
-Open the same note in both panes. Set the left pane to live or source mode for editing and the right pane to view mode for a rendered preview. Changes in the left pane are reflected in the right pane in real time.
+| `Ctrl+\` | Show the note in front on the right as well |
+| `Ctrl+Shift+\` | Close the split |

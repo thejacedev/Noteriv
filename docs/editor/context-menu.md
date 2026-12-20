@@ -28,9 +28,14 @@ Things to know:
 - Cut, Copy and Delete are greyed out when nothing is selected. Copy and Cut take the Markdown as it is written: a bold word is copied as `**word**`.
 - Paste pastes text. If the clipboard holds only a picture, the status bar says so: press `Ctrl+V` to paste a picture.
 - On Linux, Noteriv reads the clipboard for Paste only right after you pick it in the menu, the way it reads it for `Ctrl+V` only right after the keys. If Paste cannot read the clipboard, the status bar says to press `Ctrl+V`.
-- These items are shown in Live and Source mode. In View mode the note cannot be changed: select text and press `Ctrl+C` to copy it.
 
 Up to 3.4.0 the menu had none of these items.
+
+### In View Mode
+
+View mode is for reading, so of the items above its menu has only **Copy** and **Select All** (since 4.5.0; up to 4.4.0 it had neither). `Ctrl+C` and `Ctrl+A` do the same.
+
+Copy gives the Markdown here too, not the formatted text you see. What View mode draws as one piece, such as bold text, a link or a table row, is selected and copied whole. In a code block you can pick out single words, and they are copied as shown. Select All takes the whole note, so what View mode hides is copied with it: the properties at the top and any [comments](./comments.md).
 
 ## Default Mode
 
@@ -47,7 +52,7 @@ Use it for notes you mostly read (View), or for templates whose Markdown you wan
 
 ## Open in Split
 
-**Open in Split** opens the note in a second pane beside the first. See [Split Editor](./split-editor.md).
+**Open in Split** shows the note in a second pane as well. See [Split Editor](./split-editor.md).
 
 ## Knowledge Base
 

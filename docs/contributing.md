@@ -177,7 +177,7 @@ The desktop app uses:
 Key abstractions:
 
 - **Settings** (`lib/settings.ts`): Application settings with defaults and persistence.
-- **Themes** (`lib/theme-utils.ts`): 10 built-in themes, custom theme loading, and CSS variable application.
+- **Themes** (`lib/theme-utils.ts`): 16 built-in themes, custom theme loading, and CSS variable application.
 - **Sync** (`lib/sync-providers.ts`): Git, folder sync, and WebDAV providers with a unified interface.
 - **Plugins** (`lib/plugin-api.ts`): Plugin manager with sandboxed execution, lifecycle hooks, and a rich API surface.
 - **Dataview** (`lib/dataview.ts`): Query parser and execution engine for TABLE, LIST, and TASK queries.

@@ -86,9 +86,7 @@ When multiple cursors are active, focus mode highlights all lines that contain a
 
 ## Focus Mode in Split Editor
 
-Focus mode is per-pane. You can enable it in one pane and leave it off in the other. This is useful when you want focused writing in your main editing pane but full visibility in a reference pane.
-
-When both panes have focus mode enabled, each pane independently dims and centers based on its own cursor position.
+In a [split](./split-editor.md), focus mode works on the left pane. The note on the right stays fully visible, so you can write on the left and read on the right.
 
 ## Configuration
 
@@ -119,5 +117,5 @@ By default, focus mode highlights a single line. With paragraph mode enabled, th
 - **Use with a dark theme**: Focus mode's dimming effect is most visually striking on dark themes, where the contrast between the bright active line and the dimmed surroundings is pronounced.
 - **Combine with Zen mode for drafting**: When writing a first draft, Zen mode removes every possible distraction and lets you focus entirely on getting words on the page.
 - **Use paragraph mode for prose**: If you write long-form text, paragraph mode keeps the full context of your current thought visible.
-- **Keep a reference pane open**: In split editor mode, enable focus mode only in the writing pane. The reference pane stays fully visible so you can glance at it without losing your focus flow.
+- **Keep a reference pane open**: In the split editor, focus mode works on the left pane only. Open your reference note to the side, and it stays fully visible while you write.
 - **Quick toggle**: If you only need focus mode occasionally, use the keyboard shortcut (`Ctrl+Shift+D`) to toggle it on for a writing session and off when you need to navigate or review the full document.

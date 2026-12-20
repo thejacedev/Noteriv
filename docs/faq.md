@@ -49,7 +49,7 @@ Yes. Noteriv has a community plugin system. Plugins are JavaScript files that ex
 
 ## 10. Can I customize the theme?
 
-Yes. Noteriv ships with 10 built-in themes (8 dark, 2 light) and supports custom themes. Create a theme by writing a JSON file with 18 color properties and saving it to `.noteriv/themes/` in your vault. You can also install community themes from the [NoterivThemes](https://github.com/thejacedev/NoterivThemes) repository. For finer control, CSS snippets let you override any visual style. See [Themes](./themes/) for details.
+Yes. Noteriv ships with 16 built-in themes on the desktop (8 dark, 8 light) and 10 on the phone, and supports custom themes. Create a theme by writing a JSON file with 18 color properties and saving it to `.noteriv/themes/` in your vault. You can also install community themes from the [NoterivThemes](https://github.com/thejacedev/NoterivThemes) repository. For finer control, CSS snippets let you override any visual style. See [Themes](./themes/) for details.
 
 ## 11. Does Noteriv have Vim mode?
 
@@ -63,6 +63,7 @@ Yes. Noteriv is local-first. All features work without an internet connection. N
 
 - **Publish HTML**: Export any note as a standalone HTML page styled with your current theme. The HTML includes all CSS inline and opens correctly in any browser.
 - **PDF export**: Export notes as PDF documents (desktop only).
+- **.zip export**: Pack a note with the files it embeds, a folder, or the whole vault (desktop only, since 4.5.0). See [Export as .zip](./features/export-zip.md).
 - **Slide presentation**: Present any note as a slideshow, split at horizontal rules or headings.
 - **Raw markdown**: Your notes are already plain markdown files. Copy them anywhere.
 

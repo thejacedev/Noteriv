@@ -116,7 +116,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 
 **Outline panel** shows a table of contents generated from the headings in the current note. Click any heading to scroll to it. The outline updates as you edit.
 
-**Split editor** divides the editor area into two side-by-side panes. Each pane can show a different file, letting you reference one note while writing another.
+**Split editor** shows the note in front in a second pane as well. To see another note there, right-click it in the file list and choose **Open to the Side**, or right-click its tab and choose **Open in Split**. See [Split Editor](../editor/split-editor.md).
 
 **Lint warnings** shows or hides inline lint markers in the editor. Lint rules check for common markdown issues like broken wiki-links, inconsistent heading levels, and unclosed code blocks.
 
@@ -227,6 +227,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Note Composer | Open the note merge/split tool |
 | File Recovery | Browse and restore file snapshots |
 | Export as PDF | Export the current note to PDF |
+| Export Vault as .zip | Pack the whole vault into a .zip file (since 4.5.0) |
 | Audio Recorder | Start the built-in audio recorder |
 | Attachment Manager | Browse vault attachments |
 | Start Presentation | Present the current note as slides |
