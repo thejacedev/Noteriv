@@ -190,6 +190,7 @@ const GraphView = dynamic(() => import("@/components/GraphView"), { ssr: false }
 const Canvas = dynamic(() => import("@/components/Canvas"), { ssr: false });
 const ImageViewer = dynamic(() => import("@/components/ImageViewer"), { ssr: false });
 const MediaViewer = dynamic(() => import("@/components/MediaViewer"), { ssr: false });
+const ModelViewer = dynamic(() => import("@/components/ModelViewer"), { ssr: false });
 const SlidePresentation = dynamic(() => import("@/components/SlidePresentation"), { ssr: false });
 const BoardView = dynamic(() => import("@/components/BoardView"), { ssr: false });
 const DrawingEditor = dynamic(() => import("@/components/DrawingEditor"), { ssr: false });
@@ -902,7 +903,7 @@ function Home() {
     const restored: TabState[] = [];
     for (const filePath of paths) {
       // Dedicated-view tabs (canvas/drawing/pdf, a picture, a video or sound
-      // file) carry no text content; they load their own files. Restore them
+      // file, a 3D model) carry no text content; they load their own files. Restore them
       // by kind, not by reading as markdown.
       const kind = tabKindOf(filePath);
       if (kind) {
@@ -4258,6 +4259,8 @@ function Home() {
           ) : currentTab.kind === "media" ? (
             // The key: each file gets a viewer of its own, which starts out loading.
             <MediaViewer key={currentTab.filePath} filePath={currentTab.filePath} />
+          ) : currentTab.kind === "model" ? (
+            <ModelViewer key={currentTab.filePath} filePath={currentTab.filePath} />
           ) : currentTab.kind === "pdf" && activeVault ? (
             <PDFViewer
               filePath={currentTab.filePath}

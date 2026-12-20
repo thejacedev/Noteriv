@@ -51,7 +51,7 @@ export function pdfPage(target: string): number | undefined {
   return Number.isFinite(page) && page >= 1 ? page : undefined;
 }
 // Files that open in their own view; an embed of one stays a link.
-const OTHER_EXTENSION = /\.(drawing|canvas|board|pdf|mp3|wav|m4a|ogg|flac|mp4|webm|mov|mkv|zip|csv|json|txt)$/i;
+const OTHER_EXTENSION = /\.(drawing|canvas|board|pdf|mp3|wav|m4a|ogg|flac|mp4|webm|mov|mkv|zip|csv|json|txt|glb|gltf|obj|stl|ply|fbx|rbxmx?|rbxlx?)$/i;
 
 /** Parse the text between `![[` and `]]`. */
 export function parseEmbed(inner: string): ParsedEmbed {

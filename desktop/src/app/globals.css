@@ -4777,6 +4777,155 @@ mark.md-highlight {
 }
 
 
+/* ── A 3D file in a tab of its own ── */
+
+.model-viewer {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-primary);
+}
+
+.model-viewer-view {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.model-viewer-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.model-viewer-stage:active {
+  cursor: grabbing;
+}
+
+.model-viewer-stage canvas {
+  display: block;
+}
+
+.model-viewer-message {
+  max-width: 560px;
+  padding: 16px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.model-viewer-buttons {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.model-viewer-buttons button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.model-viewer-buttons button:hover,
+.model-viewer-buttons button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+/* The model can be turned from here too: the words let the mouse through. */
+.model-viewer-facts {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: calc(100% - 20px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.model-viewer-note {
+  color: var(--text-secondary);
+}
+
+.model-contents {
+  flex: none;
+  width: min(280px, 45%);
+  padding: 10px 6px;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 0.8rem;
+}
+
+.model-contents ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-contents ul ul {
+  padding-left: 14px;
+}
+
+.model-contents-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  text-align: left;
+  white-space: nowrap;
+}
+
+button.model-contents-row:hover {
+  background: var(--bg-hover);
+}
+
+.model-contents-arrow {
+  flex: none;
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-right-width: 0;
+  border-left: 5px solid var(--text-muted);
+}
+
+.model-contents-arrow[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.model-contents-arrow[data-none] {
+  border-left-color: transparent;
+}
+
+.model-contents-class,
+.model-contents-more {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.model-contents-more {
+  padding: 2px 6px 2px 17px;
+}
+
+
 /* ── file-recovery ── */
 /* ─── File Recovery Modal ─── */
 
