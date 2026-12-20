@@ -607,6 +607,13 @@ mark.md-highlight {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* A note's icon, from its icon property (issue 111) */
+.tab-icon {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
 .tab-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1078,6 +1085,13 @@ mark.md-highlight {
   width: 1px;
   background: var(--text-primary);
   opacity: 0.06;
+}
+
+/* A note's icon, from its icon property (issue 111) */
+.sb-icon {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
 }
 
 /* File label */
@@ -2126,6 +2140,12 @@ mark.md-highlight {
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   gap: 12px;
+}
+
+.doc-title-icon {
+  flex-shrink: 0;
+  font-size: 17px;
+  line-height: 1.2;
 }
 
 .doc-title-text {

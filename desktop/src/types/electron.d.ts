@@ -252,6 +252,10 @@ interface ElectronAPI {
   saveSettings: (settings: Record<string, any>) => Promise<boolean>;
 
   saveHtmlDialog: (defaultPath: string) => Promise<string | null>;
+  /** Where to write a .zip export, with ".zip" at the end. Null when the dialog is cancelled. */
+  saveZipDialog?: (fileName: string) => Promise<string | null>;
+  /** Pack a folder, the whole vault, or a note with the files it embeds. `leftOut` names what could not be packed. */
+  exportZip?: (vaultPath: string, sourcePath: string, destPath: string) => Promise<{ ok: boolean; error: string | null; files: number; leftOut: string[] }>;
 
   // Shell
   openExternal: (url: string) => Promise<void>;

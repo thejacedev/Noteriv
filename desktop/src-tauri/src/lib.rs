@@ -13,6 +13,7 @@ mod commands_vault;
 mod commands_web;
 mod commands_window;
 mod commands_workspace;
+mod export_zip;
 mod importers;
 mod links;
 mod menu;
@@ -134,6 +135,7 @@ pub fn run() {
             commands_dialog::dialog_show_open,
             commands_dialog::dialog_save_file,
             commands_dialog::dialog_save_html,
+            commands_dialog::dialog_save_zip,
             // shell
             commands_shell::shell_open_external,
             commands_shell::shell_open_path,
@@ -154,6 +156,7 @@ pub fn run() {
             commands_fs::fs_vault_index,
             commands_fs::fs_search_vault,
             commands_fs::fs_import_notes,
+            commands_fs::fs_export_zip,
             commands_fs::fs_list_vault_files,
             commands_fs::fs_trash_system,
             commands_fs::fs_create_dir,

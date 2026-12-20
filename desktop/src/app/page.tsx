@@ -27,9 +27,9 @@ import WorkspacesModal from "@/components/WorkspacesModal";
 import BaseView from "@/components/BaseView";
 import { addText, freeNoteName, headingLine, linkWriteQuestion, type AppRequest } from "@/lib/app-requests";
 import { fromVaultRelative, toVaultRelative } from "@/lib/vault-paths";
-import { ancestorFoldersOf, childPath, fileNameOf, listedPath, listedPaths, noteTitleOf, parentFolderOf, pathAfterRename, siblingPath } from "@/lib/file-path";
+import { ancestorFoldersOf, childPath, fileNameOf, isInsideFolder, listedPath, listedPaths, noteTitleOf, parentFolderOf, pathAfterRename, siblingPath } from "@/lib/file-path";
 import ImportModal from "@/components/ImportModal";
-import { NEW_BASE, isBaseFile } from "@/lib/bases-data";
+import { NEW_BASE } from "@/lib/bases-data";
 import {
   EMPTY_LAYOUTS,
   fromStoredLayout,
@@ -65,10 +65,11 @@ import CSSSnippets from "@/components/CSSSnippets";
 import CalendarPanel from "@/components/CalendarPanel";
 import DataviewBlock from "@/components/DataviewBlock";
 import { isBoardContent, isBoardFile, createBoardContent } from "@/lib/board-utils";
-import { isDrawingFile, generateDrawingName, createEmptyDrawing, serializeDrawing } from "@/lib/drawing-utils";
+import { generateDrawingName, createEmptyDrawing, serializeDrawing } from "@/lib/drawing-utils";
 import { isPdfFile } from "@/lib/pdf-annotation";
-import { isImageFile } from "@/lib/attachment-utils";
-import { playerKind } from "@/lib/media-files";
+import { tabKindOf, type TabKind } from "@/lib/tab-kind";
+import { ICON_PROPERTY, noteIcon, noteIconMap } from "@/lib/note-icon";
+import { titleKey } from "@/lib/note-titles";
 import PublishPreview from "@/components/PublishPreview";
 import FlashcardReview from "@/components/FlashcardReview";
 import CollabPanel from "@/components/CollabPanel";
@@ -167,7 +168,8 @@ import { relativePathFromVault } from "@/lib/knowledge/path-safety";
 import type { KnowledgeSourcePreset } from "@/components/KnowledgeIngest";
 import type { EditorView } from "@codemirror/view";
 import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
-import { copySelection, deleteSelection, pasteText, selectWholeNote } from "@/lib/editor-clipboard";
+import { copySelection, deleteSelection, pasteText, selectWholeNote, writeClipboard } from "@/lib/editor-clipboard";
+import { readingSelection, type ReadingSelection } from "@/lib/reading-selection";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "@/lib/daily-note";
 import { DEFAULT_ZOOM, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
 
@@ -204,7 +206,7 @@ interface TabState {
   savedContent: string;
   // Non-markdown tabs render a dedicated view instead of the text editor.
   // Absent = a normal markdown note.
-  kind?: "canvas" | "drawing" | "pdf" | "image" | "media" | "base";
+  kind?: TabKind;
   externalConflict?: boolean;
 }
 
@@ -319,6 +321,8 @@ const neverChanges = () => () => {};
  * ("Keep note bookmarks in the notes", issue 92).
  */
 const tabFavoriteCache = new Map<string, { content: string; favorite: boolean | undefined }>();
+/** The same for each open note's icon. */
+const tabIconCache = new Map<string, { content: string; icon: string | null }>();
 
 /**
  * The page is the whole app in the main window, and one note in a pop-out
@@ -370,6 +374,7 @@ function Home() {
   // Split editor
   const [splitTab, setSplitTab] = useState<string | null>(null);
   const [splitRatio, setSplitRatio] = useState(0.5);
+  const splitPaneRef = useRef<HTMLDivElement | null>(null);
 
   // UI
   const [viewMode, setViewMode] = useState<ViewMode>("live");
@@ -382,6 +387,10 @@ function Home() {
     selectionSource: KnowledgeSourcePreset | null;
     /** The editor right-clicked in, for Cut, Copy, Paste, Delete and Select All. */
     view: EditorView | null;
+    /** The reading view right-clicked in (View mode), for Copy and Select All. */
+    readView: EditorView | null;
+    /** What was highlighted in it at the click: the menu takes the focus, and with it the highlight. */
+    readSelection: ReadingSelection | null;
   } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(250);
@@ -501,6 +510,7 @@ function Home() {
   // The read-only view gets its own ref: formatting commands write through
   // editorViewRef and must never reach it.
   const readViewRef = useRef<EditorView | null>(null);
+  const splitReadViewRef = useRef<EditorView | null>(null);
 
   // A save set the note's modified property (issue 69): show it in the note.
   // An editor that has the note open takes it as an edit of that one line,
@@ -653,6 +663,37 @@ function Home() {
     }
     return found;
   }, [settings.bookmarksInNotes, indexFavorites, favoritesVault, tabs]);
+  // "Show note icons" (issue 111): the emoji in each note's `icon` property,
+  // read from every note, and from the open notes' text as it is edited.
+  // Nothing is read while the setting is off.
+  const [indexIcons, setIndexIcons] = useState<{ vaultPath: string; icons: Map<string, string> } | null>(null);
+  useEffect(() => {
+    if (!settings.noteIcons || !favoritesVault) return;
+    let current = true;
+    loadVaultIndex(favoritesVault, { fresh: true })
+      .then((notes) => {
+        if (current) setIndexIcons({ vaultPath: favoritesVault, icons: noteIconMap(notes) });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [settings.noteIcons, favoritesVault, sidebarRefresh, vaultFilesTick]);
+  const noteIcons = useMemo((): Map<string, string> | null => {
+    if (!settings.noteIcons) return null;
+    const icons = new Map(indexIcons && indexIcons.vaultPath === favoritesVault ? indexIcons.icons : []);
+    for (const tab of tabs) {
+      if (tab.kind || !/\.(md|markdown)$/i.test(tab.filePath)) continue;
+      let known = tabIconCache.get(tab.filePath);
+      if (!known || known.content !== tab.content) {
+        known = { content: tab.content, icon: noteIcon(readProperties(tab.content).find((p) => p.key === ICON_PROPERTY)?.value) };
+        tabIconCache.set(tab.filePath, known);
+      }
+      if (known.icon) icons.set(titleKey(tab.filePath), known.icon);
+      else icons.delete(titleKey(tab.filePath));
+    }
+    return icons;
+  }, [settings.noteIcons, indexIcons, favoritesVault, tabs]);
   // What the Bookmarks pane shows, and what "is it bookmarked" is asked of.
   // Only `bookmarks`, the vault's list, is ever written to its file.
   const shownBookmarks = useMemo(
@@ -759,7 +800,10 @@ function Home() {
   }, [activeTab]);
 
   // Split tab helpers
-  const splitTabState = splitTab ? tabs.find((t) => t.filePath === splitTab) || null : null;
+  // The split pane holds text. A drawing, a PDF and the like have views of
+  // their own and no text in their tab: up to 4.4.0 one put there showed as an
+  // empty note.
+  const splitTabState = splitTab ? tabs.find((t) => t.filePath === splitTab && !t.kind) || null : null;
   const splitContent = splitTabState?.content || "";
 
   useEffect(() => {
@@ -781,6 +825,7 @@ function Home() {
     filePath: t.filePath,
     name: (t.filePath.split("/").pop()?.split("\\").pop() || "Untitled").replace(/\.(md|markdown)$/i, ""),
     isDirty: isTabDirty(t),
+    icon: noteIcons?.get(titleKey(t.filePath)) ?? null,
   }));
 
   // ============================================================
@@ -859,13 +904,7 @@ function Home() {
       // Dedicated-view tabs (canvas/drawing/pdf, a picture, a video or sound
       // file) carry no text content; they load their own files. Restore them
       // by kind, not by reading as markdown.
-      let kind: TabState["kind"];
-      if (isDrawingFile(filePath)) kind = "drawing";
-      else if (filePath.endsWith(".canvas")) kind = "canvas";
-      else if (isPdfFile(filePath)) kind = "pdf";
-      else if (isImageFile(filePath)) kind = "image";
-      else if (playerKind(filePath)) kind = "media";
-      else if (isBaseFile(filePath)) kind = "base";
+      const kind = tabKindOf(filePath);
       if (kind) {
         restored.push({ filePath, content: "", savedContent: "", kind });
         continue;
@@ -1604,13 +1643,7 @@ function Home() {
     // Canvas / drawing / PDF open as dedicated-view tabs (no text content;
     // each view manages its own file I/O). This makes them first-class tabs:
     // they show in the tab strip, own the title bar, and gate the export action.
-    let kind: TabState["kind"];
-    if (isDrawingFile(filePath)) kind = "drawing";
-    else if (filePath.endsWith(".canvas")) kind = "canvas";
-    else if (isPdfFile(filePath)) kind = "pdf";
-    else if (isImageFile(filePath)) kind = "image";
-    else if (playerKind(filePath)) kind = "media";
-    else if (isBaseFile(filePath)) kind = "base";
+    const kind = tabKindOf(filePath);
 
     if (kind) {
       if (tabsRef.current.some((t) => t.filePath === filePath)) {
@@ -1960,9 +1993,10 @@ function Home() {
    * for File Recovery, and "sync on save" runs once. The tabs are read again
    * here, since an autosave may have written them while the dialog was open.
    * True when every one of them was written. With `waitForSync` (the app is
-   * closing) "sync on save" is waited for, so it is not cut off.
+   * closing) "sync on save" is waited for, so it is not cut off. `stopped`
+   * is what the status bar says did not happen when a note was not saved.
    */
-  const saveTabsBeforeClose = useCallback(async (paths: string[], waitForSync = false, startSync = true): Promise<boolean> => {
+  const saveTabsBeforeClose = useCallback(async (paths: string[], waitForSync = false, startSync = true, stopped = ", so nothing was closed"): Promise<boolean> => {
     if (!window.electronAPI) return false;
     // What went to disk, and the text the tab holds now (with a fresh table of contents).
     const written = new Map<string, { text: string; content: string }>();
@@ -2016,7 +2050,7 @@ function Home() {
     const syncNow = startSync && written.size > 0 && now.syncOnSave && autoSyncApplies(activeVault?.gitRemote, now.extraSyncProvider);
     if (notSaved.length > 0) {
       if (syncNow) void performSyncRef.current();
-      showStatusNote(`${notSaved.join(", ")} ${notSaved.length === 1 ? "was" : "were"} not saved, so nothing was closed`);
+      showStatusNote(`${notSaved.join(", ")} ${notSaved.length === 1 ? "was" : "were"} not saved${stopped}`);
       return false;
     }
     if (syncNow && waitForSync) {
@@ -2282,17 +2316,89 @@ function Home() {
     );
   }, [splitTab]);
 
-  const handleSplitRight = useCallback((filePath?: string) => {
-    if (filePath) {
-      // Open specific file in split
-      setSplitTab(filePath);
-    } else if (activeTab) {
-      // Toggle split with current tab — if already split, close it
-      if (splitTab) {
-        setSplitTab(null);
-      }
+  const handleSplitRight = useCallback((filePath: string) => {
+    if (tabKindOf(filePath)) {
+      showStatusNote("Only notes and boards can be shown in a split.");
+      return;
     }
-  }, [activeTab, splitTab]);
+    setSplitTab(filePath);
+  }, [showStatusNote]);
+
+  // "Open to the Side" in a note's menu (issue 110): the note in the split
+  // pane, beside the one in front, which stays where it is. The pane shows one
+  // of the open tabs, so the note gets a tab, without going to it.
+  const openToSide = useCallback(async (filePath: string) => {
+    if (!window.electronAPI) return;
+    if (tabKindOf(filePath)) {
+      void openFile(filePath, { newTab: true });
+      return;
+    }
+    // The split sits beside a note. With nothing open, or a drawing, a PDF or
+    // the web reader in front, the note opens as any other does.
+    const inFront = tabsRef.current.find((t) => t.filePath === activeTabRef.current);
+    if (!inFront || inFront.kind || webReaderUrl !== null) {
+      void openFile(filePath, { newTab: true });
+      return;
+    }
+    if (!tabsRef.current.some((t) => t.filePath === filePath)) {
+      const content = await window.electronAPI.readFile(filePath);
+      if (content === null) {
+        showStatusNote(`"${fileNameOf(filePath)}" could not be opened.`);
+        return;
+      }
+      setTabs((prev) => (prev.some((t) => t.filePath === filePath) ? prev : [...prev, { filePath, content, savedContent: content }]));
+    }
+    setSplitTab(filePath);
+  }, [openFile, showStatusNote, webReaderUrl]);
+
+  // "Export as .zip" (issue 112): a folder, the whole vault, or a note with
+  // the files it embeds. The archive is made from the files on disk, so what
+  // is not saved yet is settled first: auto-save saves it, as it would in a
+  // moment anyway, and without auto-save the user is asked.
+  const exportZip = useCallback(async (path: string, isDirectory: boolean) => {
+    const api = window.electronAPI;
+    if (!api?.exportZip || !api.saveZipDialog || !activeVault) return;
+    const name = isDirectory ? fileNameOf(path) || activeVault.name : noteTitleOf(path);
+    const save = (some: TabState[]) =>
+      saveTabsBeforeClose(some.map((t) => t.filePath), false, true, ", so nothing was exported");
+    const unsaved = tabsRef.current.filter((t) => !t.kind && isTabDirty(t));
+    const autoSaves = settingsRef.current.autoSaveInterval > 0;
+    // All of them: which notes a note embeds is not known here.
+    const ready = autoSaves ? unsaved.filter((t) => !t.externalConflict) : [];
+    if (ready.length > 0 && !(await save(ready))) return;
+    const asked = unsaved.filter((t) =>
+      !ready.includes(t) && (isDirectory ? isInsideFolder(t.filePath, path) : t.filePath === path));
+    if (asked.length > 0) {
+      const one = asked.length === 1;
+      const choice = await choiceDialog({
+        title: one ? `Save "${tabFileName(asked[0])}" before exporting?` : `Save ${asked.length} notes before exporting?`,
+        message: one
+          ? "It has changes that are not saved. Without saving, the archive gets the version on disk."
+          : `${asked.map(tabFileName).join(", ")} have changes that are not saved. Without saving, the archive gets the versions on disk.`,
+        confirmLabel: "Export Without Saving",
+        extraLabel: one ? "Save" : "Save All",
+      });
+      if (choice === "cancel") return;
+      if (choice === "extra" && !(await save(asked))) return;
+    }
+    const dest = await api.saveZipDialog(`${name}.zip`);
+    if (!dest) return;
+    showStatusNote(`Exporting "${name}"…`);
+    try {
+      const result = await api.exportZip(activeVault.path, path, dest);
+      if (!result.ok) {
+        showStatusNote(`"${name}" was not exported. ${result.error ?? ""}`.trim());
+        return;
+      }
+      const left = result.leftOut;
+      const leftNote = left.length > 0
+        ? ` Left out, could not be read: ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}.`
+        : "";
+      showStatusNote(`Exported ${result.files} ${result.files === 1 ? "file" : "files"} to ${fileNameOf(dest)}.${leftNote}`);
+    } catch (e) {
+      showStatusNote(`"${name}" was not exported: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [activeVault, saveTabsBeforeClose, showStatusNote]);
 
   const handleCloseSplit = useCallback(() => {
     splitEditorViewRef.current = null;
@@ -2383,12 +2489,14 @@ function Home() {
     const sourceUsesEditor = Boolean(
       sourceTab
       && !sourceTab.kind
-      && viewMode !== "view"
       && !isBoardFile(sourceTab.filePath)
       && !isBoardContent(sourceTab.content)
     );
-    const sourceView = sourceUsesEditor
+    const sourceView = sourceUsesEditor && viewMode !== "view"
       ? source === "split" ? splitEditorViewRef.current : editorViewRef.current
+      : null;
+    const readView = sourceUsesEditor && viewMode === "view"
+      ? source === "split" ? splitReadViewRef.current : readViewRef.current
       : null;
     const noteTitle = sourceTab?.filePath.split(/[\\/]/).pop()?.replace(/\.(md|markdown)$/i, "") || "Untitled note";
     const sourcePath = sourceTab && activeVault
@@ -2419,6 +2527,8 @@ function Home() {
       noteSource,
       selectionSource,
       view: sourceView,
+      readView,
+      readSelection: readView && readingSelection(readView),
     });
   };
 
@@ -2426,6 +2536,8 @@ function Home() {
     if (!activeTab) return [];
     const currentFileMode = fileViewModes[activeTab];
     const view = editorContextMenu?.view ?? null;
+    const readView = editorContextMenu?.readView ?? null;
+    const readSelection = editorContextMenu?.readSelection ?? null;
     const somethingSelected = Boolean(view && view.state.selection.ranges.some((range) => !range.empty));
     const canEdit = Boolean(view && !view.state.readOnly);
     const mod = platform === "darwin" ? "Cmd" : "Ctrl";
@@ -2455,6 +2567,21 @@ function Home() {
       },
       { label: "", separator: true, onClick: () => {} },
       { label: "Select All", shortcut: `${mod}+A`, onClick: () => selectWholeNote(view) },
+      { label: "", separator: true, onClick: () => {} },
+    ] : readView ? [
+      // View mode is for reading, so only what does not change the note (issue 108).
+      {
+        label: "Copy",
+        shortcut: `${mod}+C`,
+        disabled: !readSelection?.text,
+        onClick: () => {
+          if (!readSelection) return;
+          // Words picked out inside a drawn part are the page's own selection,
+          // which giving the editor the focus back would drop.
+          void writeClipboard(readSelection.text).then(() => { if (!readSelection.inPart) readView.focus(); });
+        },
+      },
+      { label: "Select All", shortcut: `${mod}+A`, onClick: () => selectWholeNote(readView) },
       { label: "", separator: true, onClick: () => {} },
     ] : [];
     const items: ContextMenuItem[] = [
@@ -2522,7 +2649,16 @@ function Home() {
   };
 
   const handleSave = useCallback(async () => {
-    if (!window.electronAPI || !currentTab) return;
+    // Typing in the split pane: that note is the one to save. Up to 4.4.0 it
+    // was the one on the left, and the note being edited stayed unsaved.
+    if (splitTabState && splitPaneRef.current?.contains(document.activeElement)) {
+      await saveTabsBeforeClose([splitTabState.filePath], false, true, "");
+      return;
+    }
+    // A drawing, a canvas and the like save themselves; their tab has no
+    // text. Up to 4.4.0 this took the empty text for a note that had changed
+    // on disk, and a second Ctrl+S offered to write it over the file.
+    if (!window.electronAPI || !currentTab || currentTab.kind) return;
 
     // Auto-update TOC blocks before saving
     let contentToSave = currentTab.content;
@@ -2577,10 +2713,15 @@ function Home() {
           : t
       ));
     }
-  }, [currentTab, settings.syncOnSave, settings.extraSyncProvider, settings.dateProperties, activeVault, performSync, showModifiedStamp]);
+  }, [currentTab, splitTabState, saveTabsBeforeClose, settings.syncOnSave, settings.extraSyncProvider, settings.dateProperties, activeVault, performSync, showModifiedStamp]);
 
   const handleSaveAs = useCallback(async () => {
     if (!window.electronAPI) return;
+    // Their tab has no text to save: up to 4.4.0 this wrote an empty file.
+    if (currentTab?.kind) {
+      showStatusNote("Save As is for notes. Right-click the file in the file list and choose Duplicate for a copy.");
+      return;
+    }
     const defaultPath = currentTab?.filePath || (activeVault ? `${activeVault.path}/untitled.md` : "untitled.md");
     const filePath = await window.electronAPI.saveFileDialog(defaultPath);
     if (!filePath) return;
@@ -2602,7 +2743,7 @@ function Home() {
         setActiveTab(filePath);
       }
     }
-  }, [currentTab, activeVault]);
+  }, [currentTab, activeVault, showStatusNote]);
 
   // Create an empty note where the settings say new notes go, and open it.
   // `pickName` is given the names already in that folder.
@@ -3494,6 +3635,7 @@ function Home() {
       noteComposer: () => setShowNoteComposer(true),
       fileRecovery: () => setShowFileRecovery(true),
       exportPDF: () => { if (currentTab && !currentTab.kind) exportToPDF(content, noteTitleOf(currentTab.filePath) || "note"); },
+      exportVaultZip: () => { if (activeVault) void exportZip(activeVault.path, true); },
       audioRecorder: () => setShowAudioRecorder(true),
       attachments: () => setShowAttachments(true),
       slidePresentation: () => setShowSlidePresentation(true),
@@ -3558,7 +3700,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
 
   // ============================================================
   // Recent commands handler
@@ -3949,6 +4091,7 @@ function Home() {
             vault={activeVault}
             currentFile={activeTab}
             onFileSelect={openFile}
+            onOpenToSide={(path) => { void openToSide(path); }}
             onFileDelete={handleFileDelete}
             onFileRename={handleFileRename}
             onMoveFile={handleMoveFile}
@@ -3966,12 +4109,14 @@ function Home() {
             onTrashFile={handleTrashFileFromSidebar}
             onAnalyzeNote={handleAnalyzeSidebarNote}
             renamePath={renamePath}
+            onExportZip={(path, isDirectory) => { void exportZip(path, isDirectory); }}
             onToggleBookmark={(path, isDirectory) => toggleBookmark(isDirectory ? "folder" : "file", path)}
             deletedFiles={settings.deletedFiles}
             fileSort={settings.fileSort}
             onFileSortChange={(fileSort) => handleSettingsChange({ ...settings, fileSort })}
             reveal={revealFile}
             titleFromProperty={settings.titleFromProperty}
+            noteIcons={noteIcons}
             newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
             folderNotes={settings.folderNotes}
             folderNoteAutoCreate={settings.folderNoteAutoCreate}
@@ -4003,6 +4148,7 @@ function Home() {
                   <DocumentTitle
                     filePath={currentTab.filePath}
                     onRename={handleRenameCurrentFile}
+                    icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
                   />
                   {!zenMode &&
                     !isBoardFile(currentTab.filePath) &&
@@ -4048,7 +4194,7 @@ function Home() {
               }
               right={
                 splitTabState ? (
-                  <div className="flex flex-col h-full overflow-hidden">
+                  <div ref={splitPaneRef} className="flex flex-col h-full overflow-hidden">
                     <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] bg-[var(--bg-secondary)]">
                       <span className="text-xs text-[var(--text-secondary)] truncate">
                         {fileNameOf(splitTabState.filePath)}
@@ -4067,7 +4213,7 @@ function Home() {
                       {(isBoardFile(splitTabState.filePath) || isBoardContent(splitContent)) && viewMode !== "source" ? (
                         <BoardView content={splitContent} onChange={handleSplitContentChange} />
                       ) : viewMode === "view" ? (
-                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} notePath={splitTabState.filePath} />
+                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={splitTabState.filePath} />
                       ) : viewMode === "source" ? (
                         <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={splitTabState.filePath} />
                       ) : (

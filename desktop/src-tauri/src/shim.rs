@@ -110,6 +110,7 @@ pub const SHIM_JS: &str = r#"
       saveFileDialog: function (defaultPath) { return invoke("dialog_save_file", { args: { defaultPath: defaultPath } }); },
       showOpenDialog: function (options) { return invoke("dialog_show_open", { options: options || {} }); },
       saveHtmlDialog: function (defaultPath) { return invoke("dialog_save_html", { args: { defaultPath: defaultPath } }); },
+      saveZipDialog: function (fileName) { return invoke("dialog_save_zip", { args: { defaultPath: fileName } }); },
 
       // ---- file system
       readFile: function (filePath) { return invoke("fs_read_file", { filePath: filePath }); },
@@ -118,6 +119,7 @@ pub const SHIM_JS: &str = r#"
       readBinaryChunk: function (filePath, offset, length) { return invoke("fs_read_binary_chunk", { filePath: filePath, offset: offset, length: length }); },
       writeFile: function (filePath, content) { return invoke("fs_write_file", { args: { filePath: filePath, content: content } }); },
       writeFileGuarded: function (filePath, content, baseHash) { return invoke("fs_write_file_guarded", { args: { filePath: filePath, content: content, baseHash: baseHash } }); },
+      exportZip: function (vaultPath, sourcePath, destPath) { return invoke("fs_export_zip", { args: { vaultPath: vaultPath, sourcePath: sourcePath, destPath: destPath } }); },
       readDir: function (dirPath) { return invoke("fs_read_dir", { dirPath: dirPath }); },
       createFile: function (filePath) { return invoke("fs_create_file", { filePath: filePath }); },
       deleteFile: function (filePath) { return invoke("fs_delete_file", { filePath: filePath }); },

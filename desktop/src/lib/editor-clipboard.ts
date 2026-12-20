@@ -16,7 +16,7 @@ export function selectedText(state: EditorState): string {
 }
 
 /** Put `text` on the clipboard. True when it got there. */
-async function writeClipboard(text: string): Promise<boolean> {
+export async function writeClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

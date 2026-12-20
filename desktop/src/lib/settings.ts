@@ -80,6 +80,8 @@ export interface AppSettings {
   autoRevealFile: boolean;
   /** Show a note's `title` property in the file list in place of its file name (issue 68). */
   titleFromProperty: boolean;
+  /** Show the emoji in a note's `icon` property beside its name (issue 111). */
+  noteIcons: boolean;
   /** Set `created` on a new note and `modified` on every save (issue 69). */
   dateProperties: boolean;
   /** Open web links from notes in the app's reader instead of the browser. */
@@ -142,6 +144,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fileSort: "manual",
   autoRevealFile: false,
   titleFromProperty: false,
+  noteIcons: false,
   dateProperties: false,
   openLinksInReader: false,
   checkParentTasks: false,

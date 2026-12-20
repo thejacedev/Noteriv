@@ -74,21 +74,22 @@ const calloutIcons: Record<string, string> = {
   important: "&#10071;",// exclamation
 };
 
+/** The theme's own colors, so that a label can be read on a light theme too. */
 const calloutColors: Record<string, string> = {
-  note: "#89b4fa",
-  tip: "#a6e3a1",
-  info: "#89b4fa",
-  warning: "#f9e2af",
-  danger: "#f38ba8",
-  bug: "#f38ba8",
-  example: "#cba6f7",
-  quote: "#a6adc8",
-  success: "#a6e3a1",
-  question: "#f9e2af",
-  abstract: "#89dceb",
-  todo: "#89b4fa",
-  failure: "#f38ba8",
-  important: "#cba6f7",
+  note: "var(--blue, #89b4fa)",
+  tip: "var(--green, #a6e3a1)",
+  info: "var(--blue, #89b4fa)",
+  warning: "var(--yellow, #f9e2af)",
+  danger: "var(--red, #f38ba8)",
+  bug: "var(--red, #f38ba8)",
+  example: "var(--mauve, #cba6f7)",
+  quote: "var(--text-secondary, #a6adc8)",
+  success: "var(--green, #a6e3a1)",
+  question: "var(--yellow, #f9e2af)",
+  abstract: "var(--teal, #89dceb)",
+  todo: "var(--blue, #89b4fa)",
+  failure: "var(--red, #f38ba8)",
+  important: "var(--mauve, #cba6f7)",
 };
 
 export const calloutRenderer: BlockRenderer = {
@@ -101,7 +102,7 @@ export const calloutRenderer: BlockRenderer = {
     // match[2] is the fold mark, `+` or `-`: it is read, not shown.
     const content = match[3];
     const icon = calloutIcons[type] || "&#8505;";
-    const color = calloutColors[type] || "#89b4fa";
+    const color = calloutColors[type] || "var(--blue, #89b4fa)";
     const html =
       `<span class="md-callout-header" style="--callout-color: ${color}">` +
       `<span class="md-callout-icon">${icon}</span>` +

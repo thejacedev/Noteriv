@@ -5,11 +5,14 @@ import { tabsInShownOrder } from "@/lib/tab-order";
 import VaultSwitcher from "./VaultSwitcher";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { TAB_DRAG } from "@/lib/drag-kinds";
+import { tabKindOf } from "@/lib/tab-kind";
 
 interface Tab {
   filePath: string;
   name: string;
   isDirty: boolean;
+  /** The emoji in the note's `icon` property, when icons are shown (issue 111). */
+  icon?: string | null;
 }
 
 interface TitleBarProps {
@@ -165,10 +168,11 @@ export default function TitleBar({
         onClick: () => onCloseAllTabs?.(),
       },
       { label: "", separator: true, onClick: () => {} },
-      {
+      // The split pane holds text, so a PDF or a drawing is not offered this.
+      ...(tabKindOf(fp) ? [] : [{
         label: "Open in Split",
         onClick: () => onSplitRight?.(fp),
-      },
+      }]),
       {
         label: "Reveal in Sidebar",
         onClick: () => onRevealInSidebar?.(fp),
@@ -315,6 +319,7 @@ export default function TitleBar({
                   <path d="M5.5 10.5L2 14" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
                 </svg>
               )}
+              {tab.icon && <span className="tab-icon" aria-hidden="true">{tab.icon}</span>}
               <span className="tab-label">{tab.name}</span>
               {tab.isDirty && <span className="tab-dirty" />}
               {!isPinned && (

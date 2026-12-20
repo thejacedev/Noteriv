@@ -52,7 +52,7 @@ use std::path::{Path, PathBuf};
 // The files in a vault
 // ============================================================
 
-fn is_note(name: &str) -> bool {
+pub(crate) fn is_note(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
@@ -585,10 +585,37 @@ struct MarkdownHit<'a> {
 /// The vault index adds these to a note's wiki links, so a vault written
 /// with ordinary markdown links has its backlinks and its graph too.
 pub(crate) fn markdown_targets(index: &Index, note: &str, content: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
     if !content.contains("](") {
-        return found;
+        return Vec::new();
     }
+    targets(index, note, content, false)
+}
+
+/// The files of the vault that a note shows inside itself: `![[photo.png]]`,
+/// `![[Other note#Heading]]` and `![](photo.png)`, each once, in the order
+/// they are first met. A plain link to a file is not one, and links in code
+/// are examples.
+pub(crate) fn embedded_files(index: &Index, note: &str, content: &str) -> Vec<String> {
+    targets(index, note, content, true)
+}
+
+/// Whether the link whose text ends at `close` (its "]") starts with "![".
+fn is_embed(bytes: &[u8], close: usize) -> bool {
+    let mut depth = 0;
+    for at in (0..close).rev() {
+        match bytes[at] {
+            b']' => depth += 1,
+            b'[' if depth > 0 => depth -= 1,
+            b'[' => return at > 0 && bytes[at - 1] == b'!',
+            _ => {}
+        }
+    }
+    false
+}
+
+/// `markdown_targets`, or with `embeds` what `embedded_files` gives.
+fn targets(index: &Index, note: &str, content: &str, embeds: bool) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
     let mut fence: Option<(char, usize)> = None;
     for line in content.lines() {
         let trimmed = line.trim_start();
@@ -628,6 +655,28 @@ pub(crate) fn markdown_targets(index: &Index, note: &str, content: &str) -> Vec<
                         }
                     }
                     i = close.unwrap_or(i + run);
+                }
+                b'!' if embeds && line[i + 1..].starts_with("[[") => {
+                    let start = i + 3;
+                    let Some(len) = line[start..].find("]]") else {
+                        i = start;
+                        continue;
+                    };
+                    let inner = line[start..start + len].split('|').next().unwrap_or("");
+                    // In a table the "|" before a size is written "\|".
+                    let target = inner.trim_end_matches('\\');
+                    let hit = index
+                        .split_target(note, target)
+                        .and_then(|(file, _)| index.wiki_from(note, file.trim()));
+                    if let Some(file) = hit {
+                        if !found.iter().any(|f| f == file) {
+                            found.push(file.to_string());
+                        }
+                    }
+                    i = start + len + 2;
+                }
+                b']' if bytes.get(i + 1) == Some(&b'(') && embeds && !is_embed(bytes, i) => {
+                    i += 2;
                 }
                 b']' if bytes.get(i + 1) == Some(&b'(') => {
                     let start = i + 2;
@@ -1211,6 +1260,35 @@ pub(crate) fn rename_and_update(
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn embedded_files_are_the_ones_a_note_shows() {
+        let index = Index::new(&files(&[
+            "Plan.md",
+            "Part.md",
+            "C# notes.md",
+            "img/photo.png",
+            "img/My chart (1).svg",
+            "img/icon.png",
+            "paper.pdf",
+            "Sketch.drawing",
+        ]));
+        let of = |text: &str| embedded_files(&index, "Plan.md", text);
+        assert_eq!(of("![[photo.png]] and ![[Part]]"), ["img/photo.png", "Part.md"]);
+        assert_eq!(of("![[photo.png|300]] ![[Part#Intro]] ![[paper.pdf#page=2]]"), ["img/photo.png", "Part.md", "paper.pdf"]);
+        assert_eq!(of("| ![[photo.png\\|300]] |"), ["img/photo.png"]);
+        assert_eq!(of("![[C# notes]]"), ["C# notes.md"]);
+        assert_eq!(of("![](img/My%20chart%20(1).svg)"), ["img/My chart (1).svg"]);
+        assert_eq!(of("![a [b] c](img/photo.png \"title\")"), ["img/photo.png"]);
+        // A picture that is itself a link: the picture counts, the link does not.
+        assert_eq!(of("[![icon](img/icon.png)](paper.pdf)"), ["img/icon.png"]);
+        assert_eq!(of("![[Sketch.drawing]] ![[photo.png]] ![[photo.png]]"), ["Sketch.drawing", "img/photo.png"]);
+        // Links, code, and what is not in the vault.
+        assert!(of("[[Part]] [paper](paper.pdf) `![[photo.png]]`").is_empty());
+        assert!(of("```\n![[photo.png]]\n![](img/photo.png)\n```").is_empty());
+        assert!(of("![[gone.png]] ![](https://example.com/a.png) ![[]] ![[ ![[#Heading]]").is_empty());
+        assert_eq!(of("🐥![[photo.png]]é![[Part]]"), ["img/photo.png", "Part.md"]);
+    }
 
     fn files(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

@@ -368,6 +368,12 @@ export default function SettingsModal({
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
       </Row>
       <Row
+        label="Show note icons"
+        desc="A note with an emoji in its icon property, such as icon: 🐥, shows it beside its name in the file list, on its tab and above the note."
+      >
+        <Toggle checked={settings.noteIcons} onChange={(v) => update({ noteIcons: v })} />
+      </Row>
+      <Row
         label="Folder notes"
         desc="A folder's note is the note inside it with the folder's name, such as Projects/Projects.md. A click on the folder's name opens it, the folder's arrow still opens and closes the folder, and the note is not listed under the folder. Right-click a folder to make its note."
       >

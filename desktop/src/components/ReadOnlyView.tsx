@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
+import { selectAll } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
@@ -18,6 +19,7 @@ import { folding } from "@/lib/editor-extensions";
 import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
+import { readingSelectionExtension } from "@/lib/reading-selection";
 
 interface ReadOnlyViewProps {
   content: string;
@@ -56,7 +58,15 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       renderAllLines.of(true),
       EditorView.lineWrapping,
       EditorView.editable.of(false),
+      // Nothing can be typed here, but it takes the focus: without that the
+      // view's selection never reaches the page, so Select All would show
+      // nothing (issue 108).
+      EditorView.contentAttributes.of({ tabindex: "0" }),
+      keymap.of([{ key: "Mod-a", run: selectAll, preventDefault: true }]),
+      readingSelectionExtension(),
       EditorView.theme({
+        "&.cm-focused": { outline: "none" },
+        ".cm-content:focus": { outline: "none" },
         ".cm-cursor": { display: "none !important" },
         ".cm-activeLine": { background: "transparent !important" },
         ".cm-content": { cursor: "text" },
@@ -88,6 +98,10 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     });
 
     viewRef.current = new EditorView({ state, parent: editorRef.current });
+    // WebKit scrolls what takes the focus into place, so the first click would
+    // move the note by its top margin. CodeMirror no longer asks it not to there.
+    const { contentDOM } = viewRef.current;
+    contentDOM.focus = () => HTMLElement.prototype.focus.call(contentDOM, { preventScroll: true });
     onViewReady?.(viewRef.current);
   }, []);
 

@@ -7,6 +7,7 @@ import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
 import { noteTitleMap, titleKey } from "@/lib/note-titles";
 import { loadVaultIndex } from "@/lib/vault-index";
 import { existingFolderNote, folderNoteKey, folderNoteKeys, folderNoteRename } from "@/lib/folder-notes";
+import { tabKindOf } from "@/lib/tab-kind";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { confirmDialog } from "./ConfirmDialog";
 
@@ -25,6 +26,8 @@ interface SidebarProps {
    * a note just made.
    */
   onFileSelect: (filePath: string, how?: { newTab?: boolean; currentTab?: boolean; newNote?: boolean }) => void;
+  /** Show a note in the split pane, beside the one in front (issue 110). */
+  onOpenToSide?: (filePath: string) => void;
   onFileDelete: (filePath: string) => void;
   onFileRename: (oldPath: string, newPath: string) => void;
   onMoveFile: (sourcePath: string, destDir: string) => void;
@@ -45,6 +48,8 @@ interface SidebarProps {
   /** Where a deleted file goes: the app's own trash, or the system's. */
   deletedFiles?: "noteriv" | "system";
   onAnalyzeNote?: (filePath: string) => void;
+  /** Packs a folder, a note or the whole vault into a .zip (issue 112). */
+  onExportZip?: (path: string, isDirectory: boolean) => void;
   /** Adds or removes a bookmark for a note or a folder. */
   onToggleBookmark?: (path: string, isDirectory: boolean) => void;
   /** How the list is ordered, and what to do when the user picks another order. */
@@ -54,6 +59,8 @@ interface SidebarProps {
   reveal?: { path: string; tick: number } | null;
   /** List notes under their `title` property, where they have one (issue 68). */
   titleFromProperty?: boolean;
+  /** Notes' icons by `titleKey` of their paths (issue 111). Null while the setting is off. */
+  noteIcons?: Map<string, string> | null;
   /** The text a new note starts with, given what it would have: the app may add properties to it. */
   newNoteText?: (filePath: string, text: string) => string;
   /** Folder notes (issue 82): a click on a folder's name opens the note inside it named after it. */
@@ -89,6 +96,8 @@ const FileSortContext = createContext<FileSort>("manual");
 
 /** Notes' titles by `titleKey` of their paths, when notes are listed under their titles. */
 const NoteTitlesContext = createContext<Map<string, string> | null>(null);
+/** Notes' icons by `titleKey` of their paths, when the list shows them. */
+const NoteIconsContext = createContext<Map<string, string> | null>(null);
 /** With folder notes on: which folders have one, and how to open it. Null while the setting is off. */
 const FolderNotesContext = createContext<{
   keys: Set<string>;
@@ -199,6 +208,10 @@ function FolderItem({
   // question about the file still go by its name.
   const noteTitles = useContext(NoteTitlesContext);
   const title = entry.isDirectory ? null : noteTitles?.get(titleKey(entry.path)) ?? null;
+  // A folder shows the icon of its note, which has no row of its own.
+  const noteIcons = useContext(NoteIconsContext);
+  const iconPath = entry.isDirectory ? folderNote : entry.path;
+  const icon = (iconPath && noteIcons?.get(titleKey(iconPath))) || null;
   const isRenaming = renamingPath === entry.path;
 
   const didFocusRef = useRef(false);
@@ -306,6 +319,8 @@ function FolderItem({
             </svg>
           )}
 
+          {icon && <span className="sb-icon" aria-hidden="true">{icon}</span>}
+
           {isRenaming ? (
             <input
               ref={renameInputRef}
@@ -384,6 +399,7 @@ export default function Sidebar({
   vault,
   currentFile,
   onFileSelect,
+  onOpenToSide,
   onFileDelete,
   onFileRename,
   onMoveFile,
@@ -402,11 +418,13 @@ export default function Sidebar({
   onTrashFile,
   deletedFiles = "noteriv",
   onAnalyzeNote,
+  onExportZip,
   onToggleBookmark,
   fileSort = "manual",
   onFileSortChange,
   reveal,
   titleFromProperty = false,
+  noteIcons = null,
   newNoteText,
   folderNotes = false,
   folderNoteAutoCreate = false,
@@ -961,6 +979,10 @@ export default function Sidebar({
     if (!entry.isDirectory && !hasMultiSelect) {
       items.push({ label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) });
       items.push({ label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) });
+      // The split pane holds text, so a PDF or a drawing is not offered this.
+      if (onOpenToSide && !tabKindOf(entry.path)) {
+        items.push({ label: "Open to the Side", onClick: () => onOpenToSide(entry.path) });
+      }
       items.push({ label: "", separator: true, onClick: () => {} });
     }
     items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
@@ -1033,6 +1055,12 @@ export default function Sidebar({
       });
     }
     items.push({ label: "", separator: true, onClick: () => {} });
+    if (onExportZip && !hasMultiSelect && (entry.isDirectory || /\.(md|markdown)$/i.test(entry.name))) {
+      items.push({
+        label: isVaultRoot ? "Export Vault as .zip" : "Export as .zip",
+        onClick: () => onExportZip(entry.path, entry.isDirectory),
+      });
+    }
     items.push({
       label: entry.isDirectory ? "Open Folder Location" : "Open File Location",
       onClick: () => {
@@ -1047,7 +1075,7 @@ export default function Sidebar({
       onClick: () => navigator.clipboard.writeText(entry.path),
     });
     return items;
-  }, [contextMenu, vault, onFileSelect, handleDuplicate, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
+  }, [contextMenu, vault, onFileSelect, onOpenToSide, handleDuplicate, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onExportZip, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
 
   if (collapsed) return null;
 
@@ -1079,6 +1107,7 @@ export default function Sidebar({
   return (
     <FileSortContext.Provider value={fileSort}>
     <NoteTitlesContext.Provider value={noteTitles}>
+    <NoteIconsContext.Provider value={noteIcons}>
     <FolderNotesContext.Provider value={folderNotesValue}>
     <div
       className="sidebar-root"
@@ -1225,6 +1254,7 @@ export default function Sidebar({
       />
     </div>
     </FolderNotesContext.Provider>
+    </NoteIconsContext.Provider>
     </NoteTitlesContext.Provider>
     </FileSortContext.Provider>
   );

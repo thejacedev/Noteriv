@@ -6,9 +6,11 @@ import { noteTitleOf } from "@/lib/file-path";
 interface DocumentTitleProps {
   filePath: string;
   onRename: (newName: string) => void;
+  /** The emoji in the note's `icon` property (issue 111). Beside the name, never part of it. */
+  icon?: string | null;
 }
 
-export default function DocumentTitle({ filePath, onRename }: DocumentTitleProps) {
+export default function DocumentTitle({ filePath, onRename, icon = null }: DocumentTitleProps) {
   const displayName = noteTitleOf(filePath);
 
   const [editing, setEditing] = useState(false);
@@ -41,6 +43,7 @@ export default function DocumentTitle({ filePath, onRename }: DocumentTitleProps
   if (editing) {
     return (
       <div className="doc-title-bar">
+        {icon && <span className="doc-title-icon" aria-hidden="true">{icon}</span>}
         <input
           ref={inputRef}
           value={editValue}
@@ -61,6 +64,7 @@ export default function DocumentTitle({ filePath, onRename }: DocumentTitleProps
 
   return (
     <div className="doc-title-bar">
+      {icon && <span className="doc-title-icon" aria-hidden="true">{icon}</span>}
       <span
         onClick={() => setEditing(true)}
         className="doc-title-text"

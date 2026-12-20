@@ -77,6 +77,7 @@ export type HotkeyAction =
   | "noteComposer"
   | "fileRecovery"
   | "exportPDF"
+  | "exportVaultZip"
   | "audioRecorder"
   | "attachments"
   | "slidePresentation"
@@ -205,6 +206,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "noteComposer", label: "Note Composer", keys: "", category: "Edit" },
   { action: "fileRecovery", label: "File Recovery", keys: "", category: "File" },
   { action: "exportPDF", label: "Export as PDF", keys: "", category: "File" },
+  { action: "exportVaultZip", label: "Export Vault as .zip", keys: "", category: "File" },
   { action: "audioRecorder", label: "Audio Recorder", keys: "", category: "Edit" },
   { action: "attachments", label: "Attachment Manager", keys: "", category: "Edit" },
   { action: "slidePresentation", label: "Start Presentation", keys: "", category: "View" },

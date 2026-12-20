@@ -1141,6 +1141,35 @@ pub async fn fs_import_notes(
         .unwrap_or_else(|_| refused("The import stopped unexpectedly. Nothing more was written."))
 }
 
+/// Pack a folder, the whole vault, or a note with the files it embeds into a
+/// .zip. What is packed has to be in the vault, and the archive's place one
+/// the user picked in the save dialog (or in the vault).
+#[tauri::command]
+pub async fn fs_export_zip(
+    app: tauri::AppHandle,
+    args: crate::export_zip::ExportZipInput,
+) -> crate::export_zip::ExportZipResult {
+    use crate::export_zip::ExportZipResult;
+    for path in [&args.vault_path, &args.source_path, &args.dest_path] {
+        if path.is_empty() || !allowed(&app, path) {
+            return ExportZipResult::refused("Noteriv may not read or write there.");
+        }
+    }
+    // The caller is the web view: whatever it asks for, only a .zip is written.
+    if !args.dest_path.to_lowercase().ends_with(".zip") {
+        return ExportZipResult::refused("The file to write has to end in .zip.");
+    }
+    // A vault can hold a lot: packing it must not hold up the rest of the app.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        crate::export_zip::export_zip(&args, &|file_type, path| {
+            state.scope.may_visit(file_type, path)
+        })
+    })
+    .await
+    .unwrap_or_else(|_| ExportZipResult::refused("The export stopped unexpectedly."))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct SearchVaultInput {
     pub dir: String,

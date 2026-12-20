@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { BUILT_IN_THEMES, type ThemeColors } from "../theme-utils";
+
+const SLOTS: (keyof ThemeColors)[] = [
+  "bgPrimary", "bgSecondary", "bgTertiary", "border",
+  "textPrimary", "textSecondary", "textMuted", "accent",
+  "green", "red", "yellow", "blue", "mauve", "peach", "teal", "pink",
+  "scrollbar", "scrollbarHover",
+];
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5]
+    .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast: 4.5 is the mark for text, 3 for large text and signs. */
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+describe("built-in themes", () => {
+  it("starts with the default, and no two share an id or a name", () => {
+    expect(BUILT_IN_THEMES[0].id).toBe("catppuccin-mocha");
+    expect(new Set(BUILT_IN_THEMES.map((t) => t.id)).size).toBe(BUILT_IN_THEMES.length);
+    expect(new Set(BUILT_IN_THEMES.map((t) => t.name)).size).toBe(BUILT_IN_THEMES.length);
+  });
+
+  it("keeps the ids that are in people's settings", () => {
+    expect(BUILT_IN_THEMES.map((t) => t.id)).toEqual(expect.arrayContaining([
+      "catppuccin-mocha", "catppuccin-latte", "nord", "dracula", "solarized-dark",
+      "solarized-light", "one-dark", "gruvbox-dark", "tokyo-night", "github-dark",
+    ]));
+  });
+
+  it.each(BUILT_IN_THEMES.map((t) => [t.name, t] as const))("%s has every color, written as #rrggbb", (_, theme) => {
+    for (const slot of SLOTS) expect(theme.colors[slot], slot).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  // The light sides of the dark themes (issue 109).
+  const light = BUILT_IN_THEMES.filter((t) => t.id.startsWith("builtin-"));
+
+  it("has a light side for each dark theme that had none", () => {
+    expect(light.map((t) => t.name)).toEqual([
+      "Nord Light", "Dracula Light", "One Light", "Gruvbox Light", "Tokyo Night Light", "GitHub Light",
+    ]);
+    for (const { colors } of light) expect(luminance(colors.bgPrimary)).toBeGreaterThan(0.7);
+  });
+
+  it.each(light.map((t) => [t.name, t.colors] as const))("%s can be read", (_, colors) => {
+    for (const text of ["textPrimary", "textSecondary"] as const) {
+      for (const bg of ["bgPrimary", "bgSecondary", "bgTertiary"] as const) {
+        expect(contrast(colors[text], colors[bg]), `${text} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const bg of ["bgPrimary", "bgSecondary"] as const) {
+      expect(contrast(colors.textMuted, colors[bg]), `textMuted on ${bg}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(colors.accent, colors[bg]), `accent on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
+    for (const color of ["green", "red", "yellow", "blue", "mauve", "peach", "teal", "pink"] as const) {
+      expect(contrast(colors[color], colors.bgPrimary), color).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

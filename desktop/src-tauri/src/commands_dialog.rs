@@ -180,3 +180,17 @@ pub async fn dialog_save_html(app: tauri::AppHandle, args: SaveFileInput) -> Opt
     grant(&app, std::slice::from_ref(&path));
     Some(path)
 }
+
+/// Where to write a .zip export. `default_path` is only a file name: the
+/// dialog opens in the folder it was last used in, not in the vault.
+#[tauri::command]
+pub async fn dialog_save_zip(app: tauri::AppHandle, args: SaveFileInput) -> Option<String> {
+    let mut builder = app.dialog().file().add_filter("ZIP archive", &["zip"]);
+    if let Some(name) = args.default_path {
+        builder = builder.set_file_name(name);
+    }
+    let picked = builder.blocking_save_file().and_then(fp_to_string)?;
+    let path = crate::export_zip::with_zip_extension(&picked);
+    grant(&app, std::slice::from_ref(&path));
+    Some(path)
+}
