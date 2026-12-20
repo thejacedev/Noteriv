@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+pub mod appimage_emoji;
 mod auth;
 mod app_requests;
 mod cli;

@@ -24,6 +24,7 @@ fn main() {
     #[cfg(target_os = "linux")]
     {
         appimage::prefer_system_libwayland();
+        noteriv_lib::appimage_emoji::use_flat_color_fonts();
 
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             // SAFETY: single-threaded, before any other code runs.

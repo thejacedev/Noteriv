@@ -106,6 +106,10 @@ fn reveal_fallback(item: &Path) -> Result<(), String> {
             };
         }
     }
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("FONTCONFIG_FILE").is_some_and(|file| crate::appimage_emoji::is_own_config(&file)) {
+        cmd.env_remove("FONTCONFIG_FILE");
+    }
     let mut child = cmd.spawn().map_err(|e| {
         log::warn!("[shell] xdg-open could not start: {e}");
         NO_FILE_MANAGER.to_string()
