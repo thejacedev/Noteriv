@@ -146,13 +146,15 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🎨 Media &amp; attachments</b>: canvas, drawing editor, PDF annotation, audio and video</summary>
+<summary><b>🎨 Media &amp; attachments</b>: canvas, drawing editor, PDF annotation, audio, video and 3D models</summary>
 <br />
 
 - **Attachment manager**: browse, filter and manage every attachment in the vault
 - **Images**: PNG, JPG, GIF, SVG, WebP and more
 - **Audio**: MP3, WAV, OGG, FLAC, AAC
 - **Video**: MP4, MKV, AVI, MOV
+- **3D models**: GLB, GLTF, FBX, OBJ, STL and PLY open in a tab you can turn and zoom (desktop)
+- **Roblox files**: RBXM, RBXMX, RBXL and RBXLX open the same way, with a list of everything in the file (desktop)
 - **Audio recorder**: record voice notes in the app (desktop)
 - **Canvas / whiteboard**: an infinite canvas with text nodes, sticky notes (6 colors), images, freehand drawing, file embeds, groups and edge connections
 - **PDF annotation**: open PDFs inline with highlight (4 colors), underline and note tools. Annotations save to a sidecar JSON and export to linked markdown with blockquotes and page references

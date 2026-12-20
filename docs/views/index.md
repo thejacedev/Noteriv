@@ -69,6 +69,12 @@ The built-in drawing editor provides a vector canvas with pencil, shape, text, a
 
 See [Drawing Editor](./drawing-editor.md) for details.
 
+### 3D Viewer
+
+Open 3D models (`.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`) and Roblox files (`.rbxm`, `.rbxmx`, `.rbxl`, `.rbxlx`) in a tab, and turn, zoom and move them with the mouse. In the desktop app since 4.5.0.
+
+See [3D Viewer](./3d-viewer.md) for details.
+
 ## How Views Interact with Files
 
 Views are selected automatically based on file type:
@@ -82,6 +88,7 @@ Views are selected automatically based on file type:
 | `.base` | Base (table, cards and list views) |
 | `.drawing` | Drawing editor |
 | `.pdf` | PDF viewer |
+| `.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`, `.rbxm`, `.rbxmx`, `.rbxl`, `.rbxlx` | 3D viewer |
 
 For Markdown files, you can switch between the standard editor and specialized views like the board or slide presentation at any time. The underlying file is always plain Markdown, so there is no format lock-in.
 
@@ -91,7 +98,7 @@ There are three general ways to open a view:
 
 1. **Ribbon sidebar**: Icons along the left rail for graph view, the calendar, and creating new canvases or drawings.
 2. **Command palette** (`Ctrl+Shift+P`): Search for a view's command -- "Graph View", "Toggle Calendar", "New Canvas / Whiteboard", "Create New Base", "New Drawing", "Start Presentation".
-3. **File explorer**: Click a `.canvas`, `.base`, `.drawing`, or `.pdf` file to open it in the appropriate view. Board files open automatically in the board view.
+3. **File explorer**: Click a `.canvas`, `.base`, `.drawing`, `.pdf` or 3D file to open it in the appropriate view. Board files open automatically in the board view.
 
 ## Keyboard Shortcuts
 

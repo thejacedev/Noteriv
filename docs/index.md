@@ -85,7 +85,7 @@ Noteriv runs on desktop (Windows, macOS, Linux) via Tauri 2 and on mobile (Andro
 | **Editor** | Live preview, source mode, read-only view, CodeMirror 6, Vim mode, focus mode, Zen mode, split editor |
 | **Knowledge** | Wiki-links, backlinks, tags, graph view, hover preview, outline panel, dataview queries |
 | **Organization** | Multiple vaults, nested folders, bookmarks, quick open, command palette, daily notes, templates |
-| **Media** | Images, audio, video, canvas/whiteboard, drawing editor, PDF viewer, attachment manager |
+| **Media** | Images, audio, video, canvas/whiteboard, drawing editor, PDF viewer, 3D and Roblox model viewer, attachment manager |
 | **Sync** | Any Git remote (GitHub, GitLab, Gitea/Forgejo, Bitbucket, self-hosted), folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
 | **Collaboration** | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper extension |
 | **Study** | Flashcards with SM-2 spaced repetition, cloze deletions |

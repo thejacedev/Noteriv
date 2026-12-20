@@ -171,6 +171,7 @@ Some file types and features open specialized views in the editor area instead o
 - **Board view** -- `.board.md` files (or notes with `board: true` frontmatter) open as a drag-and-drop task board with columns and cards.
 - **Drawing editor** -- `.drawing` files open a drawing canvas with pencil, shapes, arrows, text, and eraser tools.
 - **PDF viewer** -- PDF files open with inline annotation tools (highlight, underline, note).
+- **3D viewer** -- 3D models and Roblox files open in a view you can turn and zoom (since 4.5.0). See [3D Viewer](../views/3d-viewer.md).
 - **Graph view** (`Ctrl+G`) -- An interactive force-directed graph showing how notes connect through wiki-links.
 - **Slide presentation** -- Present any note as slides, split by `---` horizontal rules.
 - **Web page reader** -- The "Open the Web Page Reader" command shows the readable article of a web page in place of the tab in front, and can save it as a note. It is a reader, not a browser: the page is never run. See [Web Page Reader](../features/web-reader.md).

@@ -45,7 +45,7 @@ Upper and lower case in a file ending make no difference: `Photo.PNG` is an imag
 
 No option adds these:
 
-- File types that are not listed on this page, such as `.zip` archives.
+- File types that are not listed on this page, such as `.zip` archives and [3D files](../views/3d-viewer.md).
 - Files with no ending in their name.
 - Folders named `.git`, `.obsidian`, `.trash` or `node_modules`, wherever they are in the vault, and everything in them.
 - The `.noteriv` folder, apart from the three files that [Vault settings](#vault-settings) adds.

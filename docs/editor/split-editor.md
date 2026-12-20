@@ -23,7 +23,7 @@ A split has one note on the right. Opening another to the side takes its place; 
 
 ### What Can Be Shown
 
-Notes, [boards](../views/board-view.md) and other text files. A drawing, a canvas, a PDF, a picture, a recording or a base has a view of its own that needs the whole area, so the menus do not offer a split for them. Up to 4.4.0 **Open in Split** was there for them too, and showed an empty note.
+Notes, [boards](../views/board-view.md) and other text files. A drawing, a canvas, a PDF, a picture, a recording, a 3D model or a base has a view of its own that needs the whole area, so the menus do not offer a split for them. Up to 4.4.0 **Open in Split** was there for them too, and showed an empty note.
 
 While such a file is in front, the split is hidden. It is back when you go to a note's tab.
 

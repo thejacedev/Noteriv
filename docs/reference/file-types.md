@@ -202,6 +202,8 @@ Noteriv can display and manage various attachment file types within your vault:
 | PDFs | `.pdf` | Opened in the PDF viewer with annotation support (desktop) |
 | Audio | `.mp3`, `.wav`, `.ogg`, `.m4a` | Played with the built-in audio player |
 | Video | `.mp4`, `.webm` | Played with the built-in video player |
+| 3D models | `.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply` | Opened in the [3D viewer](../views/3d-viewer.md) (desktop, since 4.5.0) |
+| Roblox files | `.rbxm`, `.rbxmx`, `.rbxl`, `.rbxlx` | Opened in the [3D viewer](../views/3d-viewer.md#roblox-files) (desktop, since 4.5.0) |
 | Other | Any extension | Listed in the attachment manager, opened with the system default application |
 
 Attachments are typically stored in an `attachments/` folder within your vault, but they can be placed anywhere. Reference them in markdown using standard image syntax or relative links. The folder that new attachments are saved to is set in Settings > General: see [Attachment Folder](../features/file-settings.md#attachment-folder).
