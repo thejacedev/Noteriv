@@ -95,3 +95,15 @@ test('opening the open note again reads the file and drops unsaved text', async 
   assert.equal(app.content, 'restored snapshot');
   assert.equal(await FS.readFile(NOTE), 'restored snapshot');
 });
+
+test('the shared file list follows the sort setting and refreshes after saving a note', async () => {
+  const other = 'file:///data/vaults/Notes/Other.md';
+  FS.writeFile(other, 'other');
+  await act(async () => { app.setCurrentDir('file:///data/vaults/Notes/'); });
+  assert.deepEqual(app.files.map((file) => file.path), [NOTE, other]);
+  await act(async () => { await app.updateSettings({ fileSortMode: 'modified-desc' }); });
+  assert.deepEqual(app.files.map((file) => file.path), [other, NOTE]);
+  await type(' and edited');
+  await act(async () => { app.flushFile(); });
+  assert.deepEqual(app.files.map((file) => file.path), [NOTE, other]);
+});

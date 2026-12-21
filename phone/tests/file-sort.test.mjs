@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FILE_SORT_OPTIONS, sortFiles } from '@/lib/file-sort';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings';
+import { KEYS, setItem } from './fakes/storage.mjs';
+
+const file = (name, modifiedAt) => ({ name, path: name, isDirectory: false, modifiedAt });
+const folder = (name) => ({ name, path: name, isDirectory: true });
+const entries = [
+  file('A.md', 300),
+  folder('Z folder'),
+  file('B.md', 100),
+  file('C.md', 200),
+  folder('A folder'),
+  file('D.md', undefined),
+  file('E.md', 200),
+];
+const names = (mode) => sortFiles(entries, mode).map((entry) => entry.name);
+
+test('both name orders keep folders first and retain the original default', () => {
+  assert.equal(DEFAULT_SETTINGS.fileSortMode, 'name');
+  assert.deepEqual(names('name'), ['A folder', 'Z folder', 'A.md', 'B.md', 'C.md', 'D.md', 'E.md']);
+  assert.deepEqual(names('name-desc'), ['Z folder', 'A folder', 'E.md', 'D.md', 'C.md', 'B.md', 'A.md']);
+});
+
+test('modified date orders keep folders first, break ties by name, and put unknown dates last', () => {
+  assert.deepEqual(names('modified-desc'), ['A folder', 'Z folder', 'A.md', 'C.md', 'E.md', 'B.md', 'D.md']);
+  assert.deepEqual(names('modified-asc'), ['A folder', 'Z folder', 'B.md', 'C.md', 'E.md', 'A.md', 'D.md']);
+});
+
+test('invalid metadata does not make the date comparator inconsistent', () => {
+  const files = [file('A', NaN), file('B', 1), file('C', Infinity), file('D', 0)];
+  assert.deepEqual(sortFiles(files, 'modified-asc').map((f) => f.name), ['B', 'A', 'C', 'D']);
+  assert.deepEqual(sortFiles(files, 'modified-desc').map((f) => f.name), ['B', 'A', 'C', 'D']);
+});
+
+test('sorting does not mutate the source list', () => {
+  const original = entries.map((entry) => entry.name);
+  for (const { mode } of FILE_SORT_OPTIONS) names(mode);
+  assert.deepEqual(entries.map((entry) => entry.name), original);
+});
+
+test('the sort setting survives a reload, including upgrades from old settings', async () => {
+  await setItem(KEYS.SETTINGS, { fontSize: 20 });
+  assert.equal((await loadSettings()).fileSortMode, 'name');
+  assert.equal((await loadSettings()).fontSize, 20);
+  await saveSettings({ ...DEFAULT_SETTINGS, fileSortMode: 'modified-desc' });
+  assert.equal((await loadSettings()).fileSortMode, 'modified-desc');
+});

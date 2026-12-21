@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AppSettings, Vault, WorkspaceState, FileEntry } from '@/types';
 import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import * as VaultOps from '@/lib/vault';
 import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
+import { sortFiles } from '@/lib/file-sort';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
@@ -87,7 +88,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [currentFile, setCurrentFileState] = useState<string | null>(null);
   const [content, setContentState] = useState('');
-  const [files, setFiles] = useState<FileEntry[]>([]);
+  const [directoryEntries, setFiles] = useState<FileEntry[]>([]);
+  const files = useMemo(() => sortFiles(directoryEntries, settings.fileSortMode), [directoryEntries, settings.fileSortMode]);
   const [currentDir, setCurrentDirState] = useState('');
   const [setupComplete, setSetupComplete] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -102,7 +104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const currentDirRef = useRef(currentDir);
   const refreshFiles = useCallback(() => {
     const dir = currentDirRef.current;
-    setFiles(dir ? FS.readDir(dir) : []);
+    setFiles(dir ? FS.readDir(dir, true) : []);
   }, []);
   const setCurrentDir = useCallback((dir: string) => {
     currentDirRef.current = dir;
@@ -125,10 +127,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [note] = useState(() => new NoteSession(FS.writeFile));
 
   const flushFile = useCallback((): boolean => {
+    const wasDirty = note.dirty;
     const ok = note.flush();
     setIsDirty(note.dirty);
+    if (wasDirty && ok) refreshFiles();
     return ok;
-  }, [note]);
+  }, [note, refreshFiles]);
 
   /**
    * After a sync pulled: if it replaced the open note's file, show the new
@@ -220,7 +224,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
         if (result.pulled > 0) {
           await takeOpenNoteFromDisk(vault.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
         }
       } catch (err) {
         console.warn('[Noteriv] Auto-pull failed:', err);
@@ -258,7 +262,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // edit would write the old text back over it.
         if (result.pulled > 0) {
           await takeOpenNoteFromDisk(vault.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
         }
       } catch {
       } finally {
@@ -296,7 +300,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const path = vaultPathRef.current;
       if (result.pulled > 0 && path) {
         await takeOpenNoteFromDisk(path);
-        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
       }
       return result;
     } finally {
@@ -323,7 +327,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // open, or one the list shows.
       if (vaultIdRef.current === target.id && outcome.pulled + outcome.deleted + outcome.conflicts > 0) {
         await takeOpenNoteFromDisk(target.path);
-        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
       }
       return outcome;
     } finally {
@@ -439,7 +443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         if (target.id === vaultIdRef.current && action !== 'disconnect') {
           await takeOpenNoteFromDisk(target.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current));
+          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
         }
       } finally {
         syncInFlight.current = false;
@@ -561,8 +565,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const saveFile = useCallback(async (): Promise<boolean> => {
     const ok = note.save();
     setIsDirty(note.dirty);
+    if (ok) refreshFiles();
     return ok;
-  }, [note]);
+  }, [note, refreshFiles]);
 
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();

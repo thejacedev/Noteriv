@@ -2,6 +2,7 @@ import { AppSettings } from '@/types';
 import { getItem, setItem, KEYS } from './storage';
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  fileSortMode: 'name',
   autoSaveInterval: 30,
   spellCheck: true,
   accentColor: '#89b4fa',

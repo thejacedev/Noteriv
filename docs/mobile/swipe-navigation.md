@@ -47,7 +47,7 @@ These thresholds are tuned to avoid conflicts with vertical scrolling in the edi
 
 The swipe list includes all markdown files (`.md` and `.markdown`) in the current note's folder. It does not recurse into subfolders. Directories and non-markdown files are excluded.
 
-The list is computed once when the editor screen loads and is based on the current file list from the app context. If you create or delete a note in the current folder while editing, the list updates on the next navigation.
+The list uses the file browser's current list from the app context. It updates when that list changes, including after saving a note or refreshing the folder.
 
 ## Interaction with Board View
 
@@ -76,7 +76,9 @@ There is no setting to disable swipe navigation globally. The gesture thresholds
 
 ## Sort Order
 
-The order of notes in the swipe list matches the file browser's current sort mode. By default, notes are sorted alphabetically (A-Z). If you switch the file browser to reverse alphabetical (Z-A), the swipe order changes accordingly.
+The swipe order follows the file browser's saved sort mode. Tap the sort button above the notes to choose name or last modified date, in either direction. Alphabetical (A-Z) is the default.
+
+Date sorting uses the local filesystem modification time, not the dates of Git commits or dates in the note content. Notes with no available date appear last. Folders stay above notes and are alphabetical in date modes.
 
 To put notes in a specific swipe order, prefix filenames with numbers:
 
@@ -88,7 +90,7 @@ To put notes in a specific swipe order, prefix filenames with numbers:
 05-conclusion.md
 ```
 
-This ensures a predictable reading order regardless of sort mode.
+Choose Name (A to Z) for this reading order, or Name (Z to A) for the reverse.
 
 ## How Navigation Is Performed
 

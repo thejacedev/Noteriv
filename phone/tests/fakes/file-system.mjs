@@ -62,7 +62,7 @@ export async function listAllMarkdownFiles(dir) {
 }
 
 // What lib/vault.ts and context/AppContext.tsx call besides reading and
-// writing. The listing the screens use is not modelled: it is empty.
+// writing.
 export function ensureVaultsDir() {}
 
 export function getVaultPath(name) {
@@ -74,8 +74,13 @@ export function createDir(dirPath) {
   return true;
 }
 
-export function readDir() {
-  return [];
+export function readDir(dir, includeDates = false) {
+  return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
+    const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };
+    const file = files.get(item.uri);
+    if (includeDates && file) entry.modifiedAt = file.mtimeMs;
+    return entry;
+  }).sort((a, b) => a.isDirectory !== b.isDirectory ? (a.isDirectory ? -1 : 1) : a.name.localeCompare(b.name));
 }
 
 // ── What WebDAV sync uses ──

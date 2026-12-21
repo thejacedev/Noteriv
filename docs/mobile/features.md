@@ -7,6 +7,10 @@ order: 3
 
 This page walks through every feature available in the Noteriv mobile app, with details on how each one works on a touch device.
 
+## File Browser
+
+Tap the sort button above the notes list to sort by name or by last modified date. Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
+
 ## Editor
 
 The mobile editor is a full-text `TextInput` with a formatting toolbar that slides in above the keyboard. The toolbar provides one-tap buttons for:

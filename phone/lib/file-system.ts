@@ -123,7 +123,7 @@ export function createDir(dirPath: string): boolean {
   }
 }
 
-export function readDir(dirPath: string): FileEntry[] {
+export function readDir(dirPath: string, includeDates = false): FileEntry[] {
   try {
     const dir = new Directory(dirPath);
     if (!dir.exists) return [];
@@ -136,11 +136,16 @@ export function readDir(dirPath: string): FileEntry[] {
         : (item as File).name;
       if (name.startsWith('.')) continue;
       const isDirectory = item instanceof Directory;
-      entries.push({
-        name,
-        path: item.uri,
-        isDirectory,
-      });
+      const entry: FileEntry = { name, path: item.uri, isDirectory };
+      // Only the file browser needs timestamps. A file disappearing while
+      // listing it must not prevent the rest of the folder from being shown.
+      if (includeDates && item instanceof File) {
+        try {
+          const info = item.info();
+          entry.modifiedAt = info.modificationTime ?? undefined;
+        } catch {}
+      }
+      entries.push(entry);
     }
 
     return entries.sort((a, b) => {

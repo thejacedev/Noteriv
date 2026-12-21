@@ -9,16 +9,20 @@ import {
   TextInput,
   Modal,
   RefreshControl,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
-import { FileEntry } from '@/types';
+import { FileEntry, FileSortMode } from '@/types';
+import { FILE_SORT_OPTIONS } from '@/lib/file-sort';
 import { rename, deleteFile, deleteDir, trashFile } from '@/lib/file-system';
 
 interface NotesListProps {
   files: FileEntry[];
+  sortMode: FileSortMode;
+  onSortChange: (mode: FileSortMode) => void;
   currentDir: string;
   vaultPath: string;
   onFilePress: (file: FileEntry) => void;
@@ -30,6 +34,8 @@ interface NotesListProps {
 
 export default function NotesList({
   files,
+  sortMode,
+  onSortChange,
   currentDir,
   vaultPath,
   onFilePress,
@@ -42,19 +48,8 @@ export default function NotesList({
   const [renameTarget, setRenameTarget] = useState<FileEntry | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [sortMode, setSortMode] = useState<'name' | 'name-desc'>('name');
-
-  const sortedFiles = useMemo(() => {
-    const sorted = [...files];
-    if (sortMode === 'name-desc') {
-      sorted.sort((a, b) => {
-        if (a.isDirectory && !b.isDirectory) return -1;
-        if (!a.isDirectory && b.isDirectory) return 1;
-        return b.name.localeCompare(a.name);
-      });
-    }
-    return sorted;
-  }, [files, sortMode]);
+  const [sortVisible, setSortVisible] = useState(false);
+  const sortLabel = FILE_SORT_OPTIONS.find((option) => option.mode === sortMode)?.label ?? FILE_SORT_OPTIONS[0].label;
 
   const folderName = useMemo(() => {
     if (isAtRoot) return null;
@@ -161,7 +156,7 @@ export default function NotesList({
   return (
     <View style={styles.container}>
       <FlatList
-        data={sortedFiles}
+        data={files}
         keyExtractor={(item) => item.path}
         renderItem={renderItem}
         refreshControl={
@@ -189,14 +184,13 @@ export default function NotesList({
                 <Text style={{ color: colors.textMuted, fontSize: 12 }}>{files.length} items</Text>
                 <TouchableOpacity
                   style={styles.sortBtn}
-                  onPress={() => setSortMode((m) => m === 'name' ? 'name-desc' : 'name')}
+                  onPress={() => setSortVisible(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Change sort order, ${sortLabel}`}
                 >
-                  <Ionicons
-                    name={sortMode === 'name' ? 'arrow-down' : 'arrow-up'}
-                    size={14}
-                    color={colors.textMuted}
-                  />
-                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>Name</Text>
+                  <Ionicons name="swap-vertical" size={14} color={colors.textMuted} />
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>{sortLabel}</Text>
+                  <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
             )}
@@ -214,6 +208,39 @@ export default function NotesList({
         contentContainerStyle={files.length === 0 ? styles.emptyList : undefined}
         ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.bgTertiary }]} />}
       />
+
+      <Modal
+        visible={sortVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSortVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialog, styles.sortDialog, { backgroundColor: colors.bgTertiary }]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Sort by</Text>
+            <ScrollView>
+              {FILE_SORT_OPTIONS.map(({ mode, label }) => (
+                <TouchableOpacity
+                  key={mode}
+                  style={styles.sortOption}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: mode === sortMode }}
+                  onPress={() => {
+                    onSortChange(mode);
+                    setSortVisible(false);
+                  }}
+                >
+                  <Text style={[styles.sortOptionLabel, { color: colors.textPrimary }]}>{label}</Text>
+                  {mode === sortMode && <Ionicons name="checkmark" size={20} color={colors.blue} />}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={styles.modalCancel} onPress={() => setSortVisible(false)}>
+              <Text style={[styles.modalCancelText, { color: colors.textSecondary }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Rename modal */}
       <Modal
@@ -308,6 +335,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     padding: 4,
+  },
+  sortDialog: {
+    maxHeight: '90%',
+  },
+  sortOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    gap: 8,
+  },
+  sortOptionLabel: {
+    flex: 1,
+    fontSize: 15,
   },
   backRow: {
     flexDirection: 'row',
