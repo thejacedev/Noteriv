@@ -4146,11 +4146,13 @@ function Home() {
             <SplitPane
               left={
                 <div className="flex flex-col h-full overflow-hidden">
-                  <DocumentTitle
-                    filePath={currentTab.filePath}
-                    onRename={handleRenameCurrentFile}
-                    icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
-                  />
+                  {settings.inlineTitle && (
+                    <DocumentTitle
+                      filePath={currentTab.filePath}
+                      onRename={handleRenameCurrentFile}
+                      icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
+                    />
+                  )}
                   {!zenMode &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&

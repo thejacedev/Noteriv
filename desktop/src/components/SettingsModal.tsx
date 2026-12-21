@@ -544,6 +544,12 @@ export default function SettingsModal({
       >
         <Toggle checked={settings.hideSingleTabBar} onChange={(v) => update({ hideSingleTabBar: v })} />
       </Row>
+      <Row
+        label="Show inline title"
+        desc="The note's name above its text. A click on it renames the note. While it is hidden, rename a note with a right-click in the file list."
+      >
+        <Toggle checked={settings.inlineTitle} onChange={(v) => update({ inlineTitle: v })} />
+      </Row>
       <Row label="Accent color" desc="Primary color used for highlights, links, and active states.">
         <div className="st-colors">
           {ACCENT_COLORS.map((c) => (

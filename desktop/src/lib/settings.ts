@@ -53,6 +53,8 @@ export interface AppSettings {
   interfaceZoom: number;
   /** Hide the tab bar until two or more tabs are open (issue 89). */
   hideSingleTabBar: boolean;
+  /** Show the open note's name above its text (issue 114). */
+  inlineTitle: boolean;
   /**
    * Where a note opens from a click, a link or a search: in a tab of its
    * own, or in place of the open note (issue 90). A middle click and the
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uniqueNoteTemplate: "",
   interfaceZoom: 100,
   hideSingleTabBar: false,
+  inlineTitle: true,
   openNotesIn: "newTab",
   bookmarksInNotes: false,
   dailyNoteFolder: "Daily",
