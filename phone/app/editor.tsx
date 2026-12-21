@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -28,7 +28,7 @@ import { resolveWikiLink } from '@/lib/wiki-links';
 
 export default function EditorScreen() {
   const router = useRouter();
-  const { path } = useLocalSearchParams<{ path: string }>();
+  const { path, swipe } = useLocalSearchParams<{ path: string; swipe?: string }>();
   const { colors } = useTheme();
   const {
     currentFile,
@@ -42,7 +42,7 @@ export default function EditorScreen() {
     workspace,
     updateWorkspace,
     vault,
-    files,
+    swipeNotePaths,
   } = useApp();
 
   const [menuVisible, setMenuVisible] = useState(false);
@@ -51,49 +51,41 @@ export default function EditorScreen() {
   const [focusMode, setFocusMode] = useState(false);
   const [lintVisible, setLintVisible] = useState(false);
   const [lintWarnings, setLintWarnings] = useState<LintWarning[]>([]);
-  const hasLoaded = useRef(false);
+  const loadedPath = useRef<string | null>(null);
 
   // A board is a file named *.board.md or one whose front matter says
   // "board: true", as on the desktop.
   const isBoard = (!!currentFile && isBoardFile(currentFile)) || isBoardContent(content);
 
-  // Sibling notes for swipe navigation
-  const siblingNotes = useMemo(() => {
-    return files.filter((f) => !f.isDirectory && /\.(md|markdown)$/i.test(f.name));
-  }, [files]);
-
-  const currentIndex = useMemo(() => {
-    if (!currentFile) return -1;
-    return siblingNotes.findIndex((f) => f.path === currentFile);
-  }, [siblingNotes, currentFile]);
+  // The provider keeps the order across route replacements and autosaves.
+  const currentIndex = currentFile ? swipeNotePaths.indexOf(currentFile) : -1;
 
   const navigateToNote = useCallback(async (notePath: string) => {
     flushFile();
-    hasLoaded.current = false;
-    setCurrentFile(null);
-    router.replace({ pathname: '/editor', params: { path: notePath } });
+    setCurrentFile(null, true);
+    router.replace({ pathname: '/editor', params: { path: notePath, swipe: '1' } });
   }, [flushFile, setCurrentFile, router]);
 
   const swipeGesture = Gesture.Pan()
     .activeOffsetX([-30, 30])
     .failOffsetY([-10, 10])
     .onEnd((e) => {
-      if (Math.abs(e.velocityX) < 300) return;
+      if (Math.abs(e.velocityX) < 300 || currentIndex < 0) return;
       if (e.translationX > 80 && currentIndex > 0) {
-        navigateToNote(siblingNotes[currentIndex - 1].path);
-      } else if (e.translationX < -80 && currentIndex < siblingNotes.length - 1) {
-        navigateToNote(siblingNotes[currentIndex + 1].path);
+        navigateToNote(swipeNotePaths[currentIndex - 1]);
+      } else if (e.translationX < -80 && currentIndex < swipeNotePaths.length - 1) {
+        navigateToNote(swipeNotePaths[currentIndex + 1]);
       }
     })
     .runOnJS(true);
 
   // Load file on mount
   useEffect(() => {
-    if (path && !hasLoaded.current) {
-      hasLoaded.current = true;
-      setCurrentFile(path);
+    if (path && path !== loadedPath.current) {
+      loadedPath.current = path;
+      setCurrentFile(path, swipe === '1');
     }
-  }, [path, setCurrentFile]);
+  }, [path, swipe, setCurrentFile]);
 
   // Leaving the note saves it. flushFile writes the text that is on the
   // screen now; this used to save the text of an older render when it was
@@ -401,9 +393,9 @@ export default function EditorScreen() {
           <Text style={[styles.statsText, { color: colors.textMuted }]}>
             {content.split('\n').length} lines
           </Text>
-          {siblingNotes.length > 1 && currentIndex >= 0 && (
+          {swipeNotePaths.length > 1 && currentIndex >= 0 && (
             <Text style={[styles.statsText, { color: colors.textMuted, marginLeft: 'auto' }]}>
-              {currentIndex + 1}/{siblingNotes.length} ← swipe →
+              {currentIndex + 1}/{swipeNotePaths.length} ← swipe →
             </Text>
           )}
         </View>

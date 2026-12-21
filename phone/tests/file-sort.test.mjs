@@ -47,3 +47,11 @@ test('the sort setting survives a reload, including upgrades from old settings',
   await saveSettings({ ...DEFAULT_SETTINGS, fileSortMode: 'modified-desc' });
   assert.equal((await loadSettings()).fileSortMode, 'modified-desc');
 });
+
+test('an invalid stored sort mode falls back to name without losing other settings', async () => {
+  await setItem(KEYS.SETTINGS, { fileSortMode: 'unknown', fontSize: 21 });
+  const settings = await loadSettings();
+  assert.equal(settings.fileSortMode, 'name');
+  assert.equal(settings.fontSize, 21);
+  assert.deepEqual(names('unknown'), names('name'));
+});

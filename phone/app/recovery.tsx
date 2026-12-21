@@ -29,7 +29,7 @@ export default function RecoveryScreen() {
   const router = useRouter();
   const { filePath } = useLocalSearchParams<{ filePath: string }>();
   const { colors } = useTheme();
-  const { vault, settings, setCurrentFile } = useApp();
+  const { vault, settings, setCurrentFile, refreshFileEntry } = useApp();
 
   const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,6 +80,7 @@ export default function RecoveryScreen() {
           onPress: () => {
             const ok = writeFile(filePath, previewContent);
             if (ok) {
+              refreshFileEntry(filePath);
               setCurrentFile(filePath);
               router.back();
             } else {
@@ -89,7 +90,7 @@ export default function RecoveryScreen() {
         },
       ]
     );
-  }, [previewSnapshot, filePath, previewContent, setCurrentFile, router]);
+  }, [previewSnapshot, filePath, previewContent, setCurrentFile, refreshFileEntry, router]);
 
   const handleDelete = useCallback(
     (snap: SnapshotInfo) => {

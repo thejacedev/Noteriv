@@ -5,7 +5,7 @@ import * as VaultOps from '@/lib/vault';
 import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
-import { sortFiles } from '@/lib/file-sort';
+import { notePaths, remainingSwipePaths, sortFiles } from '@/lib/file-sort';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
@@ -39,12 +39,14 @@ interface AppContextType {
   // File operations
   currentFile: string | null;
   content: string;
-  setCurrentFile: (path: string | null) => void;
+  setCurrentFile: (path: string | null, preserveSwipeOrder?: boolean) => void;
   setContent: (content: string) => void;
   saveFile: () => Promise<boolean>;
   /** Write the open note if it has unsaved text. True when nothing is left unsaved. */
   flushFile: () => boolean;
   files: FileEntry[];
+  swipeNotePaths: string[];
+  refreshFileEntry: (path: string) => void;
   currentDir: string;
   setCurrentDir: (dir: string) => void;
   refreshFiles: () => void;
@@ -90,6 +92,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [content, setContentState] = useState('');
   const [directoryEntries, setFiles] = useState<FileEntry[]>([]);
   const files = useMemo(() => sortFiles(directoryEntries, settings.fileSortMode), [directoryEntries, settings.fileSortMode]);
+  const [swipeOrder, setSwipeOrder] = useState<string[]>([]);
+  const swipeNotePaths = useMemo(() => remainingSwipePaths(swipeOrder, directoryEntries), [swipeOrder, directoryEntries]);
   const [currentDir, setCurrentDirState] = useState('');
   const [setupComplete, setSetupComplete] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -106,8 +110,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const dir = currentDirRef.current;
     setFiles(dir ? FS.readDir(dir, true) : []);
   }, []);
+  const refreshFileEntry = useCallback((path: string) => {
+    const dir = currentDirRef.current;
+    const prefix = dir.endsWith('/') ? dir : dir + '/';
+    if (!dir || !path.startsWith(prefix) || path.slice(prefix.length).includes('/')) return;
+    const entry = FS.readFileEntry(path);
+    if (!entry) return;
+    setFiles((previous) => {
+      const index = previous.findIndex((file) => file.path === path);
+      if (index < 0) return [...previous, entry];
+      const next = [...previous];
+      next[index] = entry;
+      return next;
+    });
+  }, []);
   const setCurrentDir = useCallback((dir: string) => {
     currentDirRef.current = dir;
+    setSwipeOrder([]);
     setCurrentDirState(dir);
     refreshFiles();
   }, [refreshFiles]);
@@ -130,9 +149,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const wasDirty = note.dirty;
     const ok = note.flush();
     setIsDirty(note.dirty);
-    if (wasDirty && ok) refreshFiles();
+    if (wasDirty && ok && note.file) refreshFileEntry(note.file);
     return ok;
-  }, [note, refreshFiles]);
+  }, [note, refreshFileEntry]);
 
   /**
    * After a sync pulled: if it replaced the open note's file, show the new
@@ -530,11 +549,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWorkspace((prev) => ({ ...prev, ...updates }));
   }, []);
 
-  const setCurrentFile = useCallback(async (path: string | null) => {
+  const setCurrentFile = useCallback(async (path: string | null, preserveSwipeOrder = false) => {
     // The note being left is saved first. Opening the note that is already
     // open means "read it again" (a snapshot was just restored over it), so
     // its unsaved text must not be written back over the file.
-    if (path !== note.file) flushFile();
+    if (path !== note.file) {
+      // A new editor entry captures the visible order before its first save.
+      // Route replacements made by swiping carry this order across notes.
+      if (!preserveSwipeOrder) setSwipeOrder(path ? notePaths(files) : []);
+      flushFile();
+    }
 
     setCurrentFileState(path);
     if (path) {
@@ -554,7 +578,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setContentState('');
       setIsDirty(false);
     }
-  }, [note, flushFile]);
+  }, [note, flushFile, files]);
 
   const setContent = useCallback((newContent: string) => {
     note.edit(newContent);
@@ -565,9 +589,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const saveFile = useCallback(async (): Promise<boolean> => {
     const ok = note.save();
     setIsDirty(note.dirty);
-    if (ok) refreshFiles();
+    if (ok && note.file) refreshFileEntry(note.file);
     return ok;
-  }, [note, refreshFiles]);
+  }, [note, refreshFileEntry]);
 
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();
@@ -597,6 +621,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         saveFile,
         flushFile,
         files,
+        swipeNotePaths,
+        refreshFileEntry,
         currentDir,
         setCurrentDir,
         refreshFiles,

@@ -74,6 +74,13 @@ export function createDir(dirPath) {
   return true;
 }
 
+export function readFileEntry(path) {
+  const file = files.get(path);
+  const name = decodeURIComponent(path.split('/').pop());
+  if (!file || name.startsWith('.')) return null;
+  return { name, path, isDirectory: false, modifiedAt: file.mtimeMs };
+}
+
 export function readDir(dir, includeDates = false) {
   return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
     const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };

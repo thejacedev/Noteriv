@@ -123,6 +123,23 @@ export function createDir(dirPath: string): boolean {
   }
 }
 
+/** Metadata for one file, without scanning its parent folder. */
+export function readFileEntry(filePath: string): FileEntry | null {
+  try {
+    const file = new File(filePath);
+    const info = file.info();
+    if (!info.exists || file.name.startsWith('.')) return null;
+    return {
+      path: filePath,
+      name: file.name,
+      isDirectory: false,
+      modifiedAt: info.modificationTime ?? undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function readDir(dirPath: string, includeDates = false): FileEntry[] {
   try {
     const dir = new Directory(dirPath);

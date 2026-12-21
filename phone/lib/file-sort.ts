@@ -7,12 +7,27 @@ export const FILE_SORT_OPTIONS: { mode: FileSortMode; label: string }[] = [
   { mode: 'modified-asc', label: 'Modified (old to new)' },
 ];
 
+export function normalizeFileSortMode(value: unknown): FileSortMode {
+  return FILE_SORT_OPTIONS.find(({ mode }) => mode === value)?.mode ?? 'name';
+}
+
+export function notePaths(files: readonly FileEntry[]): string[] {
+  return files.filter((file) => !file.isDirectory && /\.(md|markdown)$/i.test(file.name)).map((file) => file.path);
+}
+
+/** Keep the session's original order and exclude notes that no longer exist. */
+export function remainingSwipePaths(order: readonly string[], files: readonly FileEntry[]): string[] {
+  const available = new Set(notePaths(files));
+  return order.filter((path) => available.has(path));
+}
+
 function knownDate(value?: number): number | undefined {
   return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 /** Folders stay first; unknown timestamps go last in either date order. */
 export function sortFiles(files: readonly FileEntry[], mode: FileSortMode): FileEntry[] {
+  mode = normalizeFileSortMode(mode);
   return [...files].sort((a, b) => {
     if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
 
