@@ -60,6 +60,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | Multiple cursors | `Alt+Click` adds a cursor; `Shift+Alt` and a drag selects a rectangle (after 2.4.13). See [Multiple Cursors](/editor/multiple-cursors) |
 | Unique notes named by timestamp | The **Create New Unique Note** command (after 2.4.13). See [Unique Notes](/features/file-settings#unique-notes) |
 | Settings for new note location, attachment folder, excluded files and deleted files | In Settings > General (after 2.4.13). See [File Settings](/features/file-settings) |
+| The "Show inline title" setting | In Settings > Appearance (since 4.6.0). See [Inline title](/getting-started/interface#inline-title) |
 | Pinned commands in the command palette | Work (after 2.4.13). See [Pinning Commands](/features/command-palette#pinning-commands) |
 | Workspaces | Saved under a name with **Manage Workspace Layouts** (after 2.4.13). Each vault also opens by itself with its own tabs, file list and side panels (the side panels after 3.4.0). Workspaces saved in Obsidian are not read. See [Workspace Layouts](/features/workspaces) and [Each Vault Opens the Way You Left It](/features/workspaces#each-vault-opens-the-way-you-left-it) |
 | Pop-out windows | **Open the Note in a New Window** and **Move the Note to a New Window** (after 2.4.13). The window is a small live-mode editor with no tabs, sidebar or panels. See [Pop-Out Windows](/features/pop-out-windows) |

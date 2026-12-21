@@ -146,6 +146,16 @@ Several panels can appear in the sidebar area, toggled via keyboard shortcuts or
 
 The editor area is the central workspace where you write and read your notes. It uses CodeMirror 6 as the editing engine, providing fast, responsive text editing with full markdown support.
 
+### Inline title
+
+The name of the open note is shown above its text. Click it to rename the note.
+
+To leave it out, switch off **Show inline title** in Settings > Appearance (on by default, since 4.6.0). The note then starts with its toolbar, or in View mode with its properties or its text. While the title is hidden:
+
+- Rename a note with a right-click in the file list.
+- The note's name is still in the title bar at the top of the window, on its tab and in the file list.
+- With [note icons](../features/file-list.md#note-icons) on, the icon shows in the file list and on the tab only.
+
 ### Editor features
 
 - **Syntax highlighting** in source mode for markdown elements, code blocks, frontmatter, and more.
@@ -216,6 +226,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
 - **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
+- **Show inline title** (Appearance) -- The note's name above its text. On by default, since 4.6.0. See [Inline title](#inline-title).
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.

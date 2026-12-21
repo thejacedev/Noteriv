@@ -62,7 +62,7 @@ icon: 🐥
 ---
 ```
 
-The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note. The setting is off by default and was added in 4.5.0.
+The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note, unless you hide that title with [**Show inline title**](../getting-started/interface.md#inline-title). The setting is off by default and was added in 4.5.0.
 
 How it works:
 
