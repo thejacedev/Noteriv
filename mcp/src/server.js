@@ -58,7 +58,7 @@ import {
   parseExcludedPatterns,
   isExcludedPath,
 } from "../../desktop/src/lib/file-list";
-import { getTemplateVariables, processTemplate } from "../../desktop/src/lib/template-utils";
+import { fillTemplate } from "../../desktop/src/lib/template-utils";
 import { sameText, withLineEndingsOf } from "../../desktop/src/lib/line-endings";
 import { LinkIndex, isNotePath } from "../../desktop/src/lib/link-resolve";
 import { outgoingLinks } from "../../desktop/src/lib/mentions";
@@ -484,7 +484,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           const from = inVault(vp, /\.(md|markdown)$/i.test(args.template.trim()) ? args.template.trim() : `${args.template.trim()}.md`);
           const template = readText(from);
           if (template === null) return err(`Template not found: ${rel(vp, from)}`);
-          text = processTemplate(template, getTemplateVariables(title));
+          text = fillTemplate(template, title);
         }
         if (args.content) text = text ? `${text}${text.endsWith("\n") ? "" : "\n"}${args.content}` : String(args.content);
         writeText(full, newNoteText(settings, full, text));
@@ -505,7 +505,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (from) {
           const template = readText(from);
           if (template === null) note = `\n(The unique note template was not found: ${rel(vp, from)})`;
-          else text = processTemplate(template, getTemplateVariables(title));
+          else text = fillTemplate(template, title);
         }
         if (args.content) text = text ? `${text}${text.endsWith("\n") ? "" : "\n"}${args.content}` : String(args.content);
         writeText(full, newNoteText(settings, full, text));

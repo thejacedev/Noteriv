@@ -201,9 +201,14 @@ describe("noteriv-mcp", () => {
   test("create_note goes where new notes go and does not overwrite", async () => {
     settings({ newNoteLocation: "folder", newNoteFolder: "Inbox" });
     put(box.vault, "Templates/Meeting.md", "# {{title}} on {{date}}\n");
+    put(box.vault, "Templates/Later.md", "{{date+1}} {{date+1y:YYYY}} {{date+1x}}");
     const r = await mcp.call("create_note", { name: "Standup", template: "Templates/Meeting", content: "- Agenda" });
     assert.ok(!r.error, r.text);
     assert.match(read(box.vault, "Inbox/Standup.md"), /^# Standup on \d{4}-\d{2}-\d{2}\n- Agenda$/);
+    assert.ok(!(await mcp.call("create_note", { name: "Later", template: "Templates/Later" })).error);
+    const later = new Date();
+    later.setFullYear(later.getFullYear() + 1);
+    assert.match(read(box.vault, "Inbox/Later.md"), new RegExp(`^\\d{4}-\\d{2}-\\d{2} ${later.getFullYear()} \\{\\{date\\+1x\\}\\}$`));
     assert.ok((await mcp.call("create_note", { name: "Standup" })).error);
     assert.ok(!(await mcp.call("create_note", { name: "Elsewhere", folder: "Projects" })).error);
     assert.ok(fs.existsSync(path.join(box.vault, "Projects/Elsewhere.md")));
