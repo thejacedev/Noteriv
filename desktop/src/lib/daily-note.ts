@@ -5,7 +5,7 @@
  */
 import { insideVault } from "@/lib/file-list";
 import { childPath } from "@/lib/file-path";
-import { getTemplateVariables, processTemplate } from "@/lib/template-utils";
+import { fillTemplate, getTemplateVariables } from "@/lib/template-utils";
 
 /** The folder daily notes go in: the folder the settings name, or the top of the vault. */
 export function dailyNoteFolder(vaultPath: string, folder: string): string {
@@ -25,12 +25,12 @@ export function momentOnDay(dateStr: string, now: Date): Date {
  * What a new daily note for `dateStr` starts with: its template with the
  * variables filled in, or a heading with the date when there is none. In
  * the template, {{date}}, {{weekday}}, {{month}} and {{year}} are the
- * note's own day, also for a day picked in the calendar; {{time}} is when
- * the note was made.
+ * note's own day, also for a day picked in the calendar, and {{date+1}} is
+ * the day after it; {{time}} is when the note was made.
  */
 export function dailyNoteText(dateStr: string, template: string | null, now: Date = new Date()): string {
   if (template === null) return `# ${dateStr}\n\n`;
-  return processTemplate(template, getTemplateVariables(dateStr, momentOnDay(dateStr, now)));
+  return fillTemplate(template, dateStr, momentOnDay(dateStr, now));
 }
 
 /**

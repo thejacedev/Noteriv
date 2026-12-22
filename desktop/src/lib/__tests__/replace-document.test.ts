@@ -44,6 +44,21 @@ describe("replaceDocument", () => {
     expect(view.state.doc.toString()).toBe("second");
   });
 
+  it("starts another note at its top, and keeps a cursor at the end of the same one there", () => {
+    const historyConfig = new Compartment();
+    const atEnd = () => {
+      const view = fakeView("first", historyConfig);
+      view.dispatch({ selection: { anchor: 5 } });
+      return view;
+    };
+    const another = atEnd();
+    replaceDocument(another, historyConfig, "second note", true);
+    expect(another.state.selection.main.head).toBe(0);
+    const same = atEnd();
+    replaceDocument(same, historyConfig, "first, changed on disk");
+    expect(same.state.selection.main.head).toBe(22);
+  });
+
   it("still lets edits made afterwards be undone", () => {
     const historyConfig = new Compartment();
     const view = fakeView("first", historyConfig);

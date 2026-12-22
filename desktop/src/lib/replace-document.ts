@@ -10,10 +10,15 @@ import type { EditorView } from "@codemirror/view";
  * right after switching notes put the previous note's text into the current
  * one, and autosave then wrote that over the file. The undo history is reset
  * as well, because it belongs to the text that was replaced.
+ *
+ * `anotherNote` puts the cursor at the start, where a note opens. Without it
+ * a cursor that was at the end of the last note lands at the end of this one,
+ * out of sight, and the outline marks the last heading.
  */
-export function replaceDocument(view: EditorView, historyConfig: Compartment, text: string) {
+export function replaceDocument(view: EditorView, historyConfig: Compartment, text: string, anotherNote = false) {
   view.dispatch({
     changes: { from: 0, to: view.state.doc.length, insert: text },
+    selection: anotherNote ? { anchor: 0 } : undefined,
     annotations: Transaction.addToHistory.of(false),
   });
   view.dispatch({ effects: historyConfig.reconfigure([]) });

@@ -1,48 +1,28 @@
 "use client";
 
-import { useMemo } from "react";
-import { frontmatterLineCount } from "@/lib/frontmatter-block";
-
-interface Heading {
-  level: number;
-  text: string;
-  line: number;
-}
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import type { LinePosition } from "@/lib/line-position";
+import { headingAt, outlineHeadings } from "@/lib/outline";
 
 interface OutlinePanelProps {
-  content: string;
+  /** The open note's text, or a line that says why there is no outline to show. */
+  note: { content: string } | { notice: string };
+  /** Where in the note the reader is. The heading it is under is marked (issue 118). */
+  position: LinePosition;
   onHeadingClick: (line: number) => void;
   onClose: () => void;
 }
 
-export default function OutlinePanel({ content, onHeadingClick, onClose }: OutlinePanelProps) {
-  const headings = useMemo(() => {
-    const result: Heading[] = [];
-    const lines = content.split("\n");
-    let inCodeBlock = false;
+export default function OutlinePanel({ note, position, onHeadingClick, onClose }: OutlinePanelProps) {
+  const content = "content" in note ? note.content : null;
+  const headings = useMemo(() => (content === null ? [] : outlineHeadings(content)), [content]);
+  const line = useSyncExternalStore(position.subscribe, position.get, () => null);
+  const current = headingAt(headings, line);
+  const currentRef = useRef<HTMLButtonElement>(null);
 
-    // The properties block is YAML: a "# comment" in it is not a heading.
-    for (let i = frontmatterLineCount(content); i < lines.length; i++) {
-      const line = lines[i];
-
-      // Track code fences to avoid matching headings inside code blocks
-      if (/^```/.test(line)) {
-        inCodeBlock = !inCodeBlock;
-        continue;
-      }
-      if (inCodeBlock) continue;
-
-      const match = line.match(/^(#{1,6})\s+(.+)/);
-      if (match) {
-        result.push({
-          level: match[1].length,
-          text: match[2].replace(/\s*#+\s*$/, ""), // strip trailing #
-          line: i + 1,
-        });
-      }
-    }
-    return result;
-  }, [content]);
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: "nearest" });
+  }, [current]);
 
   const minLevel = headings.length > 0 ? Math.min(...headings.map((h) => h.level)) : 1;
 
@@ -58,14 +38,18 @@ export default function OutlinePanel({ content, onHeadingClick, onClose }: Outli
       </div>
 
       <div className="outline-list">
-        {headings.length === 0 ? (
+        {"notice" in note ? (
+          <div className="outline-empty">{note.notice}</div>
+        ) : headings.length === 0 ? (
           <div className="outline-empty">No headings found</div>
         ) : (
           headings.map((h, i) => (
             <button
               key={i}
-              className={`outline-item outline-h${h.level}`}
+              ref={i === current ? currentRef : undefined}
+              className={`outline-item outline-h${h.level}${i === current ? " outline-current" : ""}`}
               style={{ paddingLeft: `${(h.level - minLevel) * 16 + 12}px` }}
+              aria-current={i === current ? "location" : undefined}
               onClick={() => onHeadingClick(h.line)}
             >
               <span className="outline-level">H{h.level}</span>

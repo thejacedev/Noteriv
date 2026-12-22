@@ -5,6 +5,9 @@
  * Template variables (e.g. {{date}}, {{title}}) are replaced at insertion time.
  */
 
+import { addDuration, formatDate, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "./bases/dates";
+import { dateValue, durationValue, type DurationValue } from "./bases/values";
+
 const DAYS = [
   "Sunday",
   "Monday",
@@ -51,20 +54,58 @@ export function getTemplateVariables(noteTitle: string, now: Date = new Date()):
   };
 }
 
+/** How far each unit moves the clock. Lower case m is minutes and upper case M months, as in date formats. */
+const OFFSET_UNITS: Record<string, (n: number) => DurationValue> = {
+  s: (n) => durationValue(0, 0, n * MS_PER_SECOND),
+  m: (n) => durationValue(0, 0, n * MS_PER_MINUTE),
+  h: (n) => durationValue(0, 0, n * MS_PER_HOUR),
+  d: (n) => durationValue(0, n, 0),
+  w: (n) => durationValue(0, n * 7, 0),
+  M: (n) => durationValue(n, 0, 0),
+  y: (n) => durationValue(n * 12, 0, 0),
+};
+
+const DATE_VARIABLES: Record<string, { unit: string; format: string }> = {
+  date: { unit: "d", format: "YYYY-MM-DD" },
+  time: { unit: "h", format: "HH:mm" },
+};
+
+const VARIABLE = /\{\{\s*(\w+)\s*(?:([+-])\s*(\d+)\s*([A-Za-z]+)?\s*)?(?::([^{}]*))?\}\}/g;
+
 /**
- * Replace `{{variable}}` placeholders in template content.
- * Matching is case-insensitive and tolerates whitespace around the variable name
- * (e.g. `{{ date }}` works as well as `{{date}}`).
+ * A template with its `{{variables}}` filled in, for a note called `noteTitle`
+ * made at `now`. Names can be written in either case and with spaces around
+ * them.
+ *
+ * `{{date}}` and `{{time}}` can be moved and written in another way (issue
+ * 123): `{{date+1}}` is tomorrow, `{{time-30m}}` half an hour ago, and
+ * `{{date+1M:MMMM YYYY}}` next month, by its name. Without a unit a date
+ * moves by days and a time by hours. Days, weeks, months and years are
+ * counted on the calendar: a month after 31 January is the last of February.
+ *
+ * Anything that is none of this is left as it is written.
  */
-export function processTemplate(
-  content: string,
-  variables: Record<string, string>,
-): string {
-  return content.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => {
-    const lower = key.toLowerCase();
-    if (lower in variables) return variables[lower];
-    return match; // leave unknown variables untouched
-  });
+export function fillTemplate(content: string, noteTitle: string, now: Date = new Date()): string {
+  const variables = getTemplateVariables(noteTitle, now);
+  return content.replace(
+    VARIABLE,
+    (whole, name: string, sign?: string, amount?: string, unit?: string, format?: string) => {
+      const key = name.toLowerCase();
+      if (!Object.hasOwn(variables, key)) return whole;
+      if (sign === undefined && format === undefined) return variables[key];
+      if (!Object.hasOwn(DATE_VARIABLES, key)) return whole;
+      const defaults = DATE_VARIABLES[key];
+      let when = now.getTime();
+      if (sign !== undefined) {
+        const step = unit ?? defaults.unit;
+        if (!Object.hasOwn(OFFSET_UNITS, step)) return whole;
+        when = addDuration(dateValue(when, true), OFFSET_UNITS[step](Number(amount)), sign === "-" ? -1 : 1).ms;
+        const year = new Date(when).getFullYear();
+        if (!(year >= 1 && year <= 9999)) return whole;
+      }
+      return formatDate(when, format?.trim() || defaults.format);
+    }
+  );
 }
 
 /**

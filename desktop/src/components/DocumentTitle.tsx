@@ -8,9 +8,11 @@ interface DocumentTitleProps {
   onRename: (newName: string) => void;
   /** The emoji in the note's `icon` property (issue 111). Beside the name, never part of it. */
   icon?: string | null;
+  /** The colour in the note's `color` property, which its name has (issue 116). */
+  color?: string | null;
 }
 
-export default function DocumentTitle({ filePath, onRename, icon = null }: DocumentTitleProps) {
+export default function DocumentTitle({ filePath, onRename, icon = null, color = null }: DocumentTitleProps) {
   const displayName = noteTitleOf(filePath);
 
   const [editing, setEditing] = useState(false);
@@ -68,6 +70,7 @@ export default function DocumentTitle({ filePath, onRename, icon = null }: Docum
       <span
         onClick={() => setEditing(true)}
         className="doc-title-text"
+        style={color ? { color } : undefined}
         title={filePath}
       >
         {displayName}

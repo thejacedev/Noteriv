@@ -309,6 +309,26 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* The left part: the vault's name, then the path in the room that is left. */
+.titlebar-side {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+/* View modes in the middle of the window, panel buttons on the right (issue
+   115). The sides are as wide as each other for as long as both fit. */
+.titlebar-centered {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  column-gap: 8px;
+}
+.titlebar-centered > .titlebar-side { grid-column: 1; }
+.titlebar-centered > .view-toggle { grid-column: 2; }
+.titlebar-centered > .titlebar-section { grid-column: 3; justify-self: end; }
+.titlebar-centered .titlebar-path { text-align: left; }
+
 .titlebar-path {
   flex: 1;
   min-width: 40px;
@@ -337,6 +357,11 @@ body {
 .titlebar-btn:hover {
   color: var(--text-primary);
   background: rgba(205, 214, 244, 0.06);
+}
+
+.titlebar-btn.titlebar-btn-active {
+  color: var(--accent);
+  background: var(--bg-tertiary, #313244);
 }
 
 .titlebar-divider {
@@ -1238,6 +1263,28 @@ mark.md-highlight {
   color: var(--text-muted);
   margin-left: 20px;
   opacity: 0.6;
+}
+
+/* A row that opens a menu of its own beside it (issue 117) */
+.ctx-sub { position: relative; }
+.ctx-item-open {
+  color: var(--text-primary, #cdd6f4);
+  background: var(--bg-tertiary, #313244);
+}
+.ctx-sub-arrow {
+  flex-shrink: 0;
+  margin-left: 20px;
+  opacity: 0.6;
+}
+.ctx-submenu {
+  position: absolute;
+  top: -5px;
+  left: 100%;
+  width: max-content;
+}
+.ctx-submenu-left {
+  left: auto;
+  right: 100%;
 }
 
 /* ─── Settings Modal ─── */
@@ -2310,6 +2357,29 @@ mark.md-highlight {
 
 /* ─── Outline Panel ─── */
 
+/* An HTML file as a page (issue 119): on white, as a browser shows a page
+   that says nothing about its own colours. */
+.html-view {
+  position: relative;
+  height: 100%;
+  outline: none;
+}
+.html-view iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  color-scheme: light;
+}
+.html-view-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 5px;
+  height: 100%;
+}
+
 .outline-panel {
   width: 220px;
   min-width: 220px;
@@ -2393,6 +2463,12 @@ mark.md-highlight {
 .outline-item:hover {
   color: var(--text-primary);
   background: rgba(205, 214, 244, 0.05);
+}
+
+.outline-item.outline-current,
+.outline-item.outline-current .outline-text { color: var(--accent); }
+.outline-item.outline-current {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .outline-level {

@@ -56,6 +56,11 @@ export interface AppSettings {
   /** Show the open note's name above its text (issue 114). */
   inlineTitle: boolean;
   /**
+   * The buttons of the side panels at the right of the title bar instead of
+   * in the ribbon, and Live, View and Source in its middle (issue 115).
+   */
+  panelButtonsInTitleBar: boolean;
+  /**
    * Where a note opens from a click, a link or a search: in a tab of its
    * own, or in place of the open note (issue 90). A middle click and the
    * tab bar's + button always open a new tab.
@@ -84,6 +89,8 @@ export interface AppSettings {
   titleFromProperty: boolean;
   /** Show the emoji in a note's `icon` property beside its name (issue 111). */
   noteIcons: boolean;
+  /** Show a note's name in the colour of its `color` property (issue 116). */
+  noteColors: boolean;
   /** Set `created` on a new note and `modified` on every save (issue 69). */
   dateProperties: boolean;
   /** Open web links from notes in the app's reader instead of the browser. */
@@ -137,6 +144,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interfaceZoom: 100,
   hideSingleTabBar: false,
   inlineTitle: true,
+  panelButtonsInTitleBar: false,
   openNotesIn: "newTab",
   bookmarksInNotes: false,
   dailyNoteFolder: "Daily",
@@ -148,6 +156,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRevealFile: false,
   titleFromProperty: false,
   noteIcons: false,
+  noteColors: false,
   dateProperties: false,
   openLinksInReader: false,
   checkParentTasks: false,

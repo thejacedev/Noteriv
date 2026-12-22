@@ -4,8 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import {
   listTemplates,
   loadTemplate,
-  processTemplate,
-  getTemplateVariables,
+  fillTemplate,
 } from "@/lib/template-utils";
 import "@/styles/templates.css";
 
@@ -94,9 +93,7 @@ export default function TemplatePicker({
   const insertSelected = useCallback(() => {
     const entry = filtered[selectedIdx];
     if (!entry || previewRaw === null) return;
-    const variables = getTemplateVariables(noteTitle);
-    const processed = processTemplate(previewRaw, variables);
-    onInsert(processed);
+    onInsert(fillTemplate(previewRaw, noteTitle));
     onClose();
   }, [filtered, selectedIdx, previewRaw, noteTitle, onInsert, onClose]);
 
@@ -122,7 +119,7 @@ export default function TemplatePicker({
   // ── Compute preview text with variables replaced ──
   const previewText =
     previewRaw !== null
-      ? processTemplate(previewRaw, getTemplateVariables(noteTitle))
+      ? fillTemplate(previewRaw, noteTitle)
       : null;
 
   // ── Render ──
@@ -195,9 +192,7 @@ export default function TemplatePicker({
                     onClick={() => {
                       // Insert directly — don't rely on selectedIdx updating first
                       loadTemplate(t.path).then((raw) => {
-                        const variables = getTemplateVariables(noteTitle);
-                        const processed = processTemplate(raw, variables);
-                        onInsert(processed);
+                        onInsert(fillTemplate(raw, noteTitle));
                         onClose();
                       });
                     }}

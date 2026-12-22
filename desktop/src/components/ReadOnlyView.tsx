@@ -20,6 +20,7 @@ import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { readingSelectionExtension } from "@/lib/reading-selection";
+import { followScrolledLine, type LinePosition } from "@/lib/line-position";
 
 interface ReadOnlyViewProps {
   content: string;
@@ -28,10 +29,12 @@ interface ReadOnlyViewProps {
   onViewReady?: (view: EditorView) => void;
   /** The full path of the note being shown: a link in it can be a path from its folder. */
   notePath?: string;
+  /** Told which line is at the top of the screen, for the outline. */
+  position?: LinePosition;
   className?: string;
 }
 
-export default function ReadOnlyView({ content, onChange, onViewReady, notePath, className = "" }: ReadOnlyViewProps) {
+export default function ReadOnlyView({ content, onChange, onViewReady, notePath, position, className = "" }: ReadOnlyViewProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -64,6 +67,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       EditorView.contentAttributes.of({ tabindex: "0" }),
       keymap.of([{ key: "Mod-a", run: selectAll, preventDefault: true }]),
       readingSelectionExtension(),
+      position ? followScrolledLine(position) : [],
       EditorView.theme({
         "&.cm-focused": { outline: "none" },
         ".cm-content:focus": { outline: "none" },

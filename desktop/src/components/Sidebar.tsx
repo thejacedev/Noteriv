@@ -61,6 +61,8 @@ interface SidebarProps {
   titleFromProperty?: boolean;
   /** Notes' icons by `titleKey` of their paths (issue 111). Null while the setting is off. */
   noteIcons?: Map<string, string> | null;
+  /** The colour of each note that has one, by `titleKey` of its path, when colours are shown (issue 116). */
+  noteColors?: Map<string, string> | null;
   /** The text a new note starts with, given what it would have: the app may add properties to it. */
   newNoteText?: (filePath: string, text: string) => string;
   /** Folder notes (issue 82): a click on a folder's name opens the note inside it named after it. */
@@ -98,6 +100,7 @@ const FileSortContext = createContext<FileSort>("manual");
 const NoteTitlesContext = createContext<Map<string, string> | null>(null);
 /** Notes' icons by `titleKey` of their paths, when the list shows them. */
 const NoteIconsContext = createContext<Map<string, string> | null>(null);
+const NoteColorsContext = createContext<Map<string, string> | null>(null);
 /** With folder notes on: which folders have one, and how to open it. Null while the setting is off. */
 const FolderNotesContext = createContext<{
   keys: Set<string>;
@@ -208,10 +211,12 @@ function FolderItem({
   // question about the file still go by its name.
   const noteTitles = useContext(NoteTitlesContext);
   const title = entry.isDirectory ? null : noteTitles?.get(titleKey(entry.path)) ?? null;
-  // A folder shows the icon of its note, which has no row of its own.
+  // A folder shows the icon and the colour of its note, which has no row of its own.
   const noteIcons = useContext(NoteIconsContext);
+  const noteColors = useContext(NoteColorsContext);
   const iconPath = entry.isDirectory ? folderNote : entry.path;
   const icon = (iconPath && noteIcons?.get(titleKey(iconPath))) || null;
+  const color = (iconPath && noteColors?.get(titleKey(iconPath))) || null;
   const isRenaming = renamingPath === entry.path;
 
   const didFocusRef = useRef(false);
@@ -335,7 +340,10 @@ function FolderItem({
               className="sb-rename"
             />
           ) : (
-            <span className={folderNote ? "sb-label sb-label-folder-note" : "sb-label"}>
+            <span
+              className={folderNote ? "sb-label sb-label-folder-note" : "sb-label"}
+              style={color ? { color } : undefined}
+            >
               {title ?? entry.name.replace(/\.(md|markdown)$/i, "")}
             </span>
           )}
@@ -425,6 +433,7 @@ export default function Sidebar({
   reveal,
   titleFromProperty = false,
   noteIcons = null,
+  noteColors = null,
   newNoteText,
   folderNotes = false,
   folderNoteAutoCreate = false,
@@ -976,13 +985,17 @@ export default function Sidebar({
     }
 
     // Open a note where you say, whatever "Open notes in" says (issues 104, 105).
+    // In a menu of their own, so that the first one stays short (issue 117).
     if (!entry.isDirectory && !hasMultiSelect) {
-      items.push({ label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) });
-      items.push({ label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) });
+      const open: ContextMenuItem[] = [
+        { label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) },
+        { label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) },
+      ];
       // The split pane holds text, so a PDF or a drawing is not offered this.
       if (onOpenToSide && !tabKindOf(entry.path)) {
-        items.push({ label: "Open to the Side", onClick: () => onOpenToSide(entry.path) });
+        open.push({ label: "Open to the Side", onClick: () => onOpenToSide(entry.path) });
       }
+      items.push({ label: /\.(md|markdown)$/i.test(entry.name) ? "Open Note" : "Open File", items: open, onClick: () => {} });
       items.push({ label: "", separator: true, onClick: () => {} });
     }
     items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
@@ -1108,6 +1121,7 @@ export default function Sidebar({
     <FileSortContext.Provider value={fileSort}>
     <NoteTitlesContext.Provider value={noteTitles}>
     <NoteIconsContext.Provider value={noteIcons}>
+    <NoteColorsContext.Provider value={noteColors}>
     <FolderNotesContext.Provider value={folderNotesValue}>
     <div
       className="sidebar-root"
@@ -1175,6 +1189,13 @@ export default function Sidebar({
           <div
             className="flex-1 overflow-y-auto py-1"
             onContextMenu={handleEmptyContextMenu}
+            // A new note, as the + button makes one (issue 121). Only on the
+            // empty part: every row, and the box a name is typed in, is inside
+            // an element of its own.
+            onDoubleClick={(e) => {
+              const at = e.target as HTMLElement;
+              if (at === e.currentTarget || (at.closest(".sidebar-empty") && !at.closest("button"))) onNewFile();
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               if (vault) handleDragOver(e, vault.path, sorted.length);
@@ -1254,6 +1275,7 @@ export default function Sidebar({
       />
     </div>
     </FolderNotesContext.Provider>
+    </NoteColorsContext.Provider>
     </NoteIconsContext.Provider>
     </NoteTitlesContext.Provider>
     </FileSortContext.Provider>

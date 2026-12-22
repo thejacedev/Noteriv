@@ -26,6 +26,7 @@ import {
   unfoldEffect,
 } from "@codemirror/language";
 import { isOutlineLine, listFoldEndBy } from "./fold-utils";
+import { hiddenUpTo, propertiesEndLine } from "./hidden-properties";
 
 /**
  * Several cursors at once. Alt+click adds a cursor; Shift+Alt and a drag
@@ -52,15 +53,15 @@ const listFolding = foldService.of((state, lineStart) => {
   return { from: line.to, to: state.doc.line(line.number + end).to };
 });
 
-/** The properties block at the top of a note, as the range a fold hides: everything after the first `---`. */
+/**
+ * The properties block at the top of a note, as the range a fold hides:
+ * everything after the first `---`. Null when the editor does not show the
+ * block to begin with.
+ */
 function propertiesRange(state: EditorState): { from: number; to: number } | null {
-  const { doc } = state;
-  if (doc.lines < 2 || doc.line(1).text !== "---") return null;
-  for (let n = 2; n <= doc.lines; n++) {
-    const text = doc.line(n).text;
-    if (text === "---" || text === "...") return { from: doc.line(1).to, to: doc.line(n).to };
-  }
-  return null;
+  if (hiddenUpTo(state) > 0) return null;
+  const end = propertiesEndLine(state.doc);
+  return end === null ? null : { from: state.doc.line(1).to, to: state.doc.line(end).to };
 }
 
 /** Folds the properties block from its first line. */

@@ -20,12 +20,14 @@ import {
 } from "./markdown";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { highlightSwatch } from "./markdown/highlight-swatch";
-import { notePathSetting } from "@/lib/note-path";
+import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { followCursorLine, type LinePosition } from "@/lib/line-position";
+import { hiddenProperties, startBelowProperties } from "@/lib/hidden-properties";
 
 interface EditorProps {
   content: string;
@@ -34,11 +36,15 @@ interface EditorProps {
   vaultPath?: string;
   /** The full path of the note being edited: a link in it can be a path from its folder. */
   notePath?: string;
+  /** Told which line the cursor is on, for the outline. */
+  position?: LinePosition;
+  /** Leave the YAML at the top out: its values are shown beside the editor (issue 122). Not to change while it is open. */
+  hideProperties?: boolean;
   className?: string;
   focusMode?: boolean;
 }
 
-export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, className = "", focusMode = false }: EditorProps) {
+export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, position, hideProperties = false, className = "", focusMode = false }: EditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
@@ -63,7 +69,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
     if (!editorRef.current) return;
     if (viewRef.current) viewRef.current.destroy();
 
-    const state = EditorState.create({
+    const opened = EditorState.create({
       doc: content,
       extensions: [
         drawSelection(),
@@ -75,7 +81,8 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         checkboxSync(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
-        // The properties are edited as values above the note, so the YAML starts folded.
+        hideProperties ? hiddenProperties() : [],
+        // Where the YAML is shown, it starts folded: the properties are edited as values above the note.
         folding("inline", { foldProperties: true }),
         syntaxHighlighting(mdHighlightStyle),
         editorTheme,
@@ -87,6 +94,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         mathExtension(),
         search({ top: true }),
         imagePaste(imageTarget),
+        position ? followCursorLine(position) : [],
         // App shortcuts win over the editor's own bindings for the same keys.
         // The key press still reaches the app's handler on the window.
         Prec.highest(EditorView.domEventHandlers({ keydown: (e) => isAppHotkey(e) })),
@@ -106,7 +114,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
       ],
     });
 
-    viewRef.current = new EditorView({ state, parent: editorRef.current });
+    viewRef.current = new EditorView({ state: startBelowProperties(opened), parent: editorRef.current });
     setEditorViewForImages(viewRef.current);
     onViewReady?.(viewRef.current);
   }, []);
@@ -121,7 +129,9 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
     if (!viewRef.current) return;
     const current = viewRef.current.state.doc.toString();
     if (current !== content) {
-      replaceDocument(viewRef.current, historyConfig.current, content);
+      // The editor is told below which note it shows, so here it still has the last one's path.
+      const anotherNote = viewRef.current.state.facet(notePathFacet) !== (notePath ?? "");
+      replaceDocument(viewRef.current, historyConfig.current, content, anotherNote);
     }
   }, [content]);
 

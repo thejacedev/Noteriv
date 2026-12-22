@@ -9,6 +9,7 @@
 
 import { Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { splitFrontmatter as split } from "./frontmatter-block";
+import { COLOR_PROPERTY, commentWithoutColor, unquotedColor } from "./note-color";
 
 export { frontmatterLineCount, hasProperties } from "./frontmatter-block";
 
@@ -53,10 +54,12 @@ export function readProperties(content: string): Property[] {
   if (!parts) return [];
   const doc = openDocument(parts.yaml);
   if (!doc || !isMap(doc.contents)) return [];
-  return doc.contents.items.map((pair) => ({
-    key: String(isScalar(pair.key) ? pair.key.value : pair.key),
-    value: pair.value === null ? null : (pair.value as { toJSON(): unknown }).toJSON(),
-  }));
+  return doc.contents.items.map((pair) => {
+    const key = String(isScalar(pair.key) ? pair.key.value : pair.key);
+    const value = pair.value === null ? null : (pair.value as { toJSON(): unknown }).toJSON();
+    // `color: #459d39` has no value to YAML, but it does colour the note.
+    return { key, value: key === COLOR_PROPERTY && value === null ? unquotedColor(parts.yaml) : value };
+  });
 }
 
 /** Whether the note has frontmatter that cannot be read, so it must not be rewritten. */
@@ -97,6 +100,11 @@ export function setProperty(content: string, key: string, value: unknown): strin
       if (isSeq(node)) node.flow = value.length === 0 || !isSeq(existing) || existing.flow === true;
       doc.set(name, node);
     } else {
+      if (name === COLOR_PROPERTY) {
+        // An unquoted colour is a comment to YAML: it goes with the value it stood for.
+        const existing = doc.get(name, true);
+        if (isScalar(existing) && existing.value === null && existing.comment) existing.comment = commentWithoutColor(existing.comment);
+      }
       doc.set(name, value);
     }
   });

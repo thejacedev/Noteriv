@@ -6,18 +6,19 @@ import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
+import { LanguageDescription, syntaxHighlighting, HighlightStyle } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap } from "@codemirror/search";
 import { isAppHotkey } from "@/lib/hotkeys";
 import { replaceDocument } from "@/lib/replace-document";
 import { tags } from "@lezer/highlight";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
-import { notePathSetting } from "@/lib/note-path";
+import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { followCursorLine, type LinePosition } from "@/lib/line-position";
 
 const sourceHighlight = HighlightStyle.define([
   { tag: tags.heading1, color: "var(--accent)", fontWeight: "bold", fontSize: "1.2em" },
@@ -31,6 +32,15 @@ const sourceHighlight = HighlightStyle.define([
   { tag: tags.url, color: "var(--accent)", opacity: "0.7" },
   { tag: tags.quote, color: "var(--text-secondary)" },
   { tag: tags.meta, color: "var(--text-muted)" },
+]);
+
+const htmlHighlight = HighlightStyle.define([
+  { tag: [tags.tagName, tags.angleBracket], color: "var(--accent)" },
+  { tag: [tags.attributeName, tags.propertyName], color: "var(--yellow)" },
+  { tag: [tags.attributeValue, tags.string], color: "var(--green)" },
+  { tag: [tags.keyword, tags.className], color: "var(--mauve)" },
+  { tag: [tags.number, tags.bool, tags.unit, tags.color], color: "var(--red)" },
+  { tag: [tags.comment, tags.meta], color: "var(--text-muted)" },
 ]);
 
 const sourceTheme = EditorView.theme({
@@ -57,10 +67,14 @@ interface SourceEditorProps {
   vaultPath?: string;
   /** The full path of the note being edited: a link in it can be a path from its folder. */
   notePath?: string;
+  /** Told which line the cursor is on, for the outline. */
+  position?: LinePosition;
+  /** An HTML file is shown as HTML, without what only a note has (issue 119). Not to change while it is open. */
+  language?: "markdown" | "html";
   className?: string;
 }
 
-export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, className = "" }: SourceEditorProps) {
+export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, position, language = "markdown", className = "" }: SourceEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
@@ -78,6 +92,8 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
     ownLine: false,
   }));
 
+  const isHtml = language === "html";
+
   useEffect(() => { onChangeRef.current = onChange; });
   useEffect(() => { vaultPathRef.current = vaultPath; }, [vaultPath]);
   useEffect(() => { notePathRef.current = notePath; }, [notePath]);
@@ -86,6 +102,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
     if (!editorRef.current) return;
     if (viewRef.current) viewRef.current.destroy();
 
+    const languageConfig = new Compartment();
     const state = EditorState.create({
       doc: content,
       extensions: [
@@ -97,14 +114,17 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
-        checkboxSync(),
-        ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
+        isHtml ? [] : [
+          checkboxSync(),
+          ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
+        ],
+        languageConfig.of(isHtml ? [] : markdown({ base: markdownLanguage, codeLanguages: languages })),
         folding("gutter"),
-        syntaxHighlighting(sourceHighlight),
+        syntaxHighlighting(isHtml ? htmlHighlight : sourceHighlight),
         sourceTheme,
         search({ top: true }),
-        imagePaste(imageTarget),
+        isHtml ? [] : imagePaste(imageTarget),
+        position ? followCursorLine(position) : [],
         // App shortcuts win over the editor's own bindings for the same keys.
         // The key press still reaches the app's handler on the window.
         Prec.highest(EditorView.domEventHandlers({ keydown: (e) => isAppHotkey(e) })),
@@ -118,6 +138,14 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
 
     viewRef.current = new EditorView({ state, parent: editorRef.current });
     onViewReady?.(viewRef.current);
+
+    // The HTML grammar is loaded when it is first needed.
+    if (isHtml) {
+      const view = viewRef.current;
+      void LanguageDescription.matchLanguageName(languages, "html")?.load().then((html) => {
+        if (viewRef.current === view) view.dispatch({ effects: languageConfig.reconfigure(html) });
+      }).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -129,7 +157,9 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
     if (!viewRef.current) return;
     const current = viewRef.current.state.doc.toString();
     if (current !== content) {
-      replaceDocument(viewRef.current, historyConfig.current, content);
+      // The editor is told below which note it shows, so here it still has the last one's path.
+      const anotherNote = viewRef.current.state.facet(notePathFacet) !== (notePath ?? "");
+      replaceDocument(viewRef.current, historyConfig.current, content, anotherNote);
     }
   }, [content]);
 
@@ -142,9 +172,9 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
   // folder and linked where it is dropped.
   useEffect(() => {
     const container = editorRef.current;
-    if (!container) return;
+    if (!container || isHtml) return;
     return listenForImageDrops(container, () => viewRef.current, imageTarget, setIsDragOver);
-  }, [imageTarget]);
+  }, [imageTarget, isHtml]);
 
   return (
     <div

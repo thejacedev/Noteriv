@@ -374,6 +374,12 @@ export default function SettingsModal({
         <Toggle checked={settings.noteIcons} onChange={(v) => update({ noteIcons: v })} />
       </Row>
       <Row
+        label="Show note colors"
+        desc="A note with a color in its color property, such as color: #459d39, has its name in that color in the file list, on its tab and above the note."
+      >
+        <Toggle checked={settings.noteColors} onChange={(v) => update({ noteColors: v })} />
+      </Row>
+      <Row
         label="Folder notes"
         desc="A folder's note is the note inside it with the folder's name, such as Projects/Projects.md. A click on the folder's name opens it, the folder's arrow still opens and closes the folder, and the note is not listed under the folder. Right-click a folder to make its note."
       >
@@ -549,6 +555,12 @@ export default function SettingsModal({
         desc="The note's name above its text. A click on it renames the note. While it is hidden, rename a note with a right-click in the file list."
       >
         <Toggle checked={settings.inlineTitle} onChange={(v) => update({ inlineTitle: v })} />
+      </Row>
+      <Row
+        label="Panel buttons in the title bar"
+        desc="The buttons for Outline, Calendar, Tags, Bookmarks and Note properties move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+      >
+        <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
       <Row label="Accent color" desc="Primary color used for highlights, links, and active states.">
         <div className="st-colors">

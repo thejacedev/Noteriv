@@ -6,6 +6,7 @@ import VaultSwitcher from "./VaultSwitcher";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { TAB_DRAG } from "@/lib/drag-kinds";
 import { tabKindOf } from "@/lib/tab-kind";
+import PanelButton, { PANELS_WITH_BUTTON, type PanelToggle, type PanelWithButton } from "./PanelButton";
 
 interface Tab {
   filePath: string;
@@ -13,6 +14,8 @@ interface Tab {
   isDirty: boolean;
   /** The emoji in the note's `icon` property, when icons are shown (issue 111). */
   icon?: string | null;
+  /** The colour in the note's `color` property, when colours are shown (issue 116). */
+  color?: string | null;
 }
 
 interface TitleBarProps {
@@ -30,6 +33,8 @@ interface TitleBarProps {
   onViewModeChange: (mode: "live" | "source" | "view") => void;
   // Hidden for non-markdown tabs (canvas/pdf/drawing). Defaults to shown.
   showViewModes?: boolean;
+  /** Off for an HTML file, which is only read or edited as text (issue 119). */
+  showLiveMode?: boolean;
   onNewFile: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
@@ -45,6 +50,8 @@ interface TitleBarProps {
   onSplitRight?: (filePath: string) => void;
   /** Leave the tab bar out (issue 89: hidden while fewer than two tabs are open). */
   hideTabBar?: boolean;
+  /** The side panels' buttons, when they are here and not in the ribbon. The view modes are then in the middle (issue 115). */
+  panels?: Record<PanelWithButton, PanelToggle> | null;
 }
 
 export default function TitleBar({
@@ -61,6 +68,7 @@ export default function TitleBar({
   onToggleSidebar,
   onViewModeChange,
   showViewModes = true,
+  showLiveMode = true,
   onNewFile,
   onSave,
   onOpenSettings,
@@ -75,6 +83,7 @@ export default function TitleBar({
   onCopyPath,
   onSplitRight,
   hideTabBar = false,
+  panels = null,
 }: TitleBarProps) {
   const [isMaximized, setIsMaximized] = useState(false);
   const [platform, setPlatform] = useState("linux");
@@ -187,76 +196,93 @@ export default function TitleBar({
     return items;
   }, [tabContextMenu, pinnedTabs, onTogglePin, onTabClose, onTabSelect, onCloseOtherTabs, onCloseAllTabs, onCloseTabsToRight, onRevealInSidebar, onCopyPath, onSplitRight]);
 
+  const viewModes = showViewModes ? (
+    <div className="view-toggle">
+      {showLiveMode && (
+        <button
+          onClick={() => onViewModeChange("live")}
+          className={`view-toggle-btn ${viewMode === "live" ? "vt-active" : ""}`}
+          title="Live: the note is rendered as you write, and the line with the cursor shows its markdown"
+        >
+          Live
+        </button>
+      )}
+      <button
+        onClick={() => onViewModeChange("view")}
+        className={`view-toggle-btn ${viewMode === "view" ? "vt-active" : ""}`}
+      >
+        View
+      </button>
+      <button
+        onClick={() => onViewModeChange("source")}
+        className={`view-toggle-btn ${viewMode === "source" ? "vt-active" : ""}`}
+      >
+        Source
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="titlebar">
       {/* Top row: controls */}
-      <div className="titlebar-controls">
-        {/* macOS traffic lights */}
-        {isMac && (
-          <div className="mac-controls">
-            <button onClick={handleClose} className="mac-dot mac-close" title="Close" />
-            <button onClick={handleMinimize} className="mac-dot mac-min" title="Minimize" />
-            <button onClick={handleMaximize} className="mac-dot mac-max" title="Maximize" />
+      <div className={`titlebar-controls${panels ? " titlebar-centered" : ""}`}>
+        <div className="titlebar-side">
+          {/* macOS traffic lights */}
+          {isMac && (
+            <div className="mac-controls">
+              <button onClick={handleClose} className="mac-dot mac-close" title="Close" />
+              <button onClick={handleMinimize} className="mac-dot mac-min" title="Minimize" />
+              <button onClick={handleMaximize} className="mac-dot mac-max" title="Maximize" />
+            </div>
+          )}
+
+          {/* Left: sidebar toggle + vault switcher */}
+          <div className="titlebar-section" style={{ paddingLeft: isMac ? 0 : 8 }}>
+            <button onClick={onToggleSidebar} className="titlebar-btn" title="Toggle Sidebar (Ctrl+B)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <rect x="1" y="2" width="5" height="12" rx="1" stroke="currentColor" strokeWidth="1.2" fill={sidebarCollapsed ? "none" : "rgba(137,180,250,0.12)"} />
+                <rect x="7" y="2" width="8" height="12" rx="1" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            </button>
+
+            <div className="titlebar-divider" />
+
+            <VaultSwitcher
+              vaults={vaults}
+              activeVault={activeVault}
+              onSwitch={onSwitchVault}
+              onCreateNew={onCreateVault}
+              onDelete={onDeleteVault}
+              onManageGit={() => {}}
+            />
           </div>
-        )}
 
-        {/* Left: sidebar toggle + vault switcher */}
-        <div className="titlebar-section" style={{ paddingLeft: isMac ? 0 : 8 }}>
-          <button onClick={onToggleSidebar} className="titlebar-btn" title="Toggle Sidebar (Ctrl+B)">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <rect x="1" y="2" width="5" height="12" rx="1" stroke="currentColor" strokeWidth="1.2" fill={sidebarCollapsed ? "none" : "rgba(137,180,250,0.12)"} />
-              <rect x="7" y="2" width="8" height="12" rx="1" stroke="currentColor" strokeWidth="1.2" />
-            </svg>
-          </button>
-
-          <div className="titlebar-divider" />
-
-          <VaultSwitcher
-            vaults={vaults}
-            activeVault={activeVault}
-            onSwitch={onSwitchVault}
-            onCreateNew={onCreateVault}
-            onDelete={onDeleteVault}
-            onManageGit={() => {}}
-          />
+          {/* The current location, and room to drag the window by */}
+          <div
+            className="titlebar-path"
+            title={displayedPath}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (displayedPath !== "Noteriv") setPathContextMenu({ x: e.clientX, y: e.clientY });
+            }}
+          >
+            {displayedPath}
+          </div>
         </div>
 
-        {/* Center: current location and drag area */}
-        <div
-          className="titlebar-path"
-          title={displayedPath}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            if (displayedPath !== "Noteriv") setPathContextMenu({ x: e.clientX, y: e.clientY });
-          }}
-        >
-          {displayedPath}
-        </div>
+        {panels && viewModes}
 
-        {/* Right: view toggle + window controls */}
+        {/* Right: view modes or panel buttons, settings, window controls */}
         <div className="titlebar-section" style={{ paddingRight: 8 }}>
-          {showViewModes && (
-          <div className="view-toggle">
-            <button
-              onClick={() => onViewModeChange("live")}
-              className={`view-toggle-btn ${viewMode === "live" ? "vt-active" : ""}`}
-              title="Live: the note is rendered as you write, and the line with the cursor shows its markdown"
-            >
-              Live
-            </button>
-            <button
-              onClick={() => onViewModeChange("view")}
-              className={`view-toggle-btn ${viewMode === "view" ? "vt-active" : ""}`}
-            >
-              View
-            </button>
-            <button
-              onClick={() => onViewModeChange("source")}
-              className={`view-toggle-btn ${viewMode === "source" ? "vt-active" : ""}`}
-            >
-              Source
-            </button>
-          </div>
+          {!panels && viewModes}
+
+          {panels && (
+            <>
+              {PANELS_WITH_BUTTON.map((panel) => (
+                <PanelButton key={panel} panel={panel} place="titlebar" {...panels[panel]} />
+              ))}
+              <div className="titlebar-divider" />
+            </>
           )}
 
           <button onClick={onOpenSettings} className="titlebar-btn" title="Settings (Ctrl+,)">
@@ -320,7 +346,7 @@ export default function TitleBar({
                 </svg>
               )}
               {tab.icon && <span className="tab-icon" aria-hidden="true">{tab.icon}</span>}
-              <span className="tab-label">{tab.name}</span>
+              <span className="tab-label" style={tab.color ? { color: tab.color } : undefined}>{tab.name}</span>
               {tab.isDirty && <span className="tab-dirty" />}
               {!isPinned && (
                 <button

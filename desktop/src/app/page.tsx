@@ -16,6 +16,7 @@ import CommandPalette from "@/components/CommandPalette";
 import { neighbourTab, tabsInShownOrder } from "@/lib/tab-order";
 import { rememberClosedTabs, reopenIndex, takeClosedTab, type ClosedTab } from "@/lib/closed-tabs";
 import OutlinePanel from "@/components/OutlinePanel";
+import PanelButton, { type PanelToggle, type PanelWithButton } from "@/components/PanelButton";
 import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
 import TemplatePicker from "@/components/TemplatePicker";
@@ -69,6 +70,7 @@ import { generateDrawingName, createEmptyDrawing, serializeDrawing } from "@/lib
 import { isPdfFile } from "@/lib/pdf-annotation";
 import { tabKindOf, type TabKind } from "@/lib/tab-kind";
 import { ICON_PROPERTY, noteIcon, noteIconMap } from "@/lib/note-icon";
+import { noteColorIn, noteColorMap } from "@/lib/note-color";
 import { titleKey } from "@/lib/note-titles";
 import PublishPreview from "@/components/PublishPreview";
 import FlashcardReview from "@/components/FlashcardReview";
@@ -92,7 +94,9 @@ import { countWords, plural } from "@/lib/text-stats";
 import { newNoteFolder, nextUniqueName, templatePath, uniqueNoteFolder } from "@/lib/file-list";
 import { folderNotePath } from "@/lib/folder-notes";
 import { secondCalendarOf } from "@/lib/second-calendar";
-import { getTemplateVariables, processTemplate } from "@/lib/template-utils";
+import { fillTemplate } from "@/lib/template-utils";
+import { createLinePosition } from "@/lib/line-position";
+import { isHtmlFile } from "@/lib/html-page";
 import { setLinkPrefs, setVaultPrefs } from "@/lib/vault-prefs";
 import FootnotesPanel from "@/components/FootnotesPanel";
 import { findNoteByAlias, invalidateVaultIndex, loadVaultIndex } from "@/lib/vault-index";
@@ -185,6 +189,7 @@ const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
 const PopoutNote = dynamic(() => import("@/components/PopoutNote"), { ssr: false });
 const WebViewer = dynamic(() => import("@/components/WebViewer"), { ssr: false });
 const SourceEditor = dynamic(() => import("@/components/SourceEditor"), { ssr: false });
+const HtmlView = dynamic(() => import("@/components/HtmlView"), { ssr: false });
 const ReadOnlyView = dynamic(() => import("@/components/ReadOnlyView"), { ssr: false });
 const GraphView = dynamic(() => import("@/components/GraphView"), { ssr: false });
 const Canvas = dynamic(() => import("@/components/Canvas"), { ssr: false });
@@ -199,6 +204,7 @@ const VaultInsights = dynamic(() => import("@/components/VaultInsights"), { ssr:
 const KnowledgeIngest = dynamic(() => import("@/components/KnowledgeIngest"), { ssr: false });
 
 type ViewMode = "live" | "source" | "view";
+type HtmlMode = Exclude<ViewMode, "live">;
 type AppState = "loading" | "setup" | "app";
 
 interface TabState {
@@ -322,8 +328,8 @@ const neverChanges = () => () => {};
  * ("Keep note bookmarks in the notes", issue 92).
  */
 const tabFavoriteCache = new Map<string, { content: string; favorite: boolean | undefined }>();
-/** The same for each open note's icon. */
-const tabIconCache = new Map<string, { content: string; icon: string | null }>();
+/** The same for each open note's icon and colour. */
+const tabLookCache = new Map<string, { content: string; icon: string | null; color: string | null }>();
 
 /**
  * The page is the whole app in the main window, and one note in a pop-out
@@ -380,6 +386,9 @@ function Home() {
   // UI
   const [viewMode, setViewMode] = useState<ViewMode>("live");
   const [fileViewModes, setFileViewModes] = useState<Record<string, ViewMode>>({});
+  // How HTML files are shown (issue 119). Kept apart from the notes' mode:
+  // they have no Live, and reading one is no reason to stop editing notes.
+  const [htmlMode, setHtmlMode] = useState<HtmlMode>("view");
   const [editorContextMenu, setEditorContextMenu] = useState<{
     x: number;
     y: number;
@@ -409,6 +418,8 @@ function Home() {
   const [showVaultSearch, setShowVaultSearch] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
+  // Where in the note on the left the reader is, for the outline to follow.
+  const [linePosition] = useState(createLinePosition);
   const [showFootnotes, setShowFootnotes] = useState(false);
   // A file the file list should scroll to.
   const [revealFile, setRevealFile] = useState<{ path: string; tick: number } | null>(null);
@@ -664,37 +675,48 @@ function Home() {
     }
     return found;
   }, [settings.bookmarksInNotes, indexFavorites, favoritesVault, tabs]);
-  // "Show note icons" (issue 111): the emoji in each note's `icon` property,
-  // read from every note, and from the open notes' text as it is edited.
-  // Nothing is read while the setting is off.
-  const [indexIcons, setIndexIcons] = useState<{ vaultPath: string; icons: Map<string, string> } | null>(null);
+  // "Show note icons" (issue 111) and "Show note colors" (issue 116): each
+  // note's `icon` and `color` property, read from every note, and from the
+  // open notes' text as it is edited. Nothing is read while both are off.
+  const readsNoteLooks = settings.noteIcons || settings.noteColors;
+  const [indexLooks, setIndexLooks] = useState<{ vaultPath: string; icons: Map<string, string>; colors: Map<string, string> } | null>(null);
   useEffect(() => {
-    if (!settings.noteIcons || !favoritesVault) return;
+    if (!readsNoteLooks || !favoritesVault) return;
     let current = true;
     loadVaultIndex(favoritesVault, { fresh: true })
       .then((notes) => {
-        if (current) setIndexIcons({ vaultPath: favoritesVault, icons: noteIconMap(notes) });
+        if (current) setIndexLooks({ vaultPath: favoritesVault, icons: noteIconMap(notes), colors: noteColorMap(notes) });
       })
       .catch(() => {});
     return () => {
       current = false;
     };
-  }, [settings.noteIcons, favoritesVault, sidebarRefresh, vaultFilesTick]);
-  const noteIcons = useMemo((): Map<string, string> | null => {
-    if (!settings.noteIcons) return null;
-    const icons = new Map(indexIcons && indexIcons.vaultPath === favoritesVault ? indexIcons.icons : []);
+  }, [readsNoteLooks, favoritesVault, sidebarRefresh, vaultFilesTick]);
+  const { noteIcons, noteColors } = useMemo((): { noteIcons: Map<string, string> | null; noteColors: Map<string, string> | null } => {
+    if (!readsNoteLooks) return { noteIcons: null, noteColors: null };
+    const index = indexLooks && indexLooks.vaultPath === favoritesVault ? indexLooks : null;
+    const icons = new Map(index?.icons);
+    const colors = new Map(index?.colors);
     for (const tab of tabs) {
       if (tab.kind || !/\.(md|markdown)$/i.test(tab.filePath)) continue;
-      let known = tabIconCache.get(tab.filePath);
+      let known = tabLookCache.get(tab.filePath);
       if (!known || known.content !== tab.content) {
-        known = { content: tab.content, icon: noteIcon(readProperties(tab.content).find((p) => p.key === ICON_PROPERTY)?.value) };
-        tabIconCache.set(tab.filePath, known);
+        const properties = readProperties(tab.content);
+        known = {
+          content: tab.content,
+          icon: noteIcon(properties.find((p) => p.key === ICON_PROPERTY)?.value),
+          color: noteColorIn(tab.content, properties),
+        };
+        tabLookCache.set(tab.filePath, known);
       }
-      if (known.icon) icons.set(titleKey(tab.filePath), known.icon);
-      else icons.delete(titleKey(tab.filePath));
+      const key = titleKey(tab.filePath);
+      if (known.icon) icons.set(key, known.icon);
+      else icons.delete(key);
+      if (known.color) colors.set(key, known.color);
+      else colors.delete(key);
     }
-    return icons;
-  }, [settings.noteIcons, indexIcons, favoritesVault, tabs]);
+    return { noteIcons: settings.noteIcons ? icons : null, noteColors: settings.noteColors ? colors : null };
+  }, [readsNoteLooks, settings.noteIcons, settings.noteColors, indexLooks, favoritesVault, tabs]);
   // What the Bookmarks pane shows, and what "is it bookmarked" is asked of.
   // Only `bookmarks`, the vault's list, is ever written to its file.
   const shownBookmarks = useMemo(
@@ -746,6 +768,13 @@ function Home() {
   const drawingFile = currentTab?.kind === "drawing" ? currentTab.filePath : null;
   const pdfFile = currentTab?.kind === "pdf" ? currentTab.filePath : null;
   const content = currentTab?.content || "";
+  const htmlTab = !!currentTab && !currentTab.kind && isHtmlFile(currentTab.filePath);
+  // The mode the tab in front is shown in, and the way to change it.
+  const shownMode: ViewMode = htmlTab ? htmlMode : viewMode;
+  const changeShownMode = useCallback((mode: ViewMode) => {
+    if (!htmlTab) setViewMode(mode);
+    else if (mode !== "live") setHtmlMode(mode);
+  }, [htmlTab]);
   const isDirty = currentTab ? isTabDirty(currentTab) : false;
 
   useEffect(() => {
@@ -795,9 +824,10 @@ function Home() {
 
   // Apply per-file view mode when switching tabs
   useEffect(() => {
-    if (activeTab && fileViewModes[activeTab]) {
-      setViewMode(fileViewModes[activeTab]);
-    }
+    const mode = activeTab ? fileViewModes[activeTab] : undefined;
+    if (!activeTab || !mode) return;
+    if (!isHtmlFile(activeTab)) setViewMode(mode);
+    else if (mode !== "live") setHtmlMode(mode);
   }, [activeTab]);
 
   // Split tab helpers
@@ -827,11 +857,47 @@ function Home() {
     name: (t.filePath.split("/").pop()?.split("\\").pop() || "Untitled").replace(/\.(md|markdown)$/i, ""),
     isDirty: isTabDirty(t),
     icon: noteIcons?.get(titleKey(t.filePath)) ?? null,
+    color: noteColors?.get(titleKey(t.filePath)) ?? null,
   }));
 
   // ============================================================
   // Workspace persistence
   // ============================================================
+
+  /** Open the file a link in an HTML page names, if the vault has it. */
+  const openPageLink = async (filePath: string) => {
+    if (!activeVault || !window.electronAPI) return;
+    const inVault = toVaultRelative(filePath, activeVault.path);
+    const files = await window.electronAPI.listVaultFiles(activeVault.path);
+    if (inVault && files.includes(inVault)) await openFile(filePath);
+    else showStatusNote(`This vault has no file ${inVault ?? filePath}.`);
+  };
+
+  /** An HTML file, as a page or as its source (issue 119). */
+  const renderHtml = (tab: TabState, onChange: (value: string) => void, onViewReady: (view: EditorView) => void) =>
+    htmlMode === "view" ? (
+      <HtmlView
+        content={tab.content}
+        filePath={tab.filePath}
+        vaultPath={activeVault?.path ?? ""}
+        onOpenFile={(filePath) => { void openPageLink(filePath); }}
+        onOpenWeb={(url) => {
+          if (openLinksInReaderRef.current && /^https?:/i.test(url)) setWebReaderUrl(url);
+          else void window.electronAPI?.openExternal(url);
+        }}
+      />
+    ) : (
+      <SourceEditor key="html" language="html" content={tab.content} onChange={onChange} onViewReady={onViewReady} vaultPath={activeVault?.path} notePath={tab.filePath} />
+    );
+
+  /** The side panels that have a button, in the ribbon or in the title bar. */
+  const panelToggles: Record<PanelWithButton, PanelToggle> = {
+    outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
+    calendar: { shown: showCalendar, onToggle: () => showCalendarPane(!showCalendar) },
+    tags: { shown: showTagPane, onToggle: () => setShowTagPane((shown) => !shown) },
+    bookmarks: { shown: showBookmarks, onToggle: () => showBookmarksPane(!showBookmarks) },
+    "note properties": { shown: showNoteProperties, onToggle: () => showNotePropertiesPane(!showNoteProperties) },
+  };
 
   /** The side panels showing now, by name. */
   const panelsShown = useMemo(() => openPanels({
@@ -2015,7 +2081,7 @@ function Home() {
       }
       const content = stampedForSave(
         tab,
-        hasTocBlock(tab.content) ? updateTocBlocks(tab.content) : tab.content,
+        hasTocBlock(tab.content) && !isHtmlFile(tab.filePath) ? updateTocBlocks(tab.content) : tab.content,
         settingsRef.current.dateProperties,
         when
       );
@@ -2295,7 +2361,7 @@ function Home() {
   // scroll position and the folds stay where they are. Handing the editor a
   // whole new text instead would reset all of that.
   const applyTextEdit = useCallback((next: string) => {
-    const view = viewMode === "view" ? null : editorViewRef.current;
+    const view = shownMode === "view" ? null : editorViewRef.current;
     const current = view?.state.doc.toString();
     if (!view || current !== contentRef.current || current === undefined) {
       handleContentChange(next);
@@ -2303,7 +2369,7 @@ function Home() {
     }
     const change = changeBetween(current, next);
     if (change) view.dispatch({ changes: change });
-  }, [handleContentChange, viewMode]);
+  }, [handleContentChange, shownMode]);
   useEffect(() => {
     applyTextEditRef.current = applyTextEdit;
   }, [applyTextEdit]);
@@ -2481,6 +2547,8 @@ function Home() {
     const target = e.target as HTMLElement;
     if (target.closest(".md-checkbox") || target.closest(".md-table-checkbox") || target.closest("button") || target.closest("a")) return;
     e.preventDefault();
+    // Every row of the menu is about the open file (issue 120).
+    if (!activeTab) return;
     const panel = target.closest(".split-pane-panel");
     const panels = panel?.parentElement
       ? Array.from(panel.parentElement.children).filter((child) => child.classList.contains("split-pane-panel"))
@@ -2493,10 +2561,12 @@ function Home() {
       && !isBoardFile(sourceTab.filePath)
       && !isBoardContent(sourceTab.content)
     );
-    const sourceView = sourceUsesEditor && viewMode !== "view"
+    const sourceIsHtml = Boolean(sourceTab && isHtmlFile(sourceTab.filePath));
+    const sourceMode = sourceIsHtml ? htmlMode : viewMode;
+    const sourceView = sourceUsesEditor && sourceMode !== "view"
       ? source === "split" ? splitEditorViewRef.current : editorViewRef.current
       : null;
-    const readView = sourceUsesEditor && viewMode === "view"
+    const readView = sourceUsesEditor && !sourceIsHtml && sourceMode === "view"
       ? source === "split" ? splitReadViewRef.current : readViewRef.current
       : null;
     const noteTitle = sourceTab?.filePath.split(/[\\/]/).pop()?.replace(/\.(md|markdown)$/i, "") || "Untitled note";
@@ -2542,6 +2612,13 @@ function Home() {
     const somethingSelected = Boolean(view && view.state.selection.ranges.some((range) => !range.empty));
     const canEdit = Boolean(view && !view.state.readOnly);
     const mod = platform === "darwin" ? "Cmd" : "Ctrl";
+    // A picture, a canvas and the like have no modes, cannot be shown to the
+    // side and hold no text of the app's own.
+    const isText = !currentTab?.kind;
+    const setDefaultMode = (mode: ViewMode) => {
+      setFileViewModes((prev) => ({ ...prev, [activeTab]: mode }));
+      changeShownMode(mode);
+    };
     const textItems: ContextMenuItem[] = view ? [
       { label: "Cut", shortcut: `${mod}+X`, disabled: !somethingSelected || !canEdit, onClick: () => { void copySelection(view, true); } },
       { label: "Copy", shortcut: `${mod}+C`, disabled: !somethingSelected, onClick: () => { void copySelection(view, false); } },
@@ -2587,49 +2664,34 @@ function Home() {
     ] : [];
     const items: ContextMenuItem[] = [
       ...textItems,
-      {
-        label: `Default Mode: Live${currentFileMode === "live" ? " ✓" : ""}`,
-        onClick: () => {
-          setFileViewModes((prev) => ({ ...prev, [activeTab]: "live" }));
-          setViewMode("live");
+      ...(isText ? [
+        ...(["live", "source", "view"] as const).filter((mode) => mode !== "live" || !htmlTab).map((mode) => ({
+          label: `Default Mode: ${mode === "live" ? "Live" : mode === "source" ? "Source" : "View"}${currentFileMode === mode ? " ✓" : ""}`,
+          onClick: () => setDefaultMode(mode),
+        })),
+        {
+          label: "Clear Default Mode",
+          onClick: () => {
+            setFileViewModes((prev) => {
+              const next = { ...prev };
+              delete next[activeTab];
+              return next;
+            });
+          },
         },
-      },
-      {
-        label: `Default Mode: Source${currentFileMode === "source" ? " ✓" : ""}`,
-        onClick: () => {
-          setFileViewModes((prev) => ({ ...prev, [activeTab]: "source" }));
-          setViewMode("source");
+        { label: "", separator: true, onClick: () => {} },
+        {
+          label: "Open in Split",
+          onClick: () => handleSplitRight(activeTab),
         },
-      },
-      {
-        label: `Default Mode: View${currentFileMode === "view" ? " ✓" : ""}`,
-        onClick: () => {
-          setFileViewModes((prev) => ({ ...prev, [activeTab]: "view" }));
-          setViewMode("view");
+        { label: "", separator: true, onClick: () => {} },
+        {
+          label: "Analyze for Knowledge Base",
+          onClick: () => {
+            if (editorContextMenu?.noteSource) openKnowledgeIngest(editorContextMenu.noteSource);
+          },
         },
-      },
-      {
-        label: "Clear Default Mode",
-        onClick: () => {
-          setFileViewModes((prev) => {
-            const next = { ...prev };
-            delete next[activeTab!];
-            return next;
-          });
-        },
-      },
-      { label: "", separator: true, onClick: () => {} },
-      {
-        label: "Open in Split",
-        onClick: () => handleSplitRight(activeTab),
-      },
-      { label: "", separator: true, onClick: () => {} },
-      {
-        label: "Analyze for Knowledge Base",
-        onClick: () => {
-          if (editorContextMenu?.noteSource) openKnowledgeIngest(editorContextMenu.noteSource);
-        },
-      },
+      ] : []),
       ...(editorContextMenu?.hasSelection ? [{
         label: "Add Selection to Knowledge Base",
         onClick: () => {
@@ -2637,10 +2699,10 @@ function Home() {
         },
       }] : []),
       { label: "", separator: true, onClick: () => {} },
-      {
+      ...(isText && !htmlTab ? [{
         label: focusMode ? "Exit Focus Mode" : "Focus Mode",
         onClick: () => setFocusMode((f) => !f),
-      },
+      }] : []),
       {
         label: zenMode ? "Exit Zen Mode" : "Zen Mode",
         onClick: () => setZenMode((z) => !z),
@@ -2663,7 +2725,7 @@ function Home() {
 
     // Auto-update TOC blocks before saving
     let contentToSave = currentTab.content;
-    if (hasTocBlock(contentToSave)) {
+    if (hasTocBlock(contentToSave) && !htmlTab) {
       contentToSave = updateTocBlocks(contentToSave);
       if (contentToSave !== currentTab.content) {
         handleContentChange(contentToSave);
@@ -2773,7 +2835,7 @@ function Home() {
       if (template === null || template === undefined) {
         showStatusNote(`The template was not found: ${place.template.slice(activeVault.path.length + 1)}`);
       } else {
-        text = processTemplate(template, getTemplateVariables(name));
+        text = fillTemplate(template, name);
       }
     }
     text = newNoteText(filePath, text, settings.dateProperties);
@@ -2827,7 +2889,7 @@ function Home() {
           if (content === null || content === undefined) {
             showStatusNote(`The template was not found: ${template.slice(activeVault.path.length + 1)}`);
           } else {
-            text = processTemplate(content, getTemplateVariables(noteTitleOf(filePath)));
+            text = fillTemplate(content, noteTitleOf(filePath));
           }
         }
         text = newNoteText(filePath, text, settings.dateProperties);
@@ -3195,7 +3257,7 @@ function Home() {
     }
     if (pending.filePath !== activeTab) return;
 
-    const view = viewMode === "view" ? readViewRef.current : editorViewRef.current;
+    const view = shownMode === "view" ? readViewRef.current : editorViewRef.current;
     // Not mounted yet, or still showing the previous note: a later run handles it.
     if (!view || !view.dom.isConnected || !sameText(view.state.doc.toString(), content)) return;
     // Done on this view already. The request stays until it expires so that a
@@ -3217,8 +3279,8 @@ function Home() {
       selection: { anchor: pos },
       effects: View.scrollIntoView(pos, { y: "start", yMargin: 24 }),
     });
-    if (viewMode !== "view") view.focus();
-  }, [activeTab, content, viewMode, jumpTick]);
+    if (shownMode !== "view") view.focus();
+  }, [activeTab, content, shownMode, jumpTick]);
 
   // External link click handler — open in system browser
   useEffect(() => {
@@ -3350,12 +3412,12 @@ function Home() {
 
   // Update existing TOC blocks
   const handleUpdateToc = useCallback(() => {
-    if (!currentTab || !hasTocBlock(content)) return;
+    if (!currentTab || htmlTab || !hasTocBlock(content)) return;
     const updated = updateTocBlocks(content);
     if (updated !== content) {
       handleContentChange(updated);
     }
-  }, [content, currentTab, handleContentChange]);
+  }, [content, currentTab, htmlTab, handleContentChange]);
 
   // Insert dataview query template
   const handleInsertDataview = useCallback(() => {
@@ -3375,16 +3437,33 @@ function Home() {
     setShowPublish(true);
   }, [currentTab]);
 
-  const handleHeadingClick = useCallback((line: number) => {
-    const view = editorViewRef.current;
-    if (!view) return;
-    const docLine = view.state.doc.line(line);
-    view.dispatch({
-      selection: { anchor: docLine.from },
-      scrollIntoView: true,
-    });
-    view.focus();
-  }, []);
+  /**
+   * Go to a line of the open note, in the view that shows it. Up to 4.5.0
+   * this only knew the editor, so in View mode a click in the outline, the
+   * footnotes or the lint panel did nothing (issue 118).
+   */
+  const goToLine = useCallback((line: number, y: "start" | "nearest") => {
+    const reading = shownMode === "view";
+    const view = reading ? readViewRef.current : editorViewRef.current;
+    if (!view || !view.dom.isConnected || line < 1 || line > view.state.doc.lines) return;
+    const pos = view.state.doc.line(line).from;
+    // EditorView is imported as a type only here; reach the static through the instance.
+    const View = view.constructor as typeof EditorView;
+    const scroll = () => View.scrollIntoView(pos, y === "start" ? { y, yMargin: 24 } : { y });
+    view.dispatch({ selection: { anchor: pos }, effects: scroll() });
+    // Lines that were never on screen have a guessed height until they are
+    // drawn, which moves the heading: once they are, it is put in its place.
+    // The cursor is set again with it, so that the outline marks this heading
+    // even if the first jump left it off the screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!view.dom.isConnected || view.state.selection.main.head !== pos) return;
+      view.dispatch({ selection: { anchor: pos }, effects: scroll() });
+    }));
+    if (!reading) view.focus();
+  }, [shownMode]);
+  /** A heading goes to the top of the screen, with its section under it. */
+  const handleHeadingClick = useCallback((line: number) => goToLine(line, "start"), [goToLine]);
+  const handleLineClick = useCallback((line: number) => goToLine(line, "nearest"), [goToLine]);
 
   const runPluginCommand = useCallback((cmd: PluginCommand) => {
     Promise.resolve()
@@ -3484,7 +3563,7 @@ function Home() {
       // A unique note that is asked for without text starts with its template, as one made in the app does.
       const from = templatePath(vaultPath, settings.uniqueNoteTemplate);
       const template = from ? await api.readFile(from) : null;
-      if (template) text = processTemplate(template, getTemplateVariables(noteTitleOf(full)));
+      if (template) text = fillTemplate(template, noteTitleOf(full));
     }
     const openTab = tabs.find((t) => t.filePath === full && !t.kind);
     const existingText = openTab ? openTab.content : await api.readFile(full);
@@ -3565,7 +3644,7 @@ function Home() {
     }
     const view = editorViewRef.current;
     // The editor on screen: the reading view has its own.
-    const shownView = () => (viewMode === "view" ? readViewRef.current : editorViewRef.current);
+    const shownView = () => (shownMode === "view" ? readViewRef.current : editorViewRef.current);
     const actions: Record<Exclude<HotkeyAction, `goToTab${string}` | `switchToVault${string}`>, () => void> = {
       save: handleSave,
       saveAs: handleSaveAs,
@@ -3590,7 +3669,10 @@ function Home() {
       findInFile: () => {},
       findInVault: () => setShowVaultSearch(true),
       toggleSidebar: handleToggleSidebar,
-      toggleViewMode: () => setViewMode((m) => m === "live" ? "view" : m === "view" ? "source" : "live"),
+      toggleViewMode: () => {
+        if (htmlTab) setHtmlMode((m) => (m === "view" ? "source" : "view"));
+        else setViewMode((m) => (m === "live" ? "view" : m === "view" ? "source" : "live"));
+      },
       toggleFullscreen: handleToggleFullscreen,
       zenMode: handleZenMode,
       settings: () => setShowSettings(true),
@@ -3671,7 +3753,7 @@ function Home() {
       uniqueNote: () => { void handleUniqueNote(); },
       toggleFootnotes: () => setShowFootnotes((f) => !f),
       addProperty: () => {
-        if (!currentTab || currentTab.kind) return;
+        if (!currentTab || currentTab.kind || htmlTab) return;
         // The side panel works in every view and is never folded. The editor
         // above the note is not shown in Source, and not for a note without
         // properties unless it is asked for.
@@ -3701,7 +3783,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
 
   // ============================================================
   // Recent commands handler
@@ -3896,14 +3978,15 @@ function Home() {
           vaults={vaults}
           activeVault={activeVault}
           sidebarCollapsed={sidebarCollapsed}
-          viewMode={viewMode}
+          viewMode={shownMode}
           showViewModes={!currentTab?.kind}
+          showLiveMode={!htmlTab}
           pinnedTabs={pinnedTabs}
           onTabSelect={setActiveTab}
           onTabClose={closeTab}
           onTabReorder={reorderTabs}
           onToggleSidebar={handleToggleSidebar}
-          onViewModeChange={setViewMode}
+          onViewModeChange={changeShownMode}
           onNewFile={() => { void handleNewFile({ newTab: true }); }}
           onSave={handleSave}
           onOpenSettings={() => setShowSettings(true)}
@@ -3941,6 +4024,7 @@ function Home() {
           }}
           onSplitRight={(filePath) => handleSplitRight(filePath)}
           hideTabBar={settings.hideSingleTabBar && tabs.length < 2}
+          panels={settings.panelButtonsInTitleBar ? panelToggles : null}
         />
       )}
 
@@ -4005,21 +4089,7 @@ function Home() {
                   <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
               </button>
-              <button
-                className={`ribbon-btn${showCalendar ? " ribbon-btn-active" : ""}`}
-                title="Calendar"
-                aria-pressed={showCalendar}
-                onClick={() => showCalendarPane(!showCalendar)}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <rect x="2" y="3" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-                  <path d="M2 7h12" stroke="currentColor" strokeWidth="1.2" />
-                  <path d="M5 1.5v3M11 1.5v3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="5.5" cy="10" r="1" fill="currentColor" />
-                  <circle cx="8" cy="10" r="1" fill="currentColor" />
-                  <circle cx="10.5" cy="10" r="1" fill="currentColor" />
-                </svg>
-              </button>
+              {!settings.panelButtonsInTitleBar && <PanelButton panel="calendar" place="ribbon" {...panelToggles.calendar} />}
               <button className="ribbon-btn" title="Vault insights" onClick={() => setShowVaultInsights(true)}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <rect x="2" y="9" width="3" height="5" rx="0.5" stroke="currentColor" strokeWidth="1.2" />
@@ -4034,38 +4104,9 @@ function Home() {
                 </svg>
               </button>
               {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
-              <button
-                className={`ribbon-btn${showTagPane ? " ribbon-btn-active" : ""}`}
-                title="Tags"
-                aria-pressed={showTagPane}
-                onClick={() => setShowTagPane((shown) => !shown)}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M6.2 2.5L4.8 13.5M11.2 2.5L9.8 13.5M2.8 6h11M2.2 10h11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                </svg>
-              </button>
-              <button
-                className={`ribbon-btn${showBookmarks ? " ribbon-btn-active" : ""}`}
-                title="Bookmarks"
-                aria-pressed={showBookmarks}
-                onClick={() => showBookmarksPane(!showBookmarks)}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6L8 2z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-                </svg>
-              </button>
-              {/* The open note's properties beside it (issue 66): a list of names and values. */}
-              <button
-                className={`ribbon-btn${showNoteProperties ? " ribbon-btn-active" : ""}`}
-                title="Note properties"
-                aria-pressed={showNoteProperties}
-                onClick={() => showNotePropertiesPane(!showNoteProperties)}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
-                  <path d="M4.5 6h2M4.5 8.5h2M4.5 11h2M8.5 6h3M8.5 8.5h3M8.5 11h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                </svg>
-              </button>
+              {!settings.panelButtonsInTitleBar && (["outline", "tags", "bookmarks", "note properties"] as const).map((panel) => (
+                <PanelButton key={panel} panel={panel} place="ribbon" {...panelToggles[panel]} />
+              ))}
               {pluginUI.sidebarPanels.map((panel) => (
                 <button
                   key={panel.id}
@@ -4118,6 +4159,7 @@ function Home() {
             reveal={revealFile}
             titleFromProperty={settings.titleFromProperty}
             noteIcons={noteIcons}
+            noteColors={noteColors}
             newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
             folderNotes={settings.folderNotes}
             folderNoteAutoCreate={settings.folderNoteAutoCreate}
@@ -4151,11 +4193,13 @@ function Home() {
                       filePath={currentTab.filePath}
                       onRename={handleRenameCurrentFile}
                       icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
+                      color={noteColors?.get(titleKey(currentTab.filePath)) ?? null}
                     />
                   )}
                   {!zenMode &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
+                    !htmlTab &&
                     viewMode !== "view" && (
                       <FormattingToolbar
                         onAction={handleCommandExecute}
@@ -4167,6 +4211,7 @@ function Home() {
                     )}
                   {viewMode !== "source" &&
                     !showNoteProperties &&
+                    !htmlTab &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
                     (hasProperties(content) || addPropertyFor === currentTab.filePath) && (
@@ -4183,14 +4228,16 @@ function Home() {
                       />
                     )}
                   <div className="flex-1 overflow-hidden">
-                    {(isBoardFile(currentTab.filePath) || isBoardContent(content)) && viewMode !== "source" ? (
+                    {htmlTab ? (
+                      renderHtml(currentTab, handleContentChange, handleEditorViewReady)
+                    ) : (isBoardFile(currentTab.filePath) || isBoardContent(content)) && viewMode !== "source" ? (
                       <BoardView content={content} onChange={handleContentChange} />
                     ) : viewMode === "view" ? (
-                      <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} />
+                      <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} position={linePosition} />
                     ) : viewMode === "source" ? (
-                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} />
+                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} />
                     ) : (
-                      <Editor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} focusMode={focusMode} />
+                      <Editor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} hideProperties focusMode={focusMode} />
                     )}
                   </div>
                 </div>
@@ -4213,7 +4260,9 @@ function Home() {
                       </button>
                     </div>
                     <div className="flex-1 overflow-hidden">
-                      {(isBoardFile(splitTabState.filePath) || isBoardContent(splitContent)) && viewMode !== "source" ? (
+                      {isHtmlFile(splitTabState.filePath) ? (
+                        renderHtml(splitTabState, handleSplitContentChange, (view) => { splitEditorViewRef.current = view; })
+                      ) : (isBoardFile(splitTabState.filePath) || isBoardContent(splitContent)) && viewMode !== "source" ? (
                         <BoardView content={splitContent} onChange={handleSplitContentChange} />
                       ) : viewMode === "view" ? (
                         <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={splitTabState.filePath} />
@@ -4286,9 +4335,16 @@ function Home() {
         )}
 
         {/* Right side panels */}
-        {showOutline && currentTab && (
+        {showOutline && (
           <OutlinePanel
-            content={content}
+            note={
+              !currentTab
+                ? { notice: "Open a note to see its headings here." }
+                : currentTab.kind || htmlTab
+                  ? { notice: "Only notes have an outline." }
+                  : { content }
+            }
+            position={linePosition}
             onHeadingClick={handleHeadingClick}
             onClose={() => setShowOutline(false)}
           />
@@ -4296,7 +4352,7 @@ function Home() {
         {showFootnotes && currentTab && !currentTab.kind && (
           <FootnotesPanel
             content={content}
-            onLineClick={handleHeadingClick}
+            onLineClick={handleLineClick}
             onClose={() => setShowFootnotes(false)}
           />
         )}
@@ -4305,7 +4361,7 @@ function Home() {
             note={
               !currentTab
                 ? { notice: "Open a note to see its properties here." }
-                : currentTab.kind
+                : currentTab.kind || htmlTab
                   ? { notice: "Only notes have properties." }
                   : isBoardFile(currentTab.filePath) || isBoardContent(content)
                     ? { notice: "A board's properties are not shown here." }
@@ -4369,7 +4425,7 @@ function Home() {
             content={content}
             vaultPath={activeVault.path}
             filePath={currentTab.filePath}
-            onLineClick={handleHeadingClick}
+            onLineClick={handleLineClick}
             onClose={() => setShowLintPanel(false)}
           />
         )}
@@ -4391,7 +4447,7 @@ function Home() {
       {!zenMode && (
         <div className="flex items-center justify-between h-6 px-3 bg-[var(--bg-secondary)] border-t border-[var(--border)] text-[10px] text-[var(--text-muted)] select-none shrink-0">
           <div className="flex items-center gap-3">
-            <span>{viewMode === "live" ? "Live" : viewMode === "view" ? "View" : "Source"}</span>
+            <span>{shownMode === "live" ? "Live" : shownMode === "view" ? "View" : "Source"}</span>
             {activeVault && <span>{activeVault.name}</span>}
             {activeTab && (
               <span className="truncate max-w-md">
@@ -4564,6 +4620,8 @@ function Home() {
               const view = editorViewRef.current;
               const pos = view.state.selection.main.head;
               view.dispatch({ changes: { from: pos, insert: tpl } });
+              // The picker had the focus: without this Ctrl+Z would not take the template out again.
+              view.focus();
             }
             setShowTemplatePicker(false);
           }}
