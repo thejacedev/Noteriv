@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { FileEntry } from '@/types';
 import { rename, deleteFile, deleteDir, trashFile } from '@/lib/file-system';
+import { displayPath } from '@/lib/display-path';
 
 interface NotesListProps {
   files: FileEntry[];
@@ -59,7 +60,7 @@ export default function NotesList({
   const folderName = useMemo(() => {
     if (isAtRoot) return null;
     const parts = currentDir.replace(/\/$/, '').split('/');
-    return parts[parts.length - 1];
+    return displayPath(parts[parts.length - 1]);
   }, [currentDir, isAtRoot]);
 
   const handleRefresh = useCallback(async () => {

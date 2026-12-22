@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { listAllMarkdownFiles, searchInFiles } from '@/lib/file-system';
+import { displayPath } from '@/lib/display-path';
 import { SearchResult } from '@/types';
 
 interface SearchModalProps {
@@ -183,7 +184,7 @@ export default function SearchModal({
         <View style={styles.resultContent}>
           {highlightMatch(item.fileName, query)}
           <Text style={[styles.resultPath, { color: colors.textMuted }]} numberOfLines={1}>
-            {item.relativePath}
+            {displayPath(item.relativePath)}
           </Text>
         </View>
       </TouchableOpacity>

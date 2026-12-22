@@ -17,6 +17,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
 import { mergeNotes, splitByHeadings, sanitizeFileName } from '@/lib/note-composer';
 import { listAllMarkdownFiles, writeFile } from '@/lib/file-system';
+import { displayPath } from '@/lib/display-path';
 
 type Mode = 'merge' | 'split';
 
@@ -258,7 +259,7 @@ export default function ComposerScreen() {
                       {item.fileName}
                     </Text>
                     <Text style={styles.filePath} numberOfLines={1}>
-                      {item.relativePath}
+                      {displayPath(item.relativePath)}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -294,7 +295,7 @@ export default function ComposerScreen() {
             <Ionicons name="document-text-outline" size={18} color={colors.textMuted} />
             <Text style={styles.sourceText} numberOfLines={1}>
               {splitSourceFile
-                ? splitSourceFile.split('/').pop() ?? 'Current file'
+                ? displayPath(splitSourceFile.split('/').pop() ?? 'Current file')
                 : 'No file selected'}
             </Text>
           </View>
@@ -382,7 +383,7 @@ export default function ComposerScreen() {
                         {item.fileName}
                       </Text>
                       <Text style={styles.filePath} numberOfLines={1}>
-                        {item.relativePath}
+                        {displayPath(item.relativePath)}
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
