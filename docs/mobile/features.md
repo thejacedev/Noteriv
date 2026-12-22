@@ -9,7 +9,7 @@ This page walks through every feature available in the Noteriv mobile app, with 
 
 ## File Browser
 
-Tap the sort button above the notes list to sort by name or by last modified date. Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
+Tap the sort button above the notes list to sort by name or by last modified date (since 1.5.0; up to 1.4.0 the list is sorted by name only). Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
 
 ## Editor
 

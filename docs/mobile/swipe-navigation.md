@@ -76,7 +76,7 @@ There is no setting to disable swipe navigation globally. The gesture thresholds
 
 ## Sort Order
 
-The swipe order follows the file browser's saved sort mode. Tap the sort button above the notes to choose name or last modified date, in either direction. Alphabetical (A-Z) is the default.
+Since 1.5.0, the swipe order follows the file browser's saved sort mode. Tap the sort button above the notes to choose name or last modified date, in either direction. Alphabetical (A-Z) is the default. Up to 1.4.0 the swipe order is always alphabetical.
 
 Date sorting uses the local filesystem modification time, not the dates of Git commits or dates in the note content. Notes with no available date appear last. Folders stay above notes and are alphabetical in date modes.
 

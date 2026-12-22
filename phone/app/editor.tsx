@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -60,8 +60,12 @@ export default function EditorScreen() {
 
   // The provider keeps the order across route replacements and autosaves.
   // The note's path arrives through the router decoded ("My note.md"), the
-  // list's is percent-encoded ("My%20note.md").
-  const currentIndex = currentFile ? swipeNotePaths.findIndex((notePath) => sameFileUri(notePath, currentFile)) : -1;
+  // list's is percent-encoded ("My%20note.md"). Looked up once and not on
+  // every key press: it decodes the path of each note in the folder.
+  const currentIndex = useMemo(
+    () => (currentFile ? swipeNotePaths.findIndex((notePath) => sameFileUri(notePath, currentFile)) : -1),
+    [swipeNotePaths, currentFile]
+  );
 
   const navigateToNote = useCallback(async (notePath: string) => {
     flushFile();
