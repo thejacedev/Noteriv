@@ -15,6 +15,11 @@ const unreadable = new Set();
 const digestHooks = [];
 
 const asFolder = (uri) => (uri.endsWith('/') ? uri : `${uri}/`);
+/** A phone opens the same file for a URI and its decoded form ("My%20note.md", "My note.md"). */
+const decoded = (uri) => uri.split('/').map((part) => {
+  try { return decodeURIComponent(part); } catch { return part; }
+}).join('/');
+const stored = (uri) => (files.has(uri) ? uri : [...files.keys()].find((key) => decoded(key) === decoded(uri)) ?? uri);
 const put = (uri, bytes) => files.set(uri, { bytes: Buffer.from(bytes), mtimeMs: clock.tick() });
 
 export function reset() {
@@ -35,11 +40,12 @@ export function snapshot(vaultPath) {
 }
 
 export async function readFile(filePath) {
-  return files.has(filePath) ? files.get(filePath).bytes.toString('utf8') : null;
+  const file = files.get(stored(filePath));
+  return file ? file.bytes.toString('utf8') : null;
 }
 
 export function writeFile(filePath, content) {
-  put(filePath, content);
+  put(stored(filePath), content);
   return true;
 }
 
@@ -62,7 +68,7 @@ export async function listAllMarkdownFiles(dir) {
 }
 
 // What lib/vault.ts and context/AppContext.tsx call besides reading and
-// writing. The listing the screens use is not modelled: it is empty.
+// writing.
 export function ensureVaultsDir() {}
 
 export function getVaultPath(name) {
@@ -74,8 +80,20 @@ export function createDir(dirPath) {
   return true;
 }
 
-export function readDir() {
-  return [];
+export function readFileEntry(path) {
+  const file = files.get(stored(path));
+  const name = decoded(path).split('/').pop();
+  if (!file || name.startsWith('.')) return null;
+  return { name, path, isDirectory: false, modifiedAt: file.mtimeMs };
+}
+
+export function readDir(dir, includeDates = false) {
+  return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
+    const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };
+    const file = files.get(item.uri);
+    if (includeDates && file) entry.modifiedAt = file.mtimeMs;
+    return entry;
+  }).sort((a, b) => a.isDirectory !== b.isDirectory ? (a.isDirectory ? -1 : 1) : a.name.localeCompare(b.name));
 }
 
 // ── What WebDAV sync uses ──

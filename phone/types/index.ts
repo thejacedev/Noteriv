@@ -29,7 +29,10 @@ export interface VaultWebDav {
 
 export type GitProvider = 'github' | 'gitlab' | 'gitea';
 
+export type FileSortMode = 'name' | 'name-desc' | 'modified-desc' | 'modified-asc';
+
 export interface AppSettings {
+  fileSortMode: FileSortMode;
   autoSaveInterval: number;
   spellCheck: boolean;
   accentColor: string;
@@ -65,6 +68,8 @@ export interface FileEntry {
   name: string;
   path: string;
   isDirectory: boolean;
+  /** Local filesystem modification time in milliseconds, when available. */
+  modifiedAt?: number;
 }
 
 export interface SearchResult {

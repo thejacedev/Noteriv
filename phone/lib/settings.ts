@@ -1,7 +1,9 @@
 import { AppSettings } from '@/types';
 import { getItem, setItem, KEYS } from './storage';
+import { normalizeFileSortMode } from './file-sort';
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  fileSortMode: 'name',
   autoSaveInterval: 30,
   spellCheck: true,
   accentColor: '#89b4fa',
@@ -22,7 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export async function loadSettings(): Promise<AppSettings> {
   const saved = await getItem<Partial<AppSettings>>(KEYS.SETTINGS);
-  return { ...DEFAULT_SETTINGS, ...saved };
+  return { ...DEFAULT_SETTINGS, ...saved, fileSortMode: normalizeFileSortMode(saved?.fileSortMode) };
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

@@ -47,7 +47,7 @@ These thresholds are tuned to avoid conflicts with vertical scrolling in the edi
 
 The swipe list includes all markdown files (`.md` and `.markdown`) in the current note's folder. It does not recurse into subfolders. Directories and non-markdown files are excluded.
 
-The list is computed once when the editor screen loads and is based on the current file list from the app context. If you create or delete a note in the current folder while editing, the list updates on the next navigation.
+The list captures the file browser order when opening the editor. Saving a note or syncing does not reorder the swipe sequence mid-session. Removed notes are excluded; new notes and a new sort order are picked up when opening a fresh editor session.
 
 ## Interaction with Board View
 
@@ -76,7 +76,9 @@ There is no setting to disable swipe navigation globally. The gesture thresholds
 
 ## Sort Order
 
-The order of notes in the swipe list matches the file browser's current sort mode. By default, notes are sorted alphabetically (A-Z). If you switch the file browser to reverse alphabetical (Z-A), the swipe order changes accordingly.
+Since 1.5.0, the swipe order follows the file browser's saved sort mode. Tap the sort button above the notes to choose name or last modified date, in either direction. Alphabetical (A-Z) is the default. Up to 1.4.0 the swipe order is always alphabetical.
+
+Date sorting uses the local filesystem modification time, not the dates of Git commits or dates in the note content. Notes with no available date appear last. Folders stay above notes and are alphabetical in date modes.
 
 To put notes in a specific swipe order, prefix filenames with numbers:
 
@@ -88,7 +90,7 @@ To put notes in a specific swipe order, prefix filenames with numbers:
 05-conclusion.md
 ```
 
-This ensures a predictable reading order regardless of sort mode.
+Choose Name (A to Z) for this reading order, or Name (Z to A) for the reverse.
 
 ## How Navigation Is Performed
 
@@ -103,10 +105,10 @@ The `replace` navigation method is important. If `push` were used instead, each 
 
 ## Performance
 
-Swipe navigation is designed to be fast. The sibling note list is computed using `useMemo` and only recalculates when the file list changes. The current index lookup is also memoized. The gesture handler runs on the JavaScript thread (via `runOnJS(true)`) to ensure it can safely call async save operations before navigation.
+Swipe navigation is designed to be fast. The sibling note list is derived from the session snapshot and the current file list, and only recalculates when either changes. The gesture handler runs on the JavaScript thread (via `runOnJS(true)`) to ensure it can safely call async save operations before navigation.
 
 For vaults with many files in a single folder (hundreds of notes), the sibling list computation is still fast because it only filters the flat file list for markdown extensions. No file I/O is performed during the swipe gesture itself.
 
 ## Relationship to the File Browser
 
-The file browser and swipe navigation share the same file list from `AppContext`. When you navigate into a subfolder in the file browser, the files shown are the files available for swiping. If you open a note from search results or a wiki-link, the swipe list is based on the file browser's current directory, not the target note's directory.
+Swipe navigation captures the sorted file list from `AppContext` and preserves that order for the session. When you navigate into a subfolder in the file browser, the files shown are the files available for swiping. If you open a note from search results or a wiki-link, the swipe list is based on the file browser's current directory, not the target note's directory.

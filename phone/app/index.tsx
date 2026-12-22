@@ -27,6 +27,8 @@ export default function HomeScreen() {
     setupComplete,
     isLoading,
     files,
+    settings,
+    updateSettings,
     currentDir,
     setCurrentDir,
     refreshFiles,
@@ -181,6 +183,8 @@ export default function HomeScreen() {
       {/* Notes list */}
       <NotesList
         files={files}
+        sortMode={settings.fileSortMode}
+        onSortChange={(fileSortMode) => { void updateSettings({ fileSortMode }); }}
         currentDir={currentDir}
         vaultPath={vault.path}
         onFilePress={handleFilePress}
