@@ -113,7 +113,7 @@ This list is separate from [Excluded files](../features/file-settings.md#exclude
 
 Bookmarks and layouts point to files and folders by their path from the top of the vault, so they work on a device that keeps the vault in a different place.
 
-Nothing else in `.noteriv` leaves the device. `workspace.json`, which holds the tabs and side panels open on this device, is not synced. Neither are the trash, plugins, themes, CSS snippets, flashcard review data, file recovery snapshots, or the created dates the mobile app keeps in `created.json` (see [Created Dates](../mobile/features.md#created-dates)).
+Nothing else in `.noteriv` leaves the device. `workspace.json`, which holds the tabs and side panels open on this device, is not synced. Neither are the trash, plugins, themes, CSS snippets, flashcard review data, file recovery snapshots, or the created dates the mobile app keeps in `created.json` since 1.5.0 (see [Created Dates](../mobile/features.md#created-dates)).
 
 With the option on, Noteriv reads the three files again after any sync that brought a file into the vault, so bookmarks, property types and layouts from another device show up without a restart.
 

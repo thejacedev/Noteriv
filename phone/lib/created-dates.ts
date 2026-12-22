@@ -20,7 +20,7 @@
  */
 
 import * as FS from '@/lib/file-system';
-import { decodedUri } from '@/lib/file-sort';
+import { displayPath } from '@/lib/display-path';
 import { readProperties } from '@/lib/properties';
 import type { FileEntry } from '@/types';
 
@@ -99,7 +99,7 @@ export class CreatedDates {
   private readonly base: string;
 
   constructor(private readonly vaultPath: string, private readonly dates: Map<string, number>) {
-    this.base = decodedUri(vaultPath).replace(/\/*$/, '/');
+    this.base = displayPath(vaultPath).replace(/\/*$/, '/');
   }
 
   static async load(vaultPath: string): Promise<CreatedDates> {
@@ -113,7 +113,7 @@ export class CreatedDates {
    * or in a hidden folder such as `.noteriv`, which the list never shows.
    */
   private key(uri: string): string | null {
-    const path = decodedUri(uri).replace(/\/+$/, '');
+    const path = displayPath(uri).replace(/\/+$/, '');
     if (!path.startsWith(this.base) || path.length === this.base.length) return null;
     const key = path.slice(this.base.length);
     return key.split('/').some((part) => part.startsWith('.')) ? null : key;
@@ -165,7 +165,7 @@ export class CreatedDates {
   forgetMissing(dirUri: string, entries: readonly FileEntry[]): void {
     // A folder that could not be listed comes back empty: that is no reason to forget its dates.
     if (entries.length === 0) return;
-    const dir = decodedUri(dirUri).replace(/\/*$/, '/');
+    const dir = displayPath(dirUri).replace(/\/*$/, '/');
     if (!dir.startsWith(this.base)) return;
     const prefix = dir.slice(this.base.length);
     const present = new Set(entries.map((entry) => this.key(entry.path)).filter((key): key is string => key !== null));
@@ -195,7 +195,7 @@ function recordUri(vaultPath: string): string {
 // Loaded once per vault and kept, so a listing can use them at once.
 const loaded = new Map<string, CreatedDates>();
 const loading = new Map<string, Promise<CreatedDates>>();
-const vaultKey = (vaultPath: string) => decodedUri(vaultPath).replace(/\/*$/, '/');
+const vaultKey = (vaultPath: string) => displayPath(vaultPath).replace(/\/*$/, '/');
 
 /** The vault's dates, when they have been loaded. */
 export function createdDates(vaultPath: string): CreatedDates | undefined {

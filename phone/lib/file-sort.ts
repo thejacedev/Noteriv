@@ -1,3 +1,4 @@
+import { displayPath } from '@/lib/display-path';
 import type { FileEntry, FileSortMode } from '@/types';
 
 export const FILE_SORT_OPTIONS: { mode: FileSortMode; label: string }[] = [
@@ -17,23 +18,13 @@ export function notePaths(files: readonly FileEntry[]): string[] {
   return files.filter((file) => !file.isDirectory && /\.(md|markdown)$/i.test(file.name)).map((file) => file.path);
 }
 
-export function decodedUri(uri: string): string {
-  return uri.split('/').map((part) => {
-    try {
-      return decodeURIComponent(part);
-    } catch {
-      return part;
-    }
-  }).join('/');
-}
-
 /**
  * Whether two URIs name the same file. The list holds the file system's
  * percent-encoded URI ("My%20note.md"), while a path that went through the
  * router to the editor comes back decoded ("My note.md").
  */
 export function sameFileUri(a: string, b: string): boolean {
-  return a === b || decodedUri(a) === decodedUri(b);
+  return a === b || displayPath(a) === displayPath(b);
 }
 
 /** Keep the session's original order and exclude notes that no longer exist. */

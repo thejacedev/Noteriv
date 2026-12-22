@@ -149,9 +149,9 @@ export function readDir(dirPath: string, includeDates = false): FileEntry[] {
     const entries: FileEntry[] = [];
 
     for (const item of items) {
-      const name = item instanceof Directory
-        ? item.uri.split('/').filter(Boolean).pop() ?? ''
-        : (item as File).name;
+      // Decoded, for folders as for files: the URI has "%D0%BF" where the
+      // name has "п", and the list shows the name and offers it for renaming.
+      const name = item.name;
       if (name.startsWith('.')) continue;
       const isDirectory = item instanceof Directory;
       const entry: FileEntry = { name, path: item.uri, isDirectory };
