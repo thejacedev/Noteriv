@@ -101,7 +101,7 @@ A new daily note can start with the text of a template. Write the template as a 
 
 Then open **Settings > General** and set **Template for daily notes** to `Templates/Daily` (the `.md` may be left off). From then on every new daily note starts with that text, whether you make it with `Ctrl+D`, the ribbon button or the calendar. Daily notes that already exist are not changed.
 
-In a daily note's template, `{{date}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are the note's own day, also when you make the note for another day in the calendar. `{{title}}` is the note's name, its date. `{{time}}` is the time the note was made. See [Templates](./templates.md) for the other variables.
+In a daily note's template, `{{date}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are the note's own day, also when you make the note for another day in the calendar. `{{title}}` is the note's name, its date. `{{time}}` is the time the note was made. Offsets count from the note's own day too: `[[{{date-1}}]]` links to the day before it and `[[{{date+1}}]]` to the day after (since 4.6.0). See [Templates](./templates.md) for the other variables.
 
 ### A Template for Each Day of the Week
 

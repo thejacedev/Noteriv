@@ -1,0 +1,33 @@
+---
+title: HTML Files
+order: 11
+---
+
+# HTML Files
+
+Click an `.html` or `.htm` file in the file list to see it as a page (in the desktop app, since 4.6.0). Up to 4.5.0 it opened as plain text.
+
+## View and Source
+
+An HTML file has two modes, in the title bar where a note has three:
+
+- **View** shows the page.
+- **Source** shows the HTML with its tags, attributes and values in color, and is where you edit it. Save with `Ctrl+S`, as for a note.
+
+`Ctrl+E` switches between them. HTML files open in View. The mode you pick counts for every HTML file until Noteriv closes, and does not change the mode of your notes. To give one file a mode of its own, right-click in its source and pick a **Default Mode**.
+
+## What View Shows
+
+View is for reading a page, not for running one:
+
+- **Scripts do not run.** A page that builds itself with JavaScript stays empty or incomplete. Forms cannot be sent, and pages inside the page (`<iframe>`) are left out.
+- **Pictures and style sheets from the vault are shown** when the page names them by a path from its own folder (`page_files/logo.png`), or from the top of the vault (`/images/logo.png`). Fonts, and pictures named inside a style sheet, are not.
+- **Pictures and style sheets from the web are loaded**, as pictures in a note are.
+- **Sound and video** show as a link to the file.
+- **The page has its own colors**, not the theme's. A page that sets none is black on white.
+
+A link to a web page opens in your browser, or in the [web reader](../features/web-reader.md) if you have it set to open links. A link to a file in the vault opens that file in Noteriv, and a link to a place in the same page goes there. If the vault has no such file, the status bar says so.
+
+Select text with the mouse and press `Ctrl+C` to copy it. The arrow keys, `Page Up`, `Page Down`, `Home`, `End` and the space bar scroll.
+
+An HTML file can also be shown in the right pane of a [split](../editor/split-editor.md), with its source or a note beside it.

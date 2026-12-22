@@ -114,7 +114,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 
 **Graph view** opens an interactive force-directed graph that visualizes the connections between your notes through wiki-links. Notes appear as nodes, and links appear as edges. Click a node to open that note. The graph updates in real time as you add or remove links.
 
-**Outline panel** shows a table of contents generated from the headings in the current note. Click any heading to scroll to it. The outline updates as you edit.
+**Outline panel** shows a table of contents generated from the headings in the current note. Click any heading to scroll to it. The outline updates as you edit, and the heading you are at is marked (since 4.6.0).
 
 **Split editor** shows the note in front in a second pane as well. To see another note there, right-click it in the file list and choose **Open to the Side**, or right-click its tab and choose **Open in Split**. See [Split Editor](../editor/split-editor.md).
 

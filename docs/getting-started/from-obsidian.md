@@ -40,7 +40,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | `![[paper.pdf]]` and `![[paper.pdf#page=3]]` embeds | A card that opens the PDF, at that page when one is given (after 2.4.13). The pages are not drawn inside the note |
 | Links to files, such as `[[paper.pdf#page=3]]` | Open the file in Noteriv (after 2.4.13). See [Links to Other Files](/features/wiki-links#links-to-other-files) |
 | `#tags` and nested `#parent/child` tags | Work |
-| YAML frontmatter (properties) | Kept. Shown above the note as typed values you can edit: text, list, number, checkbox, date, date and time (after 2.4.13). The YAML is folded in live mode and hidden in view mode. See [Properties](/features/properties) |
+| YAML frontmatter (properties) | Kept. Shown above the note as typed values you can edit: text, list, number, checkbox, date, date and time (after 2.4.13). The YAML is hidden in live mode (since 4.6.0; folded before) and in view mode. See [Properties](/features/properties) |
 | Property types | Kept per vault in `.noteriv/types.json` (after 2.4.13). `.obsidian/types.json` is not read, so choose the types again. `tags`, `aliases` and `cssclasses` are always lists |
 | All properties view | The **Toggle All Properties** command lists every property with its type and the number of notes that have it (after 2.4.13). See [All Properties Panel](/features/properties#all-properties-panel) |
 | File properties view | The **Toggle Note Properties** command or the ribbon button shows the open note's properties in a side panel (since 3.3.0). See [Note Properties Panel](/features/properties#note-properties-panel) |

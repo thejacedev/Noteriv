@@ -102,7 +102,13 @@ To the right of the tabs, three buttons let you switch the editor view mode:
 - **Source** -- Raw markdown with syntax highlighting.
 - **View** -- Read-only rendered output.
 
+An HTML file has only View and Source. See [HTML Files](../views/html-files.md).
+
 The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click the button directly. You can also right-click in the editor to set a per-file default mode that persists across restarts.
+
+### Panel buttons in the title bar
+
+The buttons for the Outline, Calendar, Tags, Bookmarks and Note properties panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 
@@ -118,7 +124,8 @@ The primary sidebar content is the file tree, which shows all files and folders 
 
 - **Click** a file to open it in a new tab (or switch to its existing tab). With **Open notes in** set to **The current tab**, it takes the place of the note in front instead: see [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Middle-click** a file to open it in a new tab, whatever **Open notes in** says (since 4.3.0). On Linux this does not paste the selected text anywhere. A middle click on a folder that has a [folder note](../features/file-list.md#folder-notes) opens the note in a new tab (since 4.4.0).
-- **Right-click** a note and choose **Open in New Tab** or **Open in Current Tab** to open it there whatever **Open notes in** says, **Open to the Side** to read it next to the note in front (since 4.5.0), or **Duplicate** to make a copy of it (since 4.4.0). See [Opening and Copying a Note](../features/file-list.md#opening-and-copying-a-note).
+- **Right-click** a note and choose **Open Note > Open in New Tab** or **Open Note > Open in Current Tab** to open it there whatever **Open notes in** says, **Open to the Side** to read it next to the note in front (since 4.5.0), or **Duplicate** to make a copy of it (since 4.4.0). See [Opening and Copying a Note](../features/file-list.md#opening-and-copying-a-note).
+- **Double-click** the empty part of the list to make a new note (since 4.6.0).
 - **Click** a folder to expand or collapse it.
 - **Drag files** between folders to move them.
 - **Drag files** within a folder to reorder them. The custom sort order is saved per-vault.
@@ -133,7 +140,7 @@ The file tree automatically refreshes when files are changed externally, such as
 Several panels can appear in the sidebar area, toggled via keyboard shortcuts or the command palette:
 
 - **Bookmarks panel** -- Shows your bookmarked notes, folders, searches and headings, in groups if you make them. It is shown whenever the vault has a bookmark. `Ctrl+Shift+B` bookmarks the current note. See [Bookmarks](../features/bookmarks.md).
-- **Outline panel** -- Displays a table of contents generated from headings in the current note. Click a heading to jump to it. Toggle with `Ctrl+Shift+O`.
+- **Outline panel** -- Displays a table of contents generated from headings in the current note. Click a heading to jump to it, in every view mode (up to 4.5.0 not in view mode). The heading you are at is marked as you move through the note (since 4.6.0). Toggle with the outline button in the ribbon (since 4.6.0) or `Ctrl+Shift+O`.
 - **Links panel** -- Lists the notes that link to the current note, the notes that mention it without linking, the notes it links to, and possible links. Open it with the "Toggle Backlinks" command. See [Links Panel](../features/wiki-links.md#links-panel).
 - **Footnotes panel** -- Lists the footnotes of the current note. Click one to jump to it. Open it with the "Toggle Footnotes" command. See [Footnotes](../features/footnotes.md).
 - **Tag pane** -- Shows all tags used across your vault in a hierarchical tree. Click a tag to see all notes that use it.

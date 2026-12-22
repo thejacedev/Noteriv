@@ -75,6 +75,12 @@ Open 3D models (`.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`) and Roblox file
 
 See [3D Viewer](./3d-viewer.md) for details.
 
+### HTML Files
+
+An `.html` file opens as a page in view mode, and as its code in source mode. Scripts in it do not run. In the desktop app since 4.6.0.
+
+See [HTML Files](./html-files.md) for details.
+
 ## How Views Interact with Files
 
 Views are selected automatically based on file type:
@@ -88,6 +94,7 @@ Views are selected automatically based on file type:
 | `.base` | Base (table, cards and list views) |
 | `.drawing` | Drawing editor |
 | `.pdf` | PDF viewer |
+| `.html`, `.htm` | The page, or its code |
 | `.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`, `.rbxm`, `.rbxmx`, `.rbxl`, `.rbxlx` | 3D viewer |
 
 For Markdown files, you can switch between the standard editor and specialized views like the board or slide presentation at any time. The underlying file is always plain Markdown, so there is no format lock-in.

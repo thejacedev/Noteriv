@@ -64,9 +64,48 @@ Variables use double-curly-brace syntax: `{{variable}}`. Noteriv replaces them a
 | `{{month}}` | Full month name | `November` |
 | `{{year}}` | Four-digit year | `2025` |
 
+### Dates and Times Before or After Now
+
+`{{date}}` and `{{time}}` can be moved forward or back (in the desktop app, since 4.6.0). Write `+` or `-` and a number after the name:
+
+| Variable | What it gives |
+|---|---|
+| `{{date+1}}` | Tomorrow. Without a unit, a date moves by days |
+| `{{date-1}}` | Yesterday |
+| `{{time+1}}` | An hour from now. Without a unit, a time moves by hours |
+| `{{time-30m}}` | Half an hour ago |
+| `{{date+2w}}` | In two weeks |
+
+The letter after the number is the unit. Small `m` is minutes and capital `M` is months:
+
+| Unit | Letter |
+|---|---|
+| Seconds | `s` |
+| Minutes | `m` |
+| Hours | `h` |
+| Days | `d` |
+| Weeks | `w` |
+| Months | `M` |
+| Years | `y` |
+
+Both variables take every unit. Days, weeks, months and years are counted on the calendar, so a month after 31 January is the last day of February.
+
+### Another Date Format
+
+Put a colon and a format after the name to write the date or time another way (in the desktop app, since 4.6.0). It works with and without an offset:
+
+| Variable | Example Output |
+|---|---|
+| `{{date:dddd, MMMM D, YYYY}}` | `Monday, November 3, 2025` |
+| `{{date+1M:MMMM YYYY}}` | `December 2025` |
+| `{{time:h:mm A}}` | `2:35 PM` |
+| `{{date:[Week] WW}}` | `Week 45` |
+
+The formats are the ones Obsidian uses (Moment.js), with English names for days and months. Text in `[square brackets]` is kept as it is.
+
 ### Unrecognized Variables
 
-If a template contains a variable that is not in the built-in list, Noteriv leaves it as-is. This means you can include placeholder patterns like `{{assignee}}` or `{{project-name}}` as manual fill-in reminders without them being silently removed.
+If a template contains a variable that is not in the built-in list, Noteriv leaves it as-is. This means you can include placeholder patterns like `{{assignee}}` or `{{project-name}}` as manual fill-in reminders without them being silently removed. The same goes for an offset or a unit that does not exist, such as `{{date+1x}}`.
 
 ## Example Templates
 

@@ -5,7 +5,7 @@ order: 18
 
 # File List
 
-The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles or with icons, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
+The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, with icons or in colors, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
 
 ## Sort Order
 
@@ -72,6 +72,25 @@ How it works:
 - **With [folder notes](#folder-notes) on**, a folder shows the icon of its note.
 - **It changes as you type** in an open note. For other notes, the list follows a save or a sync.
 
+## Note Colors
+
+A note's name can have a color of its own (since 4.6.0). Go to Settings > General and switch on **Show note colors**, and put the color in the note's `color` property:
+
+```markdown
+---
+color: "#459d39"
+---
+```
+
+The name then has that color in the file list, on the note's tab and in the title above the note. The setting is off by default.
+
+- **The color is a hex color:** `#459d39`, the short form `#4a3`, or either with a value for how see-through it is at the end (`#459d3980`). Color names such as `green` are not read.
+- **Without quotes it works too**, as in `color: #459d39`. A color you type into the properties editor is written with quotes, because other apps may read a `#` without them as the start of a comment.
+- **With [folder notes](#folder-notes) on**, a folder has the color of its note.
+- **It changes as you type** in an open note. For other notes, the list follows a save or a sync.
+
+The color is used as it is on every theme, so pick one that can be read on both light and dark if you switch between them.
+
 ## Folder Notes
 
 A folder can have a note of its own: the note inside it with the folder's name, such as `Projects/Projects.md`. Go to Settings > General and switch on **Folder notes**. It is off by default and was added in 4.1.0.
@@ -96,9 +115,13 @@ To find the note you are working on in the file list, open the command palette (
 
 To have this happen on its own, go to Settings > General and switch on **Reveal the open note**. The file list then opens at each note you open or switch to. The setting is off by default.
 
+## Making a Note
+
+Double-click the empty part of the file list, below the last row, to make a new note (since 4.6.0). It is the same as the new-file button: the note goes where **New note location** in Settings > General says.
+
 ## Opening and Copying a Note
 
-Right-click a note in the file list for these (since 4.4.0):
+Right-click a note in the file list for these (since 4.4.0). Since 4.6.0 the first three are together under **Open Note**, or **Open File** for a file that is not a note. Point at it, click it, or press the right arrow key to open the menu beside it:
 
 - **Open in New Tab** opens it in a tab of its own, whatever **Open notes in** (Settings > General) says. A middle click on the note does the same.
 - **Open in Current Tab** opens it in place of the note in front, as **Open notes in: The current tab** would. The note you leave is closed as closing its tab would close it, so you are asked about unsaved changes when auto-save is off. A pinned tab is never replaced: the note opens beside it.

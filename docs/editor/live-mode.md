@@ -162,7 +162,7 @@ A comment, written as `%%text%%` or as a block between two `%%` lines, is shown 
 
 ### Properties
 
-The YAML block at the top of a note is not rendered as Markdown. It starts folded, and its values are shown above the note in the properties editor. Unfold the block to edit the YAML as text. See [Properties](../features/properties.md).
+The YAML block at the top of a note is not rendered as Markdown. Its values are shown above the note in the properties editor, and since 4.6.0 the block itself is not shown. Switch to source mode to edit the YAML as text. See [Properties](../features/properties.md).
 
 ### Search Results
 

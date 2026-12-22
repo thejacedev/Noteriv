@@ -156,7 +156,7 @@ Make a new note where the app's **New notes go** setting puts new notes: the vau
 | `folder` | string | No | A folder inside the vault, instead of where new notes go |
 | `template` | string | No | A template note, such as `Templates/Meeting` |
 
-A template's `{{date}}`, `{{time}}`, `{{datetime}}`, `{{title}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are filled in, as in the app.
+A template's `{{date}}`, `{{time}}`, `{{datetime}}`, `{{title}}`, `{{weekday}}`, `{{month}}` and `{{year}}` are filled in, as in the app. So are [offsets and formats](../features/templates.md#dates-and-times-before-or-after-now) such as `{{date+1}}`, in versions after 1.1.0.
 
 **Example**: `create_note({ name: "Standup", folder: "Meetings", template: "Templates/Meeting" })`
 

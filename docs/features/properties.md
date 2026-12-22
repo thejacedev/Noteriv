@@ -189,11 +189,21 @@ A note whose first line is `---` but which has no closing line has no properties
 
 | Mode | The YAML block |
 |---|---|
-| Live | Folded when the note is loaded: you see the first `---` followed by a `…` marker. Click the marker, or the arrow beside the first line, to unfold it. Unfolded, it is shown as written, in small dimmed monospace text, and is not drawn as markdown. A `# comment` in it is not a heading, and the `---` lines are not rules |
+| Live | Not shown (since 4.6.0). The properties editor above the note, or the Note properties panel, shows the values |
 | Source | Shown as text with the rest of the note. It is not folded when the note opens. You can fold it with the arrow in the margin beside the first line |
 | View | Hidden. The properties editor above the note shows the values |
 
-In live mode a block you unfold stays unfolded until the note is loaded again, for example when you switch to another tab and back. See [Folding](../editor/folding.md).
+To edit the YAML as text, switch to source mode.
+
+While live mode leaves the block out, typing cannot change it. The cursor stays below it, `Ctrl+A` selects the text of the note without it, and **Replace all** passes over it. To copy a note with its properties, copy it in source mode or in view mode.
+
+Live mode still shows the block as text, folded to its first `---` and a `…` marker, in these cases. Click the marker, or the arrow beside the first line, to unfold it:
+
+- in the right pane of a [split](../editor/split-editor.md) and in a [pop-out window](./pop-out-windows.md), which have no properties editor
+- when the YAML is not valid (see [Invalid YAML](#invalid-yaml)) or the block has no properties in it
+- when the block is the whole note, with no line after it
+
+Up to 4.5.0 it was shown like this in every note. A block you unfold stays unfolded until the note is loaded again, for example when you switch to another tab and back. See [Folding](../editor/folding.md).
 
 ### What an Edit Keeps
 
@@ -293,7 +303,7 @@ How it behaves:
 
 - **Only a save that changes the note sets `modified`.** Saving a note that has no changes leaves it as it is, so opening and reading notes changes nothing.
 - **The rest of the block stays as written.** The `modified` line is changed as the properties editor would change it, so comments, the order of the properties and Windows line endings are kept. See [What an Edit Keeps](#what-an-edit-keeps).
-- **What you are typing is not disturbed.** The new date is put into the note in the editor as well, without moving the cursor. `Ctrl+Z` undoes your typing, not the date. In live mode, a properties block that a save adds to a note is folded, as it is when a note is loaded.
+- **What you are typing is not disturbed.** The new date is put into the note in the editor as well, without moving the cursor. `Ctrl+Z` undoes your typing, not the date. In live mode, a properties block that a save adds to a note is left out or folded, as it is when a note is loaded.
 - **A new note opens with the cursor at the end of its text**, below its properties, so text you type at once goes into the note, not into the block. This also holds with the setting off, for a note made from a template that has properties.
 - **Some files are left alone:** boards, files that are not Markdown (such as `.txt`), notes whose properties block is not valid YAML (see [Invalid YAML](#invalid-yaml)), and notes whose block holds something other than named values, such as a list or a line of text between two `---` lines.
 - **Only saves of the text you edit count.** Changes Noteriv makes by itself, such as links updated when another note is renamed, and changes that sync brings in, do not set `modified`. Neither do `noteriv append` and `noteriv create`, which write the file without the app, so a note made by `noteriv create` gets no `created` either. Notes you never save keep the properties they have: the setting does not add them to every note at once.

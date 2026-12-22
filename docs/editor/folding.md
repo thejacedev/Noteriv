@@ -31,9 +31,9 @@ Here `## Shopping` and `- Bakery` can be folded. `- Market` cannot, because noth
 
 ### The Properties Block
 
-The YAML block at the top of a note, between the two `---` lines, folds as well. Its arrow is beside the first line.
+The YAML block at the top of a note, between the two `---` lines, folds as well, where it is shown. Its arrow is beside the first line.
 
-- In live mode the block is folded each time a note is loaded, because the [properties editor](../features/properties.md) above the note shows the same values. Click the `…` marker or the arrow to unfold it.
+- In live mode the block is not shown (since 4.6.0), because the [properties editor](../features/properties.md) above the note shows the same values. In the right pane of a split, in a pop-out window, and up to 4.5.0 everywhere, it is folded each time a note is loaded instead. Click the `…` marker or the arrow to unfold it.
 - In source mode it is not folded for you, but you can fold it from the arrow in the margin.
 - **Fold All Headings and Lists** leaves the block as it is. **Unfold All Headings and Lists** unfolds it with everything else.
 
