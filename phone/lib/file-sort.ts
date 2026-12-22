@@ -5,6 +5,8 @@ export const FILE_SORT_OPTIONS: { mode: FileSortMode; label: string }[] = [
   { mode: 'name-desc', label: 'Name (Z to A)' },
   { mode: 'modified-desc', label: 'Modified (new to old)' },
   { mode: 'modified-asc', label: 'Modified (old to new)' },
+  { mode: 'created-desc', label: 'Created (new to old)' },
+  { mode: 'created-asc', label: 'Created (old to new)' },
 ];
 
 export function normalizeFileSortMode(value: unknown): FileSortMode {
@@ -15,7 +17,7 @@ export function notePaths(files: readonly FileEntry[]): string[] {
   return files.filter((file) => !file.isDirectory && /\.(md|markdown)$/i.test(file.name)).map((file) => file.path);
 }
 
-function decodedUri(uri: string): string {
+export function decodedUri(uri: string): string {
   return uri.split('/').map((part) => {
     try {
       return decodeURIComponent(part);
@@ -54,8 +56,11 @@ export function sortFiles(files: readonly FileEntry[], mode: FileSortMode): File
     if (mode === 'name-desc') return -byName;
     if (mode === 'name' || a.isDirectory) return byName;
 
-    const aDate = knownDate(a.modifiedAt);
-    const bDate = knownDate(b.modifiedAt);
+    const dateFor = (file: FileEntry) => mode.startsWith('created')
+      ? knownDate(file.createdAt) ?? knownDate(file.modifiedAt)
+      : knownDate(file.modifiedAt);
+    const aDate = dateFor(a);
+    const bDate = dateFor(b);
     if (aDate === undefined || bDate === undefined) {
       if (aDate === bDate) return byName;
       return aDate === undefined ? 1 : -1;

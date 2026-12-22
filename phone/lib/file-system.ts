@@ -134,6 +134,7 @@ export function readFileEntry(filePath: string): FileEntry | null {
       name: file.name,
       isDirectory: false,
       modifiedAt: info.modificationTime ?? undefined,
+      createdAt: info.creationTime ?? undefined,
     };
   } catch {
     return null;
@@ -160,6 +161,7 @@ export function readDir(dirPath: string, includeDates = false): FileEntry[] {
         try {
           const info = item.info();
           entry.modifiedAt = info.modificationTime ?? undefined;
+          entry.createdAt = info.creationTime ?? undefined;
         } catch {}
       }
       entries.push(entry);

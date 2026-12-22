@@ -84,14 +84,18 @@ export function readFileEntry(path) {
   const file = files.get(stored(path));
   const name = decoded(path).split('/').pop();
   if (!file || name.startsWith('.')) return null;
-  return { name, path, isDirectory: false, modifiedAt: file.mtimeMs };
+  // A phone running Android gives the modification time as the creation time.
+  return { name, path, isDirectory: false, modifiedAt: file.mtimeMs, createdAt: file.mtimeMs };
 }
 
 export function readDir(dir, includeDates = false) {
   return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
     const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };
     const file = files.get(item.uri);
-    if (includeDates && file) entry.modifiedAt = file.mtimeMs;
+    if (includeDates && file) {
+      entry.modifiedAt = file.mtimeMs;
+      entry.createdAt = file.mtimeMs;
+    }
     return entry;
   }).sort((a, b) => a.isDirectory !== b.isDirectory ? (a.isDirectory ? -1 : 1) : a.name.localeCompare(b.name));
 }

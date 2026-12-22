@@ -18,6 +18,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { FileEntry, FileSortMode } from '@/types';
 import { FILE_SORT_OPTIONS } from '@/lib/file-sort';
 import { rename, deleteFile, deleteDir, trashFile } from '@/lib/file-system';
+import { createdDates } from '@/lib/created-dates';
 
 interface NotesListProps {
   files: FileEntry[];
@@ -107,10 +108,16 @@ export default function NotesList({
 
   const handleRename = useCallback(() => {
     if (!renameTarget || !renameValue.trim()) return;
-    rename(renameTarget.path, renameValue.trim());
+    const newName = renameValue.trim();
+    if (rename(renameTarget.path, newName)) {
+      // The created dates go with the note, or with the notes in the folder.
+      const dates = createdDates(vaultPath);
+      dates?.renamed(renameTarget.path, newName);
+      dates?.save();
+    }
     setRenameTarget(null);
     onRefresh();
-  }, [renameTarget, renameValue, onRefresh]);
+  }, [renameTarget, renameValue, onRefresh, vaultPath]);
 
   const renderItem = useCallback(
     ({ item }: { item: FileEntry }) => {

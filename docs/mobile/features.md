@@ -9,7 +9,17 @@ This page walks through every feature available in the Noteriv mobile app, with 
 
 ## File Browser
 
-Tap the sort button above the notes list to sort by name or by last modified date. Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
+Tap the sort button above the notes list to sort by name, by last modified date or by created date. Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
+
+### Created Dates
+
+Android does not give an app the date a file was made: asked for it, it gives the date the file was last changed. So the app keeps the created dates itself, in the file `.noteriv/created.json` in the vault.
+
+- **A note gets its date the first time the app sees it**: when its folder is shown in the list, or when you save it in the editor. A note you make in the app gets the moment it was made. A note that was in the vault before, or that came from another device, gets the earliest date the phone has for its file at that moment, which can be later than when the note was written.
+- **A `created` property wins.** A note that has one when the app first sees it gets that date. Noteriv on the desktop fills in `created` when **Fill in created and modified** is on (see [Properties](../features/properties.md#created-and-modified)). The forms read are a date (`2026-12-16`) and a date and time (`2026-12-16T09:35` or `2026-12-16 09:35`), in the phone's time zone unless the value has one. A property added or changed later does not change the date.
+- **Editing a note does not change its date.** Renaming a note or a folder in the app keeps the dates of the notes in it.
+- **Each device keeps its own dates.** `.noteriv/created.json` is not synced. A note renamed on another device comes back from sync as a new note, with a new date unless it has a `created` property.
+- Deleting `.noteriv/created.json` makes the app take the dates again, as for notes it has not seen.
 
 ## Editor
 

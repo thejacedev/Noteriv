@@ -29,7 +29,7 @@ export interface VaultWebDav {
 
 export type GitProvider = 'github' | 'gitlab' | 'gitea';
 
-export type FileSortMode = 'name' | 'name-desc' | 'modified-desc' | 'modified-asc';
+export type FileSortMode = 'name' | 'name-desc' | 'modified-desc' | 'modified-asc' | 'created-desc' | 'created-asc';
 
 export interface AppSettings {
   fileSortMode: FileSortMode;
@@ -70,6 +70,12 @@ export interface FileEntry {
   isDirectory: boolean;
   /** Local filesystem modification time in milliseconds, when available. */
   modifiedAt?: number;
+  /**
+   * When the file was made, in milliseconds: the date the app keeps for it
+   * (lib/created-dates.ts), or the file system's creation time until it has
+   * one. On Android that is the modification time.
+   */
+  createdAt?: number;
 }
 
 export interface SearchResult {

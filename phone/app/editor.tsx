@@ -22,6 +22,7 @@ import MarkdownEditor from '@/components/MarkdownEditor';
 import MarkdownPreview from '@/components/MarkdownPreview';
 import BoardView from '@/components/BoardView';
 import { rename as renameFile, listAllMarkdownFiles } from '@/lib/file-system';
+import { createdDates } from '@/lib/created-dates';
 import { lintMarkdown, LintWarning } from '@/lib/markdown-lint';
 import { isBoardContent, isBoardFile } from '@/lib/board-utils';
 import { sameFileUri } from '@/lib/file-sort';
@@ -182,10 +183,14 @@ export default function EditorScreen() {
     const newName = renameValue.trim().endsWith('.md')
       ? renameValue.trim()
       : renameValue.trim() + '.md';
-    renameFile(currentFile, newName);
+    if (renameFile(currentFile, newName) && vault) {
+      const dates = createdDates(vault.path);
+      dates?.renamed(currentFile, newName);
+      dates?.save();
+    }
     setRenameVisible(false);
     router.back();
-  }, [currentFile, renameValue, router]);
+  }, [currentFile, renameValue, router, vault]);
 
   const fileName = currentFile
     ? currentFile.split('/').pop() ?? 'Untitled'
