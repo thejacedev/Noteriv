@@ -1,3 +1,4 @@
+import { displayPath } from '@/lib/display-path';
 import { readFile } from '@/lib/file-system';
 
 /**
@@ -88,8 +89,9 @@ export function sanitizeFileName(name: string): string {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+/** The note's name as the file list shows it: file URIs are percent-encoded. */
 function fileNameFromPath(filePath: string): string {
   const segments = filePath.split('/').filter(Boolean);
   const last = segments[segments.length - 1] ?? '';
-  return last.replace(/\.(md|markdown)$/i, '');
+  return displayPath(last).replace(/\.(md|markdown)$/i, '');
 }
