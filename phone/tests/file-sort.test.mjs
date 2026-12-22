@@ -4,16 +4,16 @@ import { FILE_SORT_OPTIONS, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings';
 import { KEYS, setItem } from './fakes/storage.mjs';
 
-const file = (name, modifiedAt) => ({ name, path: name, isDirectory: false, modifiedAt });
+const file = (name, modifiedAt, createdAt) => ({ name, path: name, isDirectory: false, modifiedAt, createdAt });
 const folder = (name) => ({ name, path: name, isDirectory: true });
 const entries = [
-  file('A.md', 300),
+  file('A.md', 300, 100),
   folder('Z folder'),
-  file('B.md', 100),
-  file('C.md', 200),
+  file('B.md', 100, 150),
+  file('C.md', 200, 200),
   folder('A folder'),
-  file('D.md', undefined),
-  file('E.md', 200),
+  file('D.md', undefined, undefined),
+  file('E.md', 200, undefined),
 ];
 const names = (mode) => sortFiles(entries, mode).map((entry) => entry.name);
 
@@ -26,6 +26,11 @@ test('both name orders keep folders first and retain the original default', () =
 test('modified date orders keep folders first, break ties by name, and put unknown dates last', () => {
   assert.deepEqual(names('modified-desc'), ['A folder', 'Z folder', 'A.md', 'C.md', 'E.md', 'B.md', 'D.md']);
   assert.deepEqual(names('modified-asc'), ['A folder', 'Z folder', 'B.md', 'C.md', 'E.md', 'A.md', 'D.md']);
+});
+
+test('created date orders go by the date the app keeps, and by the modified time where there is none', () => {
+  assert.deepEqual(names('created-desc'), ['A folder', 'Z folder', 'C.md', 'E.md', 'B.md', 'A.md', 'D.md']);
+  assert.deepEqual(names('created-asc'), ['A folder', 'Z folder', 'A.md', 'B.md', 'C.md', 'E.md', 'D.md']);
 });
 
 test('invalid metadata does not make the date comparator inconsistent', () => {

@@ -6,6 +6,7 @@ import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
+import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
@@ -106,15 +107,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [selfHostStatus, setSelfHostStatus] = useState<Record<string, SelfHostStatus>>({});
   // The sync timers outlive renders, so they read the open folder through a ref.
   const currentDirRef = useRef(currentDir);
+  const vaultIdRef = useRef<string | null>(null);
+  const vaultPathRef = useRef<string | null>(null);
+  /** The created dates the app keeps for the open vault, once they are loaded. */
+  const openVaultDates = useCallback(() => (vaultPathRef.current ? createdDates(vaultPathRef.current) : undefined), []);
   const refreshFiles = useCallback(() => {
     const dir = currentDirRef.current;
-    setFiles(dir ? FS.readDir(dir, true) : []);
-  }, []);
+    const listed = dir ? FS.readDir(dir, true) : [];
+    const dates = openVaultDates();
+    setFiles(dates ? withCreatedDates(dates, listed) : listed);
+    if (!dir || !dates) return;
+    // Files listed for the first time get their dates, which can take a read of each.
+    void dateFolder(dates, dir, listed).then((changed) => {
+      if (changed && currentDirRef.current === dir) setFiles((shown) => withCreatedDates(dates, shown));
+    }).catch(() => {});
+  }, [openVaultDates]);
   const refreshFileEntry = useCallback((path: string) => {
     const dir = currentDirRef.current;
     if (!dir) return;
-    const entry = FS.readFileEntry(path);
-    if (!entry) return;
+    const read = FS.readFileEntry(path);
+    if (!read) return;
+    const dates = openVaultDates();
+    const entry = dates ? withCreatedDates(dates, [read])[0] : read;
     // The editor's path can be the decoded form of the URI the list holds
     // ("My note.md" for "My%20note.md"). Both name one file, so its row is
     // updated in place and keeps the list's URI instead of being listed twice.
@@ -127,19 +141,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       next[index] = { ...entry, path: previous[index].path };
       return next;
     });
-  }, []);
+  }, [openVaultDates]);
   const setCurrentDir = useCallback((dir: string) => {
     currentDirRef.current = dir;
     setSwipeOrder([]);
     setCurrentDirState(dir);
     refreshFiles();
   }, [refreshFiles]);
-  const vaultIdRef = useRef<string | null>(null);
-  const vaultPathRef = useRef<string | null>(null);
   useEffect(() => {
     vaultIdRef.current = vault?.id ?? null;
     vaultPathRef.current = vault?.path ?? null;
-  }, [vault?.id, vault?.path]);
+    if (!vault?.path) return;
+    // The list may already show the vault, without the dates: show it again once they are loaded.
+    let open = true;
+    loadCreatedDates(vault.path).then(() => { if (open) refreshFiles(); }).catch(() => {});
+    return () => { open = false; };
+  }, [vault?.id, vault?.path, refreshFiles]);
   /** Set while the open vault syncs over WebDAV: makes its next sync due at once. */
   const wakeWebDav = useRef<(() => void) | null>(null);
 
@@ -148,14 +165,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // the text of that render: auto-save wrote the note as it was after the
   // first keystroke and then marked it saved. Every save goes through here.
   const [note] = useState(() => new NoteSession(FS.writeFile));
+  /** A note the app has no created date for yet gets the one it has before this save. */
+  const dateBeforeSave = useCallback(() => {
+    if (note.file) beforeNoteSave(openVaultDates(), note.file, note.content);
+  }, [note, openVaultDates]);
 
   const flushFile = useCallback((): boolean => {
     const wasDirty = note.dirty;
+    if (wasDirty) dateBeforeSave();
     const ok = note.flush();
     setIsDirty(note.dirty);
     if (wasDirty && ok && note.file) refreshFileEntry(note.file);
     return ok;
-  }, [note, refreshFileEntry]);
+  }, [note, refreshFileEntry, dateBeforeSave]);
 
   /**
    * After a sync pulled: if it replaced the open note's file, show the new
@@ -247,7 +269,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
         if (result.pulled > 0) {
           await takeOpenNoteFromDisk(vault.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
+          refreshFiles();
         }
       } catch (err) {
         console.warn('[Noteriv] Auto-pull failed:', err);
@@ -255,7 +277,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         syncInFlight.current = false;
       }
     })();
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, takeOpenNoteFromDisk]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, takeOpenNoteFromDisk, refreshFiles]);
 
   // Auto-sync every 5 seconds (pull + push if changes)
   useEffect(() => {
@@ -285,7 +307,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // edit would write the old text back over it.
         if (result.pulled > 0) {
           await takeOpenNoteFromDisk(vault.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
+          refreshFiles();
         }
       } catch {
       } finally {
@@ -299,7 +321,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         autoSyncTimer.current = null;
       }
     };
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, takeOpenNoteFromDisk]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, takeOpenNoteFromDisk, refreshFiles]);
 
   /**
    * A Git sync that a screen asks for. It takes its turn like every other
@@ -323,13 +345,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const path = vaultPathRef.current;
       if (result.pulled > 0 && path) {
         await takeOpenNoteFromDisk(path);
-        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
+        refreshFiles();
       }
       return result;
     } finally {
       syncInFlight.current = false;
     }
-  }, [flushFile, takeOpenNoteFromDisk]);
+  }, [flushFile, takeOpenNoteFromDisk, refreshFiles]);
 
   /**
    * One WebDAV sync of a vault. Only one sync of any kind runs at a time:
@@ -350,13 +372,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // open, or one the list shows.
       if (vaultIdRef.current === target.id && outcome.pulled + outcome.deleted + outcome.conflicts > 0) {
         await takeOpenNoteFromDisk(target.path);
-        if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
+        refreshFiles();
       }
       return outcome;
     } finally {
       syncInFlight.current = false;
     }
-  }, [flushFile, takeOpenNoteFromDisk]);
+  }, [flushFile, takeOpenNoteFromDisk, refreshFiles]);
 
   // WebDAV sync: when the vault opens, then once a minute while the app is open.
   const davVaultId = vault?.id;
@@ -466,13 +488,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         if (target.id === vaultIdRef.current && action !== 'disconnect') {
           await takeOpenNoteFromDisk(target.path);
-          if (currentDirRef.current) setFiles(FS.readDir(currentDirRef.current, true));
+          refreshFiles();
         }
       } finally {
         syncInFlight.current = false;
       }
     }
-  }, [flushFile, refreshVaults, takeOpenNoteFromDisk]);
+  }, [flushFile, refreshVaults, takeOpenNoteFromDisk, refreshFiles]);
 
   // Sync all linked vaults in turn, including those not currently on screen.
   // An offline vault must not block the others on every subsequent timer tick.
@@ -591,11 +613,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [note]);
 
   const saveFile = useCallback(async (): Promise<boolean> => {
+    dateBeforeSave();
     const ok = note.save();
     setIsDirty(note.dirty);
     if (ok && note.file) refreshFileEntry(note.file);
     return ok;
-  }, [note, refreshFileEntry]);
+  }, [note, refreshFileEntry, dateBeforeSave]);
 
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();
