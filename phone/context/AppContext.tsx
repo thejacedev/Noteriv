@@ -5,7 +5,7 @@ import * as VaultOps from '@/lib/vault';
 import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
-import { notePaths, remainingSwipePaths, sortFiles } from '@/lib/file-sort';
+import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
@@ -112,15 +112,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const refreshFileEntry = useCallback((path: string) => {
     const dir = currentDirRef.current;
-    const prefix = dir.endsWith('/') ? dir : dir + '/';
-    if (!dir || !path.startsWith(prefix) || path.slice(prefix.length).includes('/')) return;
+    if (!dir) return;
     const entry = FS.readFileEntry(path);
     if (!entry) return;
+    // The editor's path can be the decoded form of the URI the list holds
+    // ("My note.md" for "My%20note.md"). Both name one file, so its row is
+    // updated in place and keeps the list's URI instead of being listed twice.
+    const uri = vaultFileUri(dir, entry.name);
+    if (!sameFileUri(uri, path)) return; // not in the folder the list shows
     setFiles((previous) => {
-      const index = previous.findIndex((file) => file.path === path);
-      if (index < 0) return [...previous, entry];
+      const index = previous.findIndex((file) => sameFileUri(file.path, path));
+      if (index < 0) return [...previous, { ...entry, path: uri }];
       const next = [...previous];
-      next[index] = entry;
+      next[index] = { ...entry, path: previous[index].path };
       return next;
     });
   }, []);

@@ -15,6 +15,25 @@ export function notePaths(files: readonly FileEntry[]): string[] {
   return files.filter((file) => !file.isDirectory && /\.(md|markdown)$/i.test(file.name)).map((file) => file.path);
 }
 
+function decodedUri(uri: string): string {
+  return uri.split('/').map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  }).join('/');
+}
+
+/**
+ * Whether two URIs name the same file. The list holds the file system's
+ * percent-encoded URI ("My%20note.md"), while a path that went through the
+ * router to the editor comes back decoded ("My note.md").
+ */
+export function sameFileUri(a: string, b: string): boolean {
+  return a === b || decodedUri(a) === decodedUri(b);
+}
+
 /** Keep the session's original order and exclude notes that no longer exist. */
 export function remainingSwipePaths(order: readonly string[], files: readonly FileEntry[]): string[] {
   const available = new Set(notePaths(files));

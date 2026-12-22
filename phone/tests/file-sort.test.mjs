@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FILE_SORT_OPTIONS, sortFiles } from '@/lib/file-sort';
+import { FILE_SORT_OPTIONS, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings';
 import { KEYS, setItem } from './fakes/storage.mjs';
 
@@ -54,4 +54,13 @@ test('an invalid stored sort mode falls back to name without losing other settin
   assert.equal(settings.fileSortMode, 'name');
   assert.equal(settings.fontSize, 21);
   assert.deepEqual(names('unknown'), names('name'));
+});
+
+test('a percent-encoded URI and its decoded form name the same file', () => {
+  assert.ok(sameFileUri('file:///v/My%20note.md', 'file:///v/My note.md'));
+  assert.ok(sameFileUri('file:///v/%D0%98%D0%B4%D0%B5%D0%B8.md', 'file:///v/Идеи.md'));
+  assert.ok(sameFileUri('file:///v/100%25.md', 'file:///v/100%.md'));
+  assert.ok(sameFileUri('file:///v/C%23%20notes.md', 'file:///v/C# notes.md'));
+  assert.ok(!sameFileUri('file:///v/My%20note.md', 'file:///v/Other.md'));
+  assert.ok(!sameFileUri('file:///v/sub/My%20note.md', 'file:///v/My note.md'));
 });

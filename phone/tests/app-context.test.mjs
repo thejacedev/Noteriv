@@ -152,3 +152,22 @@ test('incremental metadata refresh reflects a restored snapshot in the browser',
   assert.deepEqual(app.files.map((file) => file.path), [NOTE, other]);
   assert.equal(app.content, 'restored');
 });
+
+test('a note opened under its decoded path keeps one row in the list when it is saved', async () => {
+  const dir = 'file:///data/vaults/Notes/';
+  const encoded = `${dir}My%20note.md`;
+  FS.writeFile(encoded, 'text');
+  await act(async () => { app.setCurrentDir(dir); });
+  await act(async () => { await app.updateSettings({ fileSortMode: 'modified-asc' }); });
+  assert.deepEqual(app.files.map((file) => file.path), [NOTE, encoded]);
+  // The editor gets the path back from the router decoded.
+  await act(async () => { await app.setCurrentFile(`${dir}My note.md`); });
+  await type(' edited');
+  await act(async () => { app.flushFile(); });
+  assert.equal(await FS.readFile(encoded), 'text edited');
+  assert.deepEqual(app.files.map((file) => file.path), [NOTE, encoded]);
+  await act(async () => { await app.setCurrentFile(NOTE); });
+  await type(' too');
+  await act(async () => { app.flushFile(); });
+  assert.deepEqual(app.files.map((file) => file.path), [encoded, NOTE]);
+});

@@ -24,6 +24,7 @@ import BoardView from '@/components/BoardView';
 import { rename as renameFile, listAllMarkdownFiles } from '@/lib/file-system';
 import { lintMarkdown, LintWarning } from '@/lib/markdown-lint';
 import { isBoardContent, isBoardFile } from '@/lib/board-utils';
+import { sameFileUri } from '@/lib/file-sort';
 import { resolveWikiLink } from '@/lib/wiki-links';
 
 export default function EditorScreen() {
@@ -58,7 +59,9 @@ export default function EditorScreen() {
   const isBoard = (!!currentFile && isBoardFile(currentFile)) || isBoardContent(content);
 
   // The provider keeps the order across route replacements and autosaves.
-  const currentIndex = currentFile ? swipeNotePaths.indexOf(currentFile) : -1;
+  // The note's path arrives through the router decoded ("My note.md"), the
+  // list's is percent-encoded ("My%20note.md").
+  const currentIndex = currentFile ? swipeNotePaths.findIndex((notePath) => sameFileUri(notePath, currentFile)) : -1;
 
   const navigateToNote = useCallback(async (notePath: string) => {
     flushFile();
