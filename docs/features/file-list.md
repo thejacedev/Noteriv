@@ -117,7 +117,7 @@ To have this happen on its own, go to Settings > General and switch on **Reveal 
 
 ## Making a Note
 
-Double-click the empty part of the file list, below the last row, to make a new note (since 4.6.0). It is the same as the new-file button: the note goes where **New note location** in Settings > General says.
+Double-click the empty part of the file list, below the last row, to make a new note (since 4.6.0). It is the same as the new-file button: the note goes where **New notes go** in Settings > General says.
 
 ## Opening and Copying a Note
 
