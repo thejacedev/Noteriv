@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 
 import { clock } from './clock.mjs';
 
-/** uri -> { bytes: Buffer, mtimeMs } */
+/** uri -> { bytes: Buffer, mtimeMs, atimeMs } */
 const files = new Map();
 /** Folders made on purpose, so that an empty one exists. Each ends with "/". */
 const folders = new Set();
@@ -20,7 +20,12 @@ const decoded = (uri) => uri.split('/').map((part) => {
   try { return decodeURIComponent(part); } catch { return part; }
 }).join('/');
 const stored = (uri) => (files.has(uri) ? uri : [...files.keys()].find((key) => decoded(key) === decoded(uri)) ?? uri);
-const put = (uri, bytes) => files.set(uri, { bytes: Buffer.from(bytes), mtimeMs: clock.tick() });
+// The access time is set when a file is made and kept after, as on a phone,
+// whose app storage is mounted with noatime.
+const put = (uri, bytes) => {
+  const now = clock.tick();
+  files.set(uri, { bytes: Buffer.from(bytes), mtimeMs: now, atimeMs: files.get(uri)?.atimeMs ?? now });
+};
 
 export function reset() {
   files.clear();
@@ -177,6 +182,12 @@ export function trashFile(filePath, vaultPath) {
 }
 
 // ── For tests only ──
+
+/** A file's access time, by its path on the device: what the module in modules/noteriv-file-times reads. */
+export function accessTimeOf(path) {
+  for (const [uri, file] of files) if (decoded(uri).replace(/^file:\/\//, '') === path) return file.atimeMs;
+  return undefined;
+}
 
 /** A file's bytes, or null. */
 export function bytesOf(fileUri) {

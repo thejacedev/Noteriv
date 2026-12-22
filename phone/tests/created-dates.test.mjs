@@ -6,6 +6,7 @@ import { beforeEach, test } from 'node:test';
 
 import * as FS from './fakes/file-system.mjs';
 import { clock } from './fakes/clock.mjs';
+import { device } from './fakes/file-times-native.mjs';
 
 const {
   beforeNoteSave, createdProperty, dateFolder, forgetCreatedDates, loadCreatedDates, parsePropertyDate, withCreatedDates,
@@ -20,6 +21,7 @@ const names = (entries, mode) => sortFiles(entries, mode).map((entry) => entry.n
 beforeEach(() => {
   FS.reset();
   forgetCreatedDates();
+  device.hasModule = true;
 });
 
 test('property values that are dates, in the forms notes have them', () => {
@@ -82,6 +84,68 @@ test('a note seen for the first time takes its created property, and other files
   FS.writeFile(uri('Later.md'), '---\ncreated: 2001-01-01\n---\ntext');
   await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
   assert.equal(dates.get(uri('Later.md')), later);
+});
+
+test('a note edited before the app first sees it gets the time its file was made, from the access time', async () => {
+  FS.writeFile(uri('Old.md'), 'one');
+  const made = FS.readFileEntry(uri('Old.md')).modifiedAt;
+  clock.advance(60_000);
+  FS.writeFile(uri('Newer.md'), 'two');
+  clock.advance(60_000);
+  FS.writeFile(uri('Old.md'), 'one, edited');
+  const listed = FS.readDir(VAULT, true);
+  // What Android gives as the creation time is the modification time.
+  assert.deepEqual(names(listed, 'created-desc'), ['Old.md', 'Newer.md']);
+
+  const dates = await loadCreatedDates(VAULT);
+  await dateFolder(dates, VAULT, listed);
+  assert.equal(dates.get(uri('Old.md')), made);
+  assert.deepEqual(names(withCreatedDates(dates, listed), 'created-desc'), ['Newer.md', 'Old.md']);
+  assert.deepEqual(names(withCreatedDates(dates, listed), 'modified-desc'), ['Old.md', 'Newer.md']);
+});
+
+test('a date later than one of the file\'s times moves back to it, once a session', async () => {
+  FS.writeFile(uri('Old.md'), 'one');
+  const made = FS.readFileEntry(uri('Old.md')).modifiedAt;
+  clock.advance(60_000);
+  FS.writeFile(uri('Old.md'), 'one, edited');
+  // A date taken from the last edit, as a phone without access times takes it.
+  FS.writeFile(RECORD, JSON.stringify({ version: 1, dates: { 'Old.md': made + 60_001 } }));
+  const dates = await loadCreatedDates(VAULT);
+  assert.equal(await dateFolder(dates, VAULT, FS.readDir(VAULT, true)), true);
+  assert.equal(dates.get(uri('Old.md')), made);
+  assert.equal(JSON.parse(await FS.readFile(RECORD)).dates['Old.md'], made);
+  assert.equal(await dateFolder(dates, VAULT, FS.readDir(VAULT, true)), false);
+});
+
+test('a created property later than the file\'s own times does not win over them', async () => {
+  FS.writeFile(uri('Stamped later.md'), '---\ncreated: 2099-01-01\n---\n');
+  const dates = await loadCreatedDates(VAULT);
+  await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
+  assert.equal(dates.get(uri('Stamped later.md')), FS.readFileEntry(uri('Stamped later.md')).modifiedAt);
+});
+
+test('without access times, as on an iPhone, a note gets the earlier of its creation and modification times', async () => {
+  device.hasModule = false;
+  FS.writeFile(uri('Old.md'), 'one');
+  clock.advance(60_000);
+  FS.writeFile(uri('Old.md'), 'one, edited');
+  const edited = FS.readFileEntry(uri('Old.md')).modifiedAt;
+  const dates = await loadCreatedDates(VAULT);
+  await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
+  assert.equal(dates.get(uri('Old.md')), edited);
+});
+
+test('a file that sync downloaded again is as new as the download', async () => {
+  FS.writeFile(uri('Synced.md'), 'one');
+  clock.advance(60_000);
+  // Sync writes the download beside the note and puts it in the note's place.
+  FS.writeBytes(`${VAULT}.noteriv/download.part`, new TextEncoder().encode('two'));
+  const downloaded = FS.statFile(`${VAULT}.noteriv/download.part`).mtimeMs;
+  FS.replaceFile(`${VAULT}.noteriv/download.part`, uri('Synced.md'));
+  const dates = await loadCreatedDates(VAULT);
+  await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
+  assert.equal(dates.get(uri('Synced.md')), downloaded);
 });
 
 test('renaming a note or a folder takes the dates along', async () => {

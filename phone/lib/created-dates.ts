@@ -8,19 +8,23 @@
  * in `.noteriv/created.json` in the vault. Sync leaves that file alone, so
  * the record is this phone's own.
  *
- * A file gets its date the first time the app sees it: when its folder is
- * listed, or when the editor is about to save it. The date is the note's
- * `created` property when it has one (Noteriv on a computer fills it in with
- * "Fill in created and modified"), and otherwise the earlier of the file's
- * creation and modification times at that moment. A note made in the app is
- * seen as it is made, so its date is when it was made. A note that was in the
- * vault before, or that came by sync, gets the earliest date the phone has
- * for it then. Edits do not change a date, and a rename in the app takes it
- * along.
+ * A file's date is the earliest time the app has seen for it. The first
+ * time the app sees a file (its folder is listed, or the editor is about to
+ * save it) that is the earliest of the note's `created` property, which
+ * Noteriv on a computer fills in with "Fill in created and modified", and
+ * the file's creation, modification and access times. On Android the access
+ * time is when the file was made: the storage apps keep their files in does
+ * not update it (see modules/noteriv-file-times). So a note gets the moment
+ * it was made, unless its file was replaced since, as when sync downloads it
+ * again. Once a session the file's times are looked at again, and a date
+ * later than one of them moves back to it: a file cannot be younger than
+ * a time it already had. Edits only make a file's times later, so they do
+ * not change its date, and a rename in the app takes the date along.
  */
 
 import * as FS from '@/lib/file-system';
 import { displayPath } from '@/lib/display-path';
+import { accessTime } from '@/lib/file-times-native';
 import { readProperties } from '@/lib/properties';
 import type { FileEntry } from '@/types';
 
@@ -30,10 +34,15 @@ function known(value: number | undefined): number | undefined {
   return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-/** The earlier of two times, leaving out one that is not known. */
-function earliest(a?: number, b?: number): number | undefined {
-  const times = [known(a), known(b)].filter((t): t is number => t !== undefined);
+/** The earliest of some times, leaving out those that are not known. */
+function earliest(...values: (number | undefined)[]): number | undefined {
+  const times = values.map(known).filter((t): t is number => t !== undefined);
   return times.length > 0 ? Math.min(...times) : undefined;
+}
+
+/** The earliest time the device has for a file: its creation, modification or access time. */
+function earliestFileTime(uri: string, entry: { createdAt?: number; modifiedAt?: number }): number | undefined {
+  return earliest(entry.createdAt, entry.modifiedAt, accessTime(displayPath(uri).replace(/^file:\/\//, '')));
 }
 
 const PROPERTY_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
@@ -95,6 +104,8 @@ function parseRecord(text: string | null): Map<string, number> {
 
 export class CreatedDates {
   private changed = false;
+  /** Files whose times were looked at since the app started. */
+  private readonly checked = new Set<string>();
   /** The vault's folder, decoded, with a "/" at the end. */
   private readonly base: string;
 
@@ -131,14 +142,28 @@ export class CreatedDates {
     return key !== null && !this.dates.has(key);
   }
 
-  /** Give a file a date, unless it has one already. */
+  /** A time the file already existed at: its date becomes that time, if it has none or a later one. */
   see(uri: string, when: number | undefined): boolean {
     const key = this.key(uri);
     const time = known(when);
-    if (key === null || time === undefined || this.dates.has(key)) return false;
+    if (key === null || time === undefined) return false;
+    const current = this.dates.get(key);
+    if (current !== undefined && current <= time) return false;
     this.dates.set(key, time);
     this.changed = true;
     return true;
+  }
+
+  /**
+   * Look at a listed file's times. A file without a date gets one, and once
+   * a session a date later than one of the file's times moves back to it.
+   * True when the date changed.
+   */
+  look(entry: FileEntry): boolean {
+    const key = this.key(entry.path);
+    if (key === null || (this.dates.has(key) && this.checked.has(key))) return false;
+    this.checked.add(key);
+    return this.see(entry.path, earliestFileTime(entry.path, entry));
   }
 
   /** A file or folder renamed in the app: its dates go with it to the new name. */
@@ -240,15 +265,19 @@ export function withCreatedDates(dates: CreatedDates, entries: readonly FileEntr
 
 /**
  * A folder was just listed, with the file system's times: files the record
- * does not have yet get their dates, and files gone from the folder lose
- * theirs. Returns whether the record changed.
+ * does not have yet get their dates, dates later than a file's times move
+ * back, and files gone from the folder lose theirs. Returns whether the
+ * record changed.
  */
 export async function dateFolder(dates: CreatedDates, dirUri: string, entries: readonly FileEntry[]): Promise<boolean> {
   dates.forgetMissing(dirUri, entries);
   for (const entry of entries) {
-    if (entry.isDirectory || !dates.unseen(entry.path)) continue;
-    const text = isNote(entry.name) ? await FS.readFile(entry.path) : null;
-    dates.see(entry.path, (text ? createdProperty(text) : undefined) ?? earliest(entry.createdAt, entry.modifiedAt));
+    if (entry.isDirectory) continue;
+    if (dates.unseen(entry.path) && isNote(entry.name)) {
+      const text = await FS.readFile(entry.path);
+      if (text) dates.see(entry.path, createdProperty(text));
+    }
+    dates.look(entry);
   }
   return dates.save();
 }
@@ -261,6 +290,6 @@ export async function dateFolder(dates: CreatedDates, dirUri: string, entries: r
 export function beforeNoteSave(dates: CreatedDates | undefined, uri: string, text: string): void {
   if (!dates || !dates.unseen(uri)) return;
   const entry = FS.readFileEntry(uri);
-  const when = createdProperty(text) ?? (entry ? earliest(entry.createdAt, entry.modifiedAt) : Date.now());
+  const when = earliest(createdProperty(text), entry ? earliestFileTime(uri, entry) : Date.now());
   if (dates.see(uri, when)) dates.save();
 }
