@@ -1,13 +1,14 @@
 import { GitProvider } from '@/types';
+import { CommitTimes, historyOf, inTime, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
 import { getItem, KEYS } from '@/lib/storage';
 import {
   conflictCopyPath,
   contentHash,
-  loadSyncBase,
+  loadSyncState,
   pullAction,
-  saveSyncBase,
+  saveSyncState,
   shouldDeleteLocal,
   vaultFileUri,
   vaultRelativePath,
@@ -279,6 +280,92 @@ async function writeRemoteFile(remote: Remote, token: string, ref: string, path:
   if (!response.ok) throw new Error(`Failed to write file ${path}: ${await refusal(remote, response)}`);
 }
 
+/**
+ * What Gitea or Forgejo says about the commits of a file (see HistoryAnswer
+ * in lib/commit-times.ts). Asked about one file, the commits API gives pages
+ * of its own size (the server's CommitsRangeSize, 50 unless changed)
+ * whatever `limit` says, newest first, and X-Total-Count counts all of the
+ * file's commits. So the oldest commit is the last one on the page that
+ * count ends on, and two requests give any file's dates. A path with no
+ * commits is 404. Seen on gitea.com (Gitea 29.0) and Codeberg (Forgejo 17)
+ * on 2026-12-22. A file's history starts again where it was renamed.
+ */
+async function giteaFileHistory(remote: Remote, token: string, ref: string, path: string): Promise<HistoryAnswer> {
+  const page = (n: number) => inTime(async (signal) => {
+    const query = `sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&limit=50&page=${n}&stat=false&verification=false&files=false`;
+    const response = await api(remote, `/repos/${remote.project}/commits?${query}`, token, { signal });
+    if (!response.ok) return { status: response.status, total: 0, dates: [] };
+    const commits: { commit?: { author?: { date?: string } } }[] = await response.json();
+    return { status: response.status, total: Number(response.headers.get('X-Total-Count')), dates: commits.map((item) => item.commit?.author?.date) };
+  });
+  try {
+    const newest = await page(1);
+    if (newest.status === 404) return NO_COMMITS;
+    if (newest.status !== 200) return null;
+    if (newest.dates.length === 0) return NO_COMMITS;
+    // All of them are on this page (or the server does not count them): its last is the oldest.
+    if (!(newest.total > newest.dates.length)) return historyOf(newest.dates) ?? NO_COMMITS;
+    const oldest = await page(Math.ceil(newest.total / newest.dates.length));
+    if (oldest.status !== 200 || oldest.dates.length === 0) return null;
+    return historyOf([...newest.dates, ...oldest.dates]) ?? NO_COMMITS;
+  } catch {
+    return null;
+  }
+}
+
+/** Pages of a file's commits read from GitLab at most; a file with more takes its first date from the oldest one read. */
+const GITLAB_HISTORY_PAGES = 10;
+
+/**
+ * What GitLab says about the commits of a file (see HistoryAnswer in
+ * lib/commit-times.ts). GitLab does not say how many commits a file has, so
+ * its history is read a page of 100 at a time, newest first, until
+ * X-Next-Page comes back empty (seen on gitlab.com on 2026-12-23). Most
+ * notes have fewer than 100 commits and take one request. A path with no
+ * commits gives an empty page. A file's history starts again where it was
+ * renamed.
+ */
+async function gitlabFileHistory(remote: Remote, token: string, ref: string, path: string): Promise<HistoryAnswer> {
+  let sofar: FileHistory | null = null;
+  try {
+    for (let page = 1; page <= GITLAB_HISTORY_PAGES; page++) {
+      const query = `ref_name=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=100&page=${page}`;
+      const { response, commits } = await inTime(async (signal) => {
+        const response = await api(remote, `${repositoryPath(remote)}/repository/commits?${query}`, token, { signal });
+        return { response, commits: response.ok ? ((await response.json()) as { authored_date?: string }[]) : [] };
+      });
+      if (!response.ok) return null;
+      const dates = historyOf(commits.map((item) => item.authored_date));
+      // Newest first: the first page has the last change, the last page the first.
+      sofar = sofar && dates ? { last: sofar.last, first: dates.first } : sofar ?? dates;
+      if (commits.length < 100 || response.headers.get('X-Next-Page') === '') break;
+    }
+  } catch {
+    return null;
+  }
+  return sofar ?? NO_COMMITS;
+}
+
+/** After this many files in a row the server did not answer for, the rest wait for a later sync. */
+const HISTORY_FAILURES = 5;
+
+/** What the server says about the commits of some files, a few files at a time. */
+async function fileHistories(remote: Remote, token: string, ref: string, paths: string[]): Promise<Map<string, HistoryAnswer>> {
+  const answers = new Map<string, HistoryAnswer>();
+  const queue = [...paths];
+  let failures = 0;
+  const worker = async () => {
+    for (let path = queue.shift(); path !== undefined && failures < HISTORY_FAILURES; path = queue.shift()) {
+      const answer = remote.provider === 'gitlab' ? await gitlabFileHistory(remote, token, ref, path) : await giteaFileHistory(remote, token, ref, path);
+      failures = answer === null ? failures + 1 : 0;
+      answers.set(path, answer);
+    }
+  };
+  // A few at a time: a first sync writes every note.
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return answers;
+}
+
 export type RemoteCheck = { ok: true; branch: string } | { ok: false; problem: string };
 
 /**
@@ -342,7 +429,8 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
-    const base = await loadSyncBase(vaultPath, remoteUrl, branchName);
+    const state = await loadSyncState(vaultPath, remoteUrl, branchName);
+    const base = state.files;
     const listed = await listFiles(remote, token, ref);
     // A repository with no commits has nothing to give and has deleted nothing:
     // leave every local note alone and let push fill it.
@@ -359,11 +447,14 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         result.pulled++;
       }
     }
+    const times = CommitTimes.of(vaultPath, state);
     for (const file of files) {
       try {
         const remoteFile = await readRemoteFile(remote, token, ref, file.path);
         const localPath = vaultFileUri(vaultPath, file.path);
-        switch (pullAction(await FS.readFile(localPath), remoteFile.content, base[file.path])) {
+        const known = base[file.path];
+        const action = pullAction(await FS.readFile(localPath), remoteFile.content, known);
+        switch (action) {
           case 'skip':
             base[file.path] = contentHash(remoteFile.content);
             break;
@@ -383,9 +474,14 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
             break;
           }
         }
+        times?.pulled(file.path, action, known !== base[file.path]);
       } catch (error) { result.errors.push(`Pull ${file.path}: ${error instanceof Error ? error.message : String(error)}`); }
     }
-    saveSyncBase(vaultPath, remoteUrl, branchName, base);
+    // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
+    const save = () => saveSyncState(vaultPath, remoteUrl, branchName, state);
+    save();
+    const dated = await times?.give((paths) => fileHistories(remote, token, ref, paths), save);
+    if (dated) result.dated = dated;
   } catch (error) { result.errors.push(`Pull failed: ${error instanceof Error ? error.message : String(error)}`); }
   return result;
 }
@@ -397,7 +493,8 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
-    const base = await loadSyncBase(vaultPath, remoteUrl, branchName);
+    const state = await loadSyncState(vaultPath, remoteUrl, branchName);
+    const base = state.files;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
     for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
       const path = vaultRelativePath(vaultPath, file.filePath);
@@ -415,7 +512,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
         result.pushed++;
       } catch (error) { result.errors.push(`Push ${path}: ${error instanceof Error ? error.message : String(error)}`); }
     }
-    saveSyncBase(vaultPath, remoteUrl, branchName, base);
+    saveSyncState(vaultPath, remoteUrl, branchName, state);
   } catch (error) { result.errors.push(`Push failed: ${error instanceof Error ? error.message : String(error)}`); }
   return result;
 }
@@ -423,7 +520,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
 export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider): Promise<SyncResult> {
   const pulled = await pull(vaultPath, token, remote, branch, hint);
   const pushed = await push(vaultPath, token, remote, branch, hint);
-  return { pulled: pulled.pulled, pushed: pushed.pushed, errors: [...pulled.errors, ...pushed.errors] };
+  return { pulled: pulled.pulled, pushed: pushed.pushed, errors: [...pulled.errors, ...pushed.errors], ...(pulled.dated ? { dated: pulled.dated } : {}) };
 }
 
 export async function freshClone(vaultPath: string, token: string, remoteUrl: string, branch?: string, hint?: SyncProvider): Promise<SyncResult> {

@@ -110,6 +110,7 @@ The pull operation downloads files from GitHub to the local vault:
 4. **Compare with local**: For each remote file, checks if a local copy exists. If the local copy matches the remote content, it is skipped.
 5. **Download changed files**: For files that are new or modified, calls `GET /repos/:owner/:repo/contents/:path` to retrieve the file content (base64-encoded), decodes it, and writes it to the local filesystem.
 6. **Delete removed files**: Local files that no longer exist on the remote (excluding `.noteriv/` and `.trash/`) are deleted from the device.
+7. **Date the downloaded files**: On Android, files written in step 5, and files still waiting for their dates, get the dates of their commits. See [File Dates](#file-dates).
 
 ### Push
 
@@ -143,6 +144,7 @@ The "Fresh Clone" button in sync settings performs a destructive re-download of 
 
 1. **Delete all local files**: Every file and directory in the vault is deleted, except `.noteriv/` (configuration) and `.trash/` (soft-deleted files).
 2. **Download everything**: All files from the remote repository (not just Markdown -- everything) are downloaded and written to the vault directory.
+3. **Date them**: On Android, each file gets the dates of its commits. See [File Dates](#file-dates).
 
 Fresh Clone is useful when:
 
@@ -151,6 +153,25 @@ Fresh Clone is useful when:
 - You accidentally deleted files locally and want to restore from the remote.
 
 This operation is irreversible for local-only files. Any files that exist locally but not on the remote will be permanently deleted. The UI shows a confirmation dialog before proceeding.
+
+## File Dates
+
+A file the app downloads is new to the phone, so without more it would look made and changed at the moment of the download, and after a Fresh Clone every note would have the same date in the **Modified** and **Created** sort orders. On Android the app gives each file it writes from the remote, in a pull or a Fresh Clone, the times of its commits instead:
+
+- its **modified** time becomes the date of the last commit that changed it, unless it is older on the phone, or the note was edited on the phone after sync wrote it;
+- the time it was **made** becomes the date of the first commit that has it, unless the file is older on the phone. The **Created** orders take this time (see [Created Dates](../mobile/features.md#created-dates)).
+
+A time is only ever moved earlier, so a note made on the phone keeps its own times, which are a little earlier than the commits that uploaded it. A note edited while sync asks for its dates keeps the time of the edit as its modified time.
+
+The dates are author dates, so a rebase keeps them. They are taken in the order of the commits: the newest commit gives the modified time and the oldest the time it was made, so a commit made on a computer with a wrong clock somewhere in between does not move them. Dates before 1970 or more than a day in the future are skipped. A note's history starts at the commit that gave it its current name, so a renamed note gets the date of the rename. From GitHub and GitLab, a file with more than 1,000 commits gets the oldest date among its last 1,000.
+
+From GitHub the dates come from the GraphQL API, one request for every 20 files, and more for files with over 100 commits. From Gitea and Forgejo they come from the commits API, one request for each file, and two for a file with more than 50 commits. From GitLab they come from the commits API too, one request for every 100 commits of a file, so one for most notes. On iOS no dates are asked for, and files keep the time they were downloaded.
+
+Files wait for their dates in a list kept in `.noteriv/sync-state.json`, beside the record of what was last synced, and saved with it before the server is asked. A file leaves the list once the server has given its whole history, or said it has no commits, or once it is gone from the phone. A file the server could not answer for stays on the list without any of its dates, and is asked about again on a later sync: after 15 minutes, then twice as long each time, up to once a day. A request that gets no answer in 30 seconds counts as failed. Files are asked about 20 at a time, and each 20 get their dates and leave the list before the next are asked about; one sync asks about 200 files at most, and the next syncs go on with the rest. So the first sync of a large vault still ends soon, the dates show as they come, and a failed request, or the app being closed in the middle of a sync, loses no dates.
+
+Notes that an earlier version of the app downloaded have the time of the download. On the first sync with a remote and branch that keeps the list, every note already in step with the remote goes on it. So does a note with changes of its own that are not pushed yet, or in conflict, which gets only the date of its first commit.
+
+If the vault also syncs with WebDAV, that sync sees that only the times of these notes changed, and does not upload them again.
 
 ## SHA Caching
 
@@ -184,6 +205,7 @@ The GitHub API has rate limits:
 
 - **Authenticated requests**: 5,000 per hour.
 - **Contents API**: Each file download or upload counts as one request.
+- **GraphQL API**: The [file dates](#file-dates) take one request per 20 files waiting for their dates, for at most 200 files a sync. GraphQL has a limit of its own, 5,000 points per hour, and each of these requests costs about one point.
 
 For a vault with 500 Markdown files, a full sync cycle makes roughly 500-1,000 API requests (tree fetch, content checks, uploads). With the default 5-second interval, this can approach the rate limit if every file changes on every cycle. In practice, most cycles transfer only a few files, so rate limits are rarely hit.
 

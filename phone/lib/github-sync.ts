@@ -1,10 +1,12 @@
+import { CommitTimes, historyOf, inTime, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import {
   conflictCopyPath,
   contentHash,
-  loadSyncBase,
+  loadSyncState,
   pullAction,
-  saveSyncBase,
+  saveSyncState,
+  type SyncState,
   shouldDeleteLocal,
   vaultFileUri,
   vaultRelativePath,
@@ -16,6 +18,8 @@ export interface SyncResult {
   pulled: number;
   pushed: number;
   errors: string[];
+  /** Files already on the phone, not written by this sync, that were given the dates of their commits (see lib/commit-times.ts). */
+  dated?: number;
 }
 
 interface GitHubTreeItem {
@@ -203,6 +207,99 @@ async function putFileContent(
   return { sha: data.content?.sha ?? '' };
 }
 
+// --- Commit dates ---
+
+interface HistoryConnection {
+  nodes: { authoredDate: string }[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+}
+
+const HISTORY_FILES_PER_QUERY = 20;
+const HISTORY_PAGE = 100;
+const HISTORY_PAGES = 10;
+
+/** One page of commits for each of some files, or null when the request fails. */
+async function historyPage(
+  owner: string,
+  repo: string,
+  ref: string,
+  files: { path: string; after: string | null }[],
+  token: string
+): Promise<Record<string, HistoryConnection | null> | null> {
+  const variables: Record<string, string | null> = { owner, name: repo, ref };
+  const params = ['$owner: String!', '$name: String!', '$ref: String!'];
+  const fields = files.map((file, n) => {
+    variables[`p${n}`] = file.path;
+    variables[`a${n}`] = file.after;
+    params.push(`$p${n}: String!`, `$a${n}: String`);
+    return `f${n}: history(first: ${HISTORY_PAGE}, path: $p${n}, after: $a${n}) { nodes { authoredDate } pageInfo { hasNextPage endCursor } }`;
+  });
+  const query = `query(${params.join(', ')}) { repository(owner: $owner, name: $name) { object(expression: $ref) { ... on Commit { ${fields.join(' ')} } } } }`;
+  try {
+    return await inTime(async (signal) => {
+      const res = await ghFetch('/graphql', token, { method: 'POST', body: JSON.stringify({ query, variables }), signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.data?.repository?.object ?? null;
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** After this many requests for dates in a row fail, the rest wait for a later sync. */
+const HISTORY_FAILURES = 3;
+
+/**
+ * What GitHub says about the commits of some files on a branch (see
+ * HistoryAnswer in lib/commit-times.ts). The dates come from its GraphQL
+ * API, which answers for many files in one request where the REST API takes
+ * a request a file. They are author dates, when a change was written, which
+ * a rebase keeps. A file's history starts again where it was renamed. A file
+ * with more commits than HISTORY_PAGES hold takes its first date from the
+ * oldest one read.
+ */
+async function fileHistories(
+  owner: string,
+  repo: string,
+  ref: string,
+  paths: string[],
+  token: string
+): Promise<Map<string, HistoryAnswer>> {
+  const answers = new Map<string, HistoryAnswer>();
+  const read = new Map<string, FileHistory>();
+  let failures = 0;
+  let pending = paths.map((path) => ({ path, after: null as string | null }));
+  for (let page = 0; page < HISTORY_PAGES && pending.length > 0; page++) {
+    const more: typeof pending = [];
+    for (let i = 0; i < pending.length; i += HISTORY_FILES_PER_QUERY) {
+      const files = pending.slice(i, i + HISTORY_FILES_PER_QUERY);
+      const answer = failures < HISTORY_FAILURES ? await historyPage(owner, repo, ref, files, token) : null;
+      failures = answer ? 0 : failures + 1;
+      files.forEach((file, n) => {
+        const history = answer?.[`f${n}`];
+        if (!history) {
+          answers.set(file.path, null);
+          return;
+        }
+        // Newest first: the first page has the last change, the last page the first.
+        const dates = historyOf(history.nodes.map((node) => node.authoredDate));
+        const seen = read.get(file.path);
+        const sofar = seen && dates ? { last: seen.last, first: dates.first } : seen ?? dates;
+        if (sofar) read.set(file.path, sofar);
+        if (history.pageInfo.hasNextPage && history.pageInfo.endCursor) {
+          more.push({ path: file.path, after: history.pageInfo.endCursor });
+        } else {
+          answers.set(file.path, sofar ?? NO_COMMITS);
+        }
+      });
+    }
+    pending = more;
+  }
+  for (const file of pending) answers.set(file.path, read.get(file.path) ?? NO_COMMITS);
+  return answers;
+}
+
 // --- Helpers ---
 
 function isMarkdownFile(path: string): boolean {
@@ -237,7 +334,8 @@ export async function pull(
   try {
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
     const tree = await getTree(owner, repo, branchName, token);
-    const base = await loadSyncBase(vaultPath, remote, branch);
+    const state = await loadSyncState(vaultPath, remote, branch);
+    const base = state.files;
 
     // Filter to markdown files only, skip .noteriv/
     const remoteFiles = tree.filter(
@@ -269,14 +367,17 @@ export async function pull(
     }
 
     // Download each file
+    const times = CommitTimes.of(vaultPath, state);
     for (const item of remoteFiles) {
       try {
         const localPath = vaultFileUri(vaultPath, item.path);
         const localContent = await FS.readFile(localPath);
         const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
         const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
+        const known = base[item.path];
+        const action = pullAction(localContent, remoteContent, known);
 
-        switch (pullAction(localContent, remoteContent, base[item.path])) {
+        switch (action) {
           case 'skip':
             base[item.path] = contentHash(remoteContent);
             break;
@@ -298,6 +399,7 @@ export async function pull(
             break;
           }
         }
+        times?.pulled(item.path, action, known !== base[item.path]);
       } catch (err) {
         result.errors.push(
           `Pull ${item.path}: ${err instanceof Error ? err.message : String(err)}`
@@ -305,7 +407,11 @@ export async function pull(
       }
     }
 
-    saveSyncBase(vaultPath, remote, branch, base);
+    // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
+    const save = () => saveSyncState(vaultPath, remote, branch, state);
+    save();
+    const dated = await times?.give((paths) => fileHistories(owner, repo, branchName, paths, token), save);
+    if (dated) result.dated = dated;
   } catch (err) {
     result.errors.push(
       `Pull failed: ${err instanceof Error ? err.message : String(err)}`
@@ -333,7 +439,8 @@ export async function push(
 
   try {
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
-    const base = await loadSyncBase(vaultPath, remote, branch);
+    const state = await loadSyncState(vaultPath, remote, branch);
+    const base = state.files;
 
     // Get the remote tree to know current shas
     const tree = await getTree(owner, repo, branchName, token);
@@ -423,7 +530,7 @@ export async function push(
       }
     }
 
-    saveSyncBase(vaultPath, remote, branch, base);
+    saveSyncState(vaultPath, remote, branch, state);
   } catch (err) {
     result.errors.push(
       `Push failed: ${err instanceof Error ? err.message : String(err)}`
@@ -484,7 +591,9 @@ export async function freshClone(
         !shouldSkipPath(item.path)
     );
     console.log('[FreshClone] Remote files to download:', remoteFiles.length);
-    const clonedBase: Record<string, string> = {};
+    const state: SyncState = { files: {} };
+    const clonedBase = state.files;
+    const times = CommitTimes.of(vaultPath, state);
 
     for (const item of remoteFiles) {
       try {
@@ -495,6 +604,7 @@ export async function freshClone(
         const ok = FS.writeFile(localPath, remoteContent);
         console.log('[FreshClone] Write result:', ok);
         shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
+        if (ok) times?.wrote(item.path);
         if (ok && isMarkdownFile(item.path)) clonedBase[item.path] = contentHash(remoteContent);
         result.pulled++;
       } catch (err) {
@@ -504,7 +614,9 @@ export async function freshClone(
         );
       }
     }
-    saveSyncBase(vaultPath, remote, branch, clonedBase);
+    const save = () => saveSyncState(vaultPath, remote, branch, state);
+    save();
+    await times?.give((paths) => fileHistories(owner, repo, branchName, paths, token), save);
     console.log('[FreshClone] Done. Pulled:', result.pulled, 'Errors:', result.errors.length);
   } catch (err) {
     result.errors.push(
@@ -530,5 +642,6 @@ export async function sync(
     pulled: pullResult.pulled,
     pushed: pushResult.pushed,
     errors: [...pullResult.errors, ...pushResult.errors],
+    ...(pullResult.dated ? { dated: pullResult.dated } : {}),
   };
 }

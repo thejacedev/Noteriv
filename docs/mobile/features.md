@@ -9,13 +9,14 @@ This page walks through every feature available in the Noteriv mobile app, with 
 
 ## File Browser
 
-Tap the sort button above the notes list to sort by name, by last modified date or by created date (since 1.5.0; up to 1.4.0 the list is sorted by name only). Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order).
+Tap the sort button above the notes list to sort by name, by last modified date or by created date (since 1.5.0; up to 1.4.0 the list is sorted by name only). Each option has ascending and descending orders. Your choice is remembered across app restarts and applies to swipe navigation as well. See [Swipe Navigation](./swipe-navigation.md#sort-order). On Android, notes downloaded by Git sync have the date of their last commit as their modified date (see [File Dates](../sync/mobile-sync.md#file-dates)).
 
 ### Created Dates
 
 Android does not give an app the date a file was made: asked for it, it gives the date the file was last changed. So the app keeps the created dates itself, in the file `.noteriv/created.json` in the vault.
 
 - **A note's date is the earliest time the phone has for it.** The app looks at a note when its folder is shown in the list, or when you save it in the editor. A note you make in the app gets the moment it was made. For a note that was in the vault before, the app takes the earliest of its file's times. On Android that is the moment the file was made: in the storage the app keeps vaults in, a file's last access time is set when the file is made and does not change when the file is read or edited, and the app reads it. A file that sync downloaded again, or that was copied in, is as new as the download or the copy.
+- **A note from a Git remote gets the date of its first commit.** Git sync on Android gives the files it downloads the dates of their commits, so a first sync or a Fresh Clone does not make every note as new as the download. See [File Dates](../sync/mobile-sync.md#file-dates).
 - **A `created` property counts too.** When the app first sees a note, a `created` property earlier than its file's times gives the date, so a note made on another device keeps the date it was made there. Noteriv on the desktop fills in `created` when **Fill in created and modified** is on (see [Properties](../features/properties.md#created-and-modified)). The forms read are a date (`2026-12-16`) and a date and time (`2026-12-16T09:35` or `2026-12-16 09:35`), in the phone's time zone unless the value has one. A property added or changed later does not change the date.
 - **Editing a note does not change its date.** Renaming a note or a folder in the app keeps the dates of the notes in it.
 - **Each device keeps its own dates.** `.noteriv/created.json` is not synced. A note renamed on another device comes back from sync as a new note, with a new date unless it has a `created` property.

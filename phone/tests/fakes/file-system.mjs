@@ -189,6 +189,17 @@ export function accessTimeOf(path) {
   return undefined;
 }
 
+/** Set a file's times, by its path on the device, as the module in modules/noteriv-file-times does. */
+export function setTimesOf(path, { modified, accessed }) {
+  for (const [uri, file] of files) {
+    if (decoded(uri).replace(/^file:\/\//, '') !== path) continue;
+    if (modified !== undefined) file.mtimeMs = modified;
+    if (accessed !== undefined) file.atimeMs = accessed;
+    return true;
+  }
+  return false;
+}
+
 /** A file's bytes, or null. */
 export function bytesOf(fileUri) {
   return files.has(fileUri) ? new Uint8Array(files.get(fileUri).bytes) : null;
