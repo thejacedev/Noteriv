@@ -1,11 +1,15 @@
 import { Buffer } from 'node:buffer';
 
+import { blobSha } from './fakes/git-blob.mjs';
+
 // A GitHub that lives in memory, for what lib/github-sync.ts asks when it
-// pulls and clones: a repository's default branch, its tree, a file's
-// content, and through GraphQL the commits that changed each file. The
-// GraphQL answers have the shape GitHub gave for the same query on
+// syncs and clones: a repository's default branch, its tree, a file's
+// content, writing a file, and through GraphQL the commits that changed each
+// file. The GraphQL answers have the shape GitHub gave for the same query on
 // 2026-12-22: history is newest first, a page at a time, with an opaque
-// endCursor to pass as `after` for the next page.
+// endCursor to pass as `after` for the next page. A file is listed under the
+// sha of its Git blob, and an update must name the sha it replaces, as the
+// REST docs say.
 export function fakeGitHub() {
   const tokens = new Set();
   const repos = new Map();
@@ -16,6 +20,10 @@ export function fakeGitHub() {
   let whileAnswering = () => {};
   /** Requests left without an answer, to be let go at the end of a test. */
   const hung = [];
+  /** Every request but GraphQL's, as "METHOD /path?query". */
+  const requests = [];
+  /** Whether the tree comes cut short, as GitHub gives one of over 100,000 entries. */
+  let truncated = false;
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -51,6 +59,8 @@ export function fakeGitHub() {
     const token = (options.headers?.Authorization ?? '').replace(/^Bearer /, '');
     if (!tokens.has(token)) return json(401, { message: 'Bad credentials' });
     if (url.pathname === '/graphql' && options.method === 'POST') return graphql(options.body);
+    const method = options.method ?? 'GET';
+    requests.push(`${method} ${url.pathname}${url.search}`);
 
     const match = url.pathname.match(/^\/repos\/([^/]+\/[^/]+)(\/.*)?$/);
     const repo = match && repos.get(match[1]);
@@ -61,20 +71,30 @@ export function fakeGitHub() {
     const tree = rest.match(/^\/git\/trees\/([^/]+)$/);
     if (tree) {
       if (decodeURIComponent(tree[1]) !== repo.branch) return json(404, { message: 'Not Found' });
-      return json(200, { tree: [...repo.files.keys()].sort().map((path) => ({ path, type: 'blob', sha: `sha-of-${path}`, mode: '100644' })) });
+      const files = [...repo.files].sort(([a], [b]) => (a < b ? -1 : 1));
+      return json(200, { tree: files.map(([path, text]) => ({ path, type: 'blob', sha: blobSha(text), mode: '100644' })), truncated });
     }
     const contents = rest.match(/^\/contents\/(.+)$/);
-    if (contents && (options.method ?? 'GET') === 'GET') {
-      const path = contents[1].split('/').map(decodeURIComponent).join('/');
+    if (!contents) return json(404, { message: 'Not Found' });
+    const path = contents[1].split('/').map(decodeURIComponent).join('/');
+    if (method === 'GET') {
       if (!repo.files.has(path)) return json(404, { message: 'Not Found' });
       const content = Buffer.from(repo.files.get(path), 'utf8').toString('base64');
-      return json(200, { name: path.split('/').pop(), path, sha: `sha-of-${path}`, size: content.length, content, encoding: 'base64' });
+      return json(200, { name: path.split('/').pop(), path, sha: blobSha(repo.files.get(path)), size: content.length, content, encoding: 'base64' });
     }
-    return json(404, { message: 'Not Found' });
+    if (method !== 'PUT') return json(404, { message: 'Not Found' });
+    const body = JSON.parse(options.body);
+    if (repo.files.has(path) && !body.sha) return json(422, { message: '"sha" wasn\'t supplied.' });
+    if (repo.files.has(path) && body.sha !== blobSha(repo.files.get(path))) return json(409, { message: `${path} does not match ${body.sha}` });
+    const text = Buffer.from(body.content, 'base64').toString('utf8');
+    const created = !repo.files.has(path);
+    repo.files.set(path, text);
+    return json(created ? 201 : 200, { content: { path, sha: blobSha(text) } });
   }
 
   return {
     fetch,
+    requests,
     remote: (name) => `https://github.com/${name}`,
     addToken(token) {
       tokens.add(token);
@@ -85,6 +105,14 @@ export function fakeGitHub() {
       const repo = repoOf(name);
       repo.files.set(path, content);
       repo.history.set(path, [authoredDate, ...(repo.history.get(path) ?? [])]);
+    },
+    /** Give trees cut short from now on. */
+    truncateTrees() {
+      truncated = true;
+    },
+    /** The text of a file, or undefined. */
+    file(name, path) {
+      return repos.get(name)?.files.get(path);
     },
     /** Make every GraphQL request fail, as when GitHub has an outage. */
     breakGraphql() {

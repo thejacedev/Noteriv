@@ -21,12 +21,12 @@
  * said it has none, or once it is gone from the phone. A file the server
  * could not answer for stays, and is asked about again on a later sync:
  * after 15 minutes, then twice as long each time, up to a day. A request
- * that gets no answer in 30 seconds counts as failed. The files are asked
- * about 20 at a time, and each 20 get their dates and leave the list before
- * the next are asked about; one sync asks about 200 at most, and the next
- * ones go on. So a first sync of a large vault still ends soon, its dates
- * show as they come, and neither a failed request nor the app being closed
- * in the middle loses a file's dates.
+ * that gets no answer in time counts as failed (lib/in-time.ts). The files
+ * are asked about 20 at a time, and each 20 get their dates and leave the
+ * list before the next are asked about; one sync asks about 200 at most, and
+ * the next ones go on. So a first sync of a large vault still ends soon,
+ * its dates show as they come, and neither a failed request nor the app
+ * being closed in the middle loses a file's dates.
  *
  * Notes synced by a version of the app that did not do this have the time
  * they were downloaded. When the state has no list yet, as one saved by such
@@ -52,25 +52,7 @@ export const DATING = {
   filesPerBatch: 20,
   /** Files asked about in one sync; the rest are asked about in the next ones. */
   filesPerSync: 200,
-  /** How long a request for commits may take before it counts as failed. */
-  requestTimeout: 30_000,
 };
-
-/**
- * Make a request for commits, given up after DATING.requestTimeout: a
- * connection that never answers would otherwise hold the sync forever.
- */
-export function inTime<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error('The server did not answer in time.'));
-    }, DATING.requestTimeout);
-  });
-  return Promise.race([request(controller.signal), late]).finally(() => clearTimeout(timer));
-}
 
 /** When a file was first and last changed on the remote, by the author dates of its oldest and newest commits. */
 export interface FileHistory {

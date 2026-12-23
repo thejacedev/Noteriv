@@ -24,7 +24,10 @@
 // The commits of one file are what gitlab.com gave on 2026-12-23: newest
 // first, per_page at a time, with X-Next-Page empty on the last page and no
 // count of them; a path with no commits gives an empty list.
+// A file is listed in the tree under the sha of its Git blob, which a raw
+// file carries in X-Gitlab-Blob-Id (gitlab.com, 2026-12-23).
 import { clock } from './fakes/clock.mjs';
+import { blobSha } from './fakes/git-blob.mjs';
 
 export function fakeGitLab(origin = 'https://gitlab.example') {
   const tokens = new Map();
@@ -76,7 +79,7 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
       if (project.commits === 0 || url.searchParams.get('ref') !== project.branch) return json(404, { message: '404 Tree Not Found' });
       const perPage = Number(url.searchParams.get('per_page') ?? 20);
       const page = Number(url.searchParams.get('page') ?? 1);
-      const all = [...project.files.keys()].sort().map((path) => ({ id: `sha-of-${path}`, path, type: 'blob' }));
+      const all = [...project.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, content]) => ({ id: blobSha(content), path, type: 'blob' }));
       return json(200, all.slice((page - 1) * perPage, page * perPage));
     }
 
@@ -94,7 +97,8 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     if (!file) return json(404, { error: '404 Not Found' });
     const path = decodeURIComponent(file[1]);
     if (file[2]) {
-      return project.files.has(path) ? new Response(project.files.get(path), { status: 200 }) : json(404, { message: '404 File Not Found' });
+      if (!project.files.has(path)) return json(404, { message: '404 File Not Found' });
+      return new Response(project.files.get(path), { status: 200, headers: { 'X-Gitlab-Blob-Id': blobSha(project.files.get(path)) } });
     }
     if (method !== 'POST' && method !== 'PUT') return json(405, { message: '405 Method Not Allowed' });
     if (!canWrite) return insufficient();

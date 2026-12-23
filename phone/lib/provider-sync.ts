@@ -1,17 +1,22 @@
 import { GitProvider } from '@/types';
-import { CommitTimes, historyOf, inTime, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
+import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
+import { fetchInTime } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
 import {
+  agree,
   conflictCopyPath,
   contentHash,
+  forget,
   loadSyncState,
   pullAction,
   saveSyncState,
   shouldDeleteLocal,
+  unchangedOnServer,
   vaultFileUri,
   vaultRelativePath,
+  type PullAction,
 } from '@/lib/sync-state';
 
 export type SyncProvider = GitProvider;
@@ -104,7 +109,7 @@ function api(remote: Remote, path: string, token: string, options: RequestInit =
     ? { 'PRIVATE-TOKEN': token, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) }
     : { Authorization: `token ${token}`, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
   const prefix = remote.provider === 'gitlab' ? '/api/v4' : '/api/v1';
-  return fetch(`${remote.baseUrl}${prefix}${path}`, { ...options, headers });
+  return fetchInTime(`${remote.baseUrl}${prefix}${path}`, { ...options, headers });
 }
 
 /** The server's own words for a refusal, when its answer has any. */
@@ -223,6 +228,9 @@ async function missingTree(remote: Remote, token: string, ref: string): Promise<
   throw new Error(`Failed to get repository tree: the repository has no branch "${ref}". Disconnect it and connect it again in Settings, so the app picks up its default branch.`);
 }
 
+/** Pages of a Gitea tree read at most: 100,000 entries. */
+const TREE_PAGES = 100;
+
 /** The files on the remote, or null when the repository has no commits yet. */
 async function listFiles(remote: Remote, token: string, ref: string): Promise<RemoteFile[] | null> {
   if (remote.provider === 'gitlab') {
@@ -237,10 +245,28 @@ async function listFiles(remote: Remote, token: string, ref: string): Promise<Re
     }
     return files;
   }
-  const response = await api(remote, `/repos/${remote.project}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token);
-  if (response.status === 404 || response.status === 400) return missingTree(remote, token, ref);
-  if (!response.ok) throw new Error(`Failed to get repository tree: ${await refusal(remote, response)}`);
-  return ((await response.json()).tree ?? []).filter((item: { type: string }) => item.type === 'blob').map((item: { path: string; sha: string }) => ({ path: item.path, sha: item.sha }));
+  // Gitea and Forgejo give the tree 1000 entries at a time, folders counted,
+  // and say `truncated` while there are more (seen on Gitea 1.27.3 and 28.5
+  // and on Codeberg, Forgejo 17, on 2026-12-23). The app once read only the
+  // first 1000, and the notes after them never reached the phone. The later
+  // pages are asked for by the commit the first one came from, so a commit
+  // made meanwhile cannot shift entries between pages.
+  const files: RemoteFile[] = [];
+  let at = ref;
+  for (let page = 1; page <= TREE_PAGES; page++) {
+    const response = await api(remote, `/repos/${remote.project}/git/trees/${encodeURIComponent(at)}?recursive=1&page=${page}`, token);
+    if (page === 1 && (response.status === 404 || response.status === 400)) return missingTree(remote, token, ref);
+    if (!response.ok) throw new Error(`Failed to get repository tree: ${await refusal(remote, response)}`);
+    const data: { sha?: string; page?: number; truncated?: boolean; tree?: { path: string; type: string; sha: string }[] | null } = await response.json();
+    const items = data.tree ?? [];
+    files.push(...items.filter((item) => item.type === 'blob').map((item) => ({ path: item.path, sha: item.sha })));
+    if (!data.truncated) return files;
+    // A server that gives no more, or the same page again, would never get to the end.
+    if (items.length === 0 || !data.sha || (data.page !== undefined && data.page !== page)) break;
+    at = data.sha;
+  }
+  // Part of the list would read as notes deleted on the server.
+  throw new Error('Failed to get repository tree: the server gave only part of the list of files.');
 }
 
 /** GitLab's files API takes the path as one encoded segment; Gitea's contents API takes it as segments. */
@@ -248,12 +274,14 @@ function encodeFilePath(remote: Remote, path: string): string {
   return remote.provider === 'gitlab' ? encodeURIComponent(path) : path.split('/').map(encodeURIComponent).join('/');
 }
 
+/** A file's text, and the sha of the blob it came from when the server says. */
 async function readRemoteFile(remote: Remote, token: string, ref: string, path: string): Promise<{ content: string; sha?: string }> {
   const encodedPath = encodeFilePath(remote, path);
   if (remote.provider === 'gitlab') {
     const response = await api(remote, `/projects/${encodeURIComponent(remote.project)}/repository/files/${encodedPath}/raw?ref=${encodeURIComponent(ref)}`, token);
     if (!response.ok) throw new Error(`Failed to get file ${path}: ${response.status}`);
-    return { content: await response.text() };
+    // GitLab names the blob in a header (seen on gitlab.com on 2026-12-23).
+    return { content: await response.text(), sha: response.headers.get('X-Gitlab-Blob-Id') ?? undefined };
   }
   const response = await api(remote, `/repos/${remote.project}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`, token);
   if (!response.ok) throw new Error(`Failed to get file ${path}: ${response.status}`);
@@ -261,7 +289,8 @@ async function readRemoteFile(remote: Remote, token: string, ref: string, path: 
   return { content: decodeBase64(data.content), sha: data.sha };
 }
 
-async function writeRemoteFile(remote: Remote, token: string, ref: string, path: string, content: string, sha?: string): Promise<void> {
+/** Writes a file, and gives the sha of the blob it now has when the server says (GitLab does not). */
+async function writeRemoteFile(remote: Remote, token: string, ref: string, path: string, content: string, sha?: string): Promise<string | undefined> {
   const encodedPath = encodeFilePath(remote, path);
   const message = 'Sync from Noteriv Mobile';
   if (remote.provider === 'gitlab') {
@@ -270,7 +299,7 @@ async function writeRemoteFile(remote: Remote, token: string, ref: string, path:
       body: JSON.stringify({ branch: ref, content, commit_message: message, encoding: 'text' }),
     });
     if (!response.ok) throw new Error(`Failed to write file ${path}: ${await refusal(remote, response)}`);
-    return;
+    return undefined;
   }
   // Gitea/Forgejo create with POST and update with PUT (which requires the sha).
   const response = await api(remote, `/repos/${remote.project}/contents/${encodedPath}`, token, {
@@ -278,6 +307,8 @@ async function writeRemoteFile(remote: Remote, token: string, ref: string, path:
     body: JSON.stringify({ branch: ref, content: encodeBase64(content), message, ...(sha ? { sha } : {}) }),
   });
   if (!response.ok) throw new Error(`Failed to write file ${path}: ${await refusal(remote, response)}`);
+  const written: { content?: { sha?: unknown } } | null = await response.json().catch(() => null);
+  return typeof written?.content?.sha === 'string' ? written.content.sha : undefined;
 }
 
 /**
@@ -291,13 +322,13 @@ async function writeRemoteFile(remote: Remote, token: string, ref: string, path:
  * on 2026-12-22. A file's history starts again where it was renamed.
  */
 async function giteaFileHistory(remote: Remote, token: string, ref: string, path: string): Promise<HistoryAnswer> {
-  const page = (n: number) => inTime(async (signal) => {
+  const page = async (n: number) => {
     const query = `sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&limit=50&page=${n}&stat=false&verification=false&files=false`;
-    const response = await api(remote, `/repos/${remote.project}/commits?${query}`, token, { signal });
+    const response = await api(remote, `/repos/${remote.project}/commits?${query}`, token);
     if (!response.ok) return { status: response.status, total: 0, dates: [] };
     const commits: { commit?: { author?: { date?: string } } }[] = await response.json();
     return { status: response.status, total: Number(response.headers.get('X-Total-Count')), dates: commits.map((item) => item.commit?.author?.date) };
-  });
+  };
   try {
     const newest = await page(1);
     if (newest.status === 404) return NO_COMMITS;
@@ -330,11 +361,9 @@ async function gitlabFileHistory(remote: Remote, token: string, ref: string, pat
   try {
     for (let page = 1; page <= GITLAB_HISTORY_PAGES; page++) {
       const query = `ref_name=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=100&page=${page}`;
-      const { response, commits } = await inTime(async (signal) => {
-        const response = await api(remote, `${repositoryPath(remote)}/repository/commits?${query}`, token, { signal });
-        return { response, commits: response.ok ? ((await response.json()) as { authored_date?: string }[]) : [] };
-      });
+      const response = await api(remote, `${repositoryPath(remote)}/repository/commits?${query}`, token);
       if (!response.ok) return null;
+      const commits: { authored_date?: string }[] = await response.json();
       const dates = historyOf(commits.map((item) => item.authored_date));
       // Newest first: the first page has the last change, the last page the first.
       sofar = sofar && dates ? { last: sofar.last, first: dates.first } : sofar ?? dates;
@@ -443,35 +472,42 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       if (path.startsWith('.trash/') || !markdown(path) || paths.has(path)) continue;
       if (shouldDeleteLocal(await FS.readFile(file.filePath), base[path])) {
         FS.deleteFile(file.filePath);
-        delete base[path];
+        forget(state, path);
         result.pulled++;
       }
     }
     const times = CommitTimes.of(vaultPath, state);
     for (const file of files) {
       try {
-        const remoteFile = await readRemoteFile(remote, token, ref, file.path);
         const localPath = vaultFileUri(vaultPath, file.path);
+        const local = await FS.readFile(localPath);
         const known = base[file.path];
-        const action = pullAction(await FS.readFile(localPath), remoteFile.content, known);
-        switch (action) {
-          case 'skip':
-            base[file.path] = contentHash(remoteFile.content);
-            break;
-          case 'take-remote':
-            FS.writeFile(localPath, remoteFile.content);
-            base[file.path] = contentHash(remoteFile.content);
-            result.pulled++;
-            break;
-          case 'keep-local':
-            break;
-          case 'conflict': {
-            const copy = vaultFileUri(vaultPath, conflictCopyPath(file.path));
-            if ((await FS.readFile(copy)) === null) {
-              FS.writeFile(copy, remoteFile.content);
+        let action: PullAction;
+        if (local !== null && unchangedOnServer(state, file.path, file.sha)) {
+          // The server has the text of the last sync: the phone's copy decides, with nothing to download.
+          action = contentHash(local) === known ? 'skip' : 'keep-local';
+        } else {
+          const remoteFile = await readRemoteFile(remote, token, ref, file.path);
+          action = pullAction(local, remoteFile.content, known);
+          switch (action) {
+            case 'skip':
+              agree(state, file.path, remoteFile.content, remoteFile.sha);
+              break;
+            case 'take-remote':
+              FS.writeFile(localPath, remoteFile.content);
+              agree(state, file.path, remoteFile.content, remoteFile.sha);
               result.pulled++;
+              break;
+            case 'keep-local':
+              break;
+            case 'conflict': {
+              const copy = vaultFileUri(vaultPath, conflictCopyPath(file.path));
+              if ((await FS.readFile(copy)) === null) {
+                FS.writeFile(copy, remoteFile.content);
+                result.pulled++;
+              }
+              break;
             }
-            break;
           }
         }
         times?.pulled(file.path, action, known !== base[file.path]);
@@ -503,12 +539,17 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
         const content = await FS.readFile(file.filePath);
         if (content === null) continue;
         const existing = files.get(path);
-        if (existing && (await readRemoteFile(remote, token, ref, path)).content === content) {
-          base[path] = contentHash(content);
-          continue;
+        if (existing && unchangedOnServer(state, path, existing.sha)) {
+          // The server has the text of the last sync, so the phone's copy differs from it only if it changed here.
+          if (contentHash(content) === base[path]) continue;
+        } else if (existing) {
+          const remoteFile = await readRemoteFile(remote, token, ref, path);
+          if (remoteFile.content === content) {
+            agree(state, path, content, remoteFile.sha);
+            continue;
+          }
         }
-        await writeRemoteFile(remote, token, ref, path, content, existing?.sha);
-        base[path] = contentHash(content);
+        agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
         result.pushed++;
       } catch (error) { result.errors.push(`Push ${path}: ${error instanceof Error ? error.message : String(error)}`); }
     }
