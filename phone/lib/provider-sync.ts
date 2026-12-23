@@ -2,7 +2,7 @@ import { GitProvider } from '@/types';
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
-import { fetchInTime } from '@/lib/in-time';
+import { fetchInTime, NoAnswer, ServerReach } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
 import type { OnProgress } from '@/lib/sync-progress';
 import {
@@ -431,7 +431,7 @@ export async function checkRemote(remoteUrl: string, token: string, hint?: SyncP
     }
     return { ok: true, branch: ref };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = error instanceof NoAnswer ? error.reason : error instanceof Error ? error.message : String(error);
     if (message.startsWith('Could not read the repository')) return no(message);
     const plainHttp = remote.baseUrl.startsWith('http://') ? ' The address should start with https://.' : '';
     return no(`Could not reach ${remote.baseUrl} (${message}).${plainHttp} Check the address and the connection. If the server uses a certificate from a private authority, install that CA certificate on the phone first.`);
@@ -478,6 +478,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       }
     }
     const times = CommitTimes.of(vaultPath, state);
+    const reach = new ServerReach();
     let done = 0;
     onProgress?.({ stage: 'pull', done, total: files.length });
     for (const file of files) {
@@ -514,15 +515,29 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
           }
         }
         times?.pulled(file.path, action, known !== base[file.path]);
-      } catch (error) { result.errors.push(`Pull ${file.path}: ${error instanceof Error ? error.message : String(error)}`); }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (reach.failed(error)) {
+          result.errors.push(`Pull failed: ${message}`);
+          break;
+        }
+        result.errors.push(`Pull ${file.path}: ${message}`);
+      }
       onProgress?.({ stage: 'pull', done: ++done, total: files.length });
     }
     // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
     const save = () => saveSyncState(vaultPath, remoteUrl, branchName, state);
     save();
+    if (reach.lost) {
+      result.unreachable = true;
+      return result;
+    }
     const dated = await times?.give((paths) => fileHistories(remote, token, ref, paths), save, (done, total) => onProgress?.({ stage: 'dates', done, total }));
     if (dated) result.dated = dated;
-  } catch (error) { result.errors.push(`Pull failed: ${error instanceof Error ? error.message : String(error)}`); }
+  } catch (error) {
+    if (error instanceof NoAnswer) result.unreachable = true;
+    result.errors.push(`Pull failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
   return result;
 }
 
@@ -537,6 +552,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     const base = state.files;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
     const local = (await FS.listAllMarkdownFiles(vaultPath)).filter((file) => markdown(vaultRelativePath(vaultPath, file.filePath)));
+    const reach = new ServerReach();
     let done = 0;
     onProgress?.({ stage: 'push', done, total: local.length });
     for (const file of local) {
@@ -558,20 +574,37 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
         agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
         result.pushed++;
       } catch (error) {
-        result.errors.push(`Push ${path}: ${error instanceof Error ? error.message : String(error)}`);
+        const message = error instanceof Error ? error.message : String(error);
+        if (reach.failed(error)) {
+          result.errors.push(`Push failed: ${message}`);
+          break;
+        }
+        result.errors.push(`Push ${path}: ${message}`);
       } finally {
         onProgress?.({ stage: 'push', done: ++done, total: local.length });
       }
     }
     saveSyncState(vaultPath, remoteUrl, branchName, state);
-  } catch (error) { result.errors.push(`Push failed: ${error instanceof Error ? error.message : String(error)}`); }
+    if (reach.lost) result.unreachable = true;
+  } catch (error) {
+    if (error instanceof NoAnswer) result.unreachable = true;
+    result.errors.push(`Push failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
   return result;
 }
 
 export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
   const pulled = await pull(vaultPath, token, remote, branch, hint, onProgress);
+  // A server that could not be reached would not take the changes either.
+  if (pulled.unreachable) return pulled;
   const pushed = await push(vaultPath, token, remote, branch, hint, onProgress);
-  return { pulled: pulled.pulled, pushed: pushed.pushed, errors: [...pulled.errors, ...pushed.errors], ...(pulled.dated ? { dated: pulled.dated } : {}) };
+  return {
+    pulled: pulled.pulled,
+    pushed: pushed.pushed,
+    errors: [...pulled.errors, ...pushed.errors],
+    ...(pulled.dated ? { dated: pulled.dated } : {}),
+    ...(pushed.unreachable ? { unreachable: true } : {}),
+  };
 }
 
 export async function freshClone(vaultPath: string, token: string, remoteUrl: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {

@@ -115,7 +115,7 @@ test('the check explains a server that cannot be reached', async () => {
   // What fetch does on a phone for a refused connection, plain http on Android,
   // or a certificate the phone does not trust.
   const https = await problem('https://git.unreachable.example/me/notes.git');
-  assert.match(https, /Could not reach https:\/\/git\.unreachable\.example/);
+  assert.match(https, /Could not reach https:\/\/git\.unreachable\.example \(Network request failed\)/);
   assert.match(https, /CA certificate/);
   assert.doesNotMatch(https, /should start with https/);
 
@@ -553,6 +553,80 @@ test('Gitea: a request that never gets an answer is given up, and the next sync 
   assert.deepEqual(first.errors, ['Pull Two.md: The server did not answer in time.']);
   assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
   assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+/**
+ * From the first request that `from(url, options)` picks out on, every
+ * request fails as it does on a phone that lost its connection, and is
+ * listed in `asked`.
+ */
+function connectionLost(fetchServer, from) {
+  const lost = { down: false, asked: [] };
+  globalThis.fetch = (input, options = {}) => {
+    if (!lost.down && from(String(input), options)) lost.down = true;
+    if (!lost.down) return fetchServer(input, options);
+    lost.asked.push(`${options.method ?? 'GET'} ${decodeURIComponent(new URL(String(input)).pathname)}`);
+    return Promise.reject(new TypeError('Network request failed'));
+  };
+  return lost;
+}
+
+/** A connection that stops answering: only the time limit ends it. */
+const neverAnswer = (options) => new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+
+test('Gitea: a sync that loses the server stops there with one error, and the next one goes on', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n', 'E.md': 'e\n' });
+  note('Mine.md', 'only on the phone\n');
+  const lost = connectionLost(server.fetch, (url) => url.includes('/contents/C.md'));
+  const first = await syncGitea();
+  assert.deepEqual(first, { pulled: 2, pushed: 0, errors: ['Pull failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(GitSync.describeResult(first), 'Sync failed: Could not reach the server: Network request failed. Pulled: 2, Pushed: 0');
+  // Not the notes after it, nor their dates, nor the push.
+  assert.deepEqual(lost.asked, ['GET /api/v1/repos/me/notes/contents/C.md']);
+
+  // The notes it got have their dates asked for now.
+  globalThis.fetch = server.fetch;
+  assert.deepEqual(await syncGitea(), { pulled: 3, pushed: 1, errors: [], dated: 2 });
+  assert.deepEqual(notes(), { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n', 'E.md': 'e\n', 'Mine.md': 'only on the phone\n' });
+});
+
+test('Gitea: a server that cannot be reached at all is one error, not one for pull and one for push', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n' });
+  note('Mine.md', 'only on the phone\n');
+  const lost = connectionLost(server.fetch, () => true);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: ['Pull failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked.length, 1);
+});
+
+test('Gitea: a push that loses the server stops at the first note it could not send', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n' });
+  await syncGitea();
+  for (const name of ['B.md', 'C.md', 'D.md']) note(name, `${name}\n`);
+  const lost = connectionLost(server.fetch, (url, options) => (options.method ?? 'GET') !== 'GET');
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: ['Push failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked.length, 1);
+
+  globalThis.fetch = server.fetch;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 3, errors: [] });
+});
+
+test('Gitea: one note that gets no answer in time does not stop a sync, a second one does', async () => {
+  REQUESTS.timeout = 30;
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n' });
+  const asked = [];
+  globalThis.fetch = (input, options) => {
+    const name = String(input).match(/\/contents\/([^?]+)/)?.[1];
+    if (name) asked.push(name);
+    return name === 'B.md' || name === 'C.md' ? neverAnswer(options) : server.fetch(input, options);
+  };
+  const first = await syncGitea();
+  assert.deepEqual(first.errors, ['Pull B.md: The server did not answer in time.', 'Pull failed: The server did not answer in time.']);
+  assert.equal(first.unreachable, true);
+  assert.deepEqual(asked, ['A.md', 'B.md', 'C.md']);
 });
 
 test('GitLab: a sync with nothing changed downloads no note; one the phone uploaded is read once more, as GitLab does not name it', async () => {

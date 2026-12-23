@@ -433,3 +433,47 @@ test('a tree GitHub gives cut short is an error, and no note is taken for delete
   assert.equal(await FS.readFile(uri('One.md')), 'one');
   assert.equal(await FS.readFile(uri('Two.md')), 'two');
 });
+
+// A phone that loses its connection in the middle of a sync.
+
+/** From the first request that `from(url, options)` picks out on, every request fails as without a connection, and is counted. */
+function connectionLost(from) {
+  const lost = { down: false, asked: 0 };
+  globalThis.fetch = (input, options = {}) => {
+    if (!lost.down && from(String(input), options)) lost.down = true;
+    if (!lost.down) return github.fetch(input, options);
+    lost.asked++;
+    return Promise.reject(new TypeError('Network request failed'));
+  };
+  return lost;
+}
+
+test('a sync that loses GitHub stops there with one error, and the next one goes on', async () => {
+  for (const name of ['A', 'B', 'C', 'D']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  FS.writeFile(uri('Written offline.md'), 'on the phone');
+  const lost = connectionLost((url) => url.includes('/contents/C.md'));
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 0, errors: ['Pull failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked, 1);
+
+  // The notes it got have their dates asked for now.
+  globalThis.fetch = github.fetch;
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 1, errors: [], dated: 2 });
+  assert.equal(github.file(REPO, 'Written offline.md'), 'on the phone');
+});
+
+test('a push that loses GitHub stops at the first note it could not send', async () => {
+  github.commit(REPO, 'A.md', 'a', '2025-01-01T00:00:00Z');
+  await sync();
+  FS.writeFile(uri('A.md'), 'a, edited here');
+  for (const name of ['Lost one', 'Lost two']) FS.writeFile(uri(`${name}.md`), name);
+  const lost = connectionLost((url, options) => options.method === 'PUT');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: ['Push failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked, 1);
+});
+
+test('a fresh clone that loses GitHub stops there with one error', async () => {
+  for (const name of ['A', 'B', 'C', 'D']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  const lost = connectionLost((url) => url.includes('/contents/B.md'));
+  assert.deepEqual(await clone(), { pulled: 1, pushed: 0, errors: ['Fresh clone failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked, 1);
+});

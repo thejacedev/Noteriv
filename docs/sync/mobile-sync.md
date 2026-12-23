@@ -208,12 +208,15 @@ interface SyncResult {
   pulled: number;   // files downloaded
   pushed: number;   // files uploaded
   errors: string[]; // error messages for failed operations
+  unreachable?: boolean; // the server could not be reached, and the sync stopped there
 }
 ```
 
-If a single file fails (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
+If a single file fails because of the server's answer (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
 
 Every request has 30 seconds to be answered in full. One that is not fails with "The server did not answer in time.", so a connection that stops answering, as a phone's can when it moves between networks, cannot hold the sync forever, nor the syncs waiting for their turn behind it.
+
+A request that gets no answer at all is different: the next ones would get none either. When the phone cannot reach the server (no network, a server name that could not be looked up for a moment, a connection refused or cut), the sync stops at that file, with one error: "Could not reach the server: ..." and what the phone said. It does not send changes or ask for dates either. What it did before that is kept, and the next sync goes on from there. A request that takes longer than 30 seconds stops the sync only when another in the same sync did too, since a long note on a slow connection can take that long. Before this, a phone that lost its connection for a moment went on to ask about every other note, each failing in turn, and the sync ended with hundreds of errors.
 
 ## Rate Limiting
 
