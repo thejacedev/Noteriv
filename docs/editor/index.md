@@ -124,7 +124,7 @@ The editor communicates with the rest of the application through a thin adapter 
 | `Ctrl+Shift+E` | Toggle Zen mode |
 | `Ctrl+B` | Bold |
 | `Ctrl+I` | Italic |
-| `Ctrl+K` | Insert link |
+| `Ctrl+K` | Add a link, or change the one at the cursor |
 | `Ctrl+Shift+K` | Insert code block |
 | `Ctrl+Shift+M` | Insert math block |
 | `Ctrl+P` | Open command palette |

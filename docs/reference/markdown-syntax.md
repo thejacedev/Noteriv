@@ -72,6 +72,8 @@ A color emoji right after the opening `==` gives the highlight that color, as in
 
 The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
 
+Links, bold text and other formatting work inside a highlight, as in `==🟠[[2026-12-20]]==`, and links work inside bold, italic and struck text (since 4.7.0). Up to 4.6.0 the brackets of such a link were shown as text in the desktop app.
+
 ### Inline Code
 
 ```markdown
@@ -339,6 +341,12 @@ Tables support alignment with colons in the separator row:
 |:---|:---:|---:|
 | text | text | text |
 ```
+
+### Formatting in Cells
+
+In Live and View mode, a cell can hold what a line of text can: bold and italic text, highlights, code, links, [footnotes](#footnotes) and pictures (in the desktop app, since 4.7.0). Up to 4.6.0 a cell showed them as they are written.
+
+A `|` starts the next cell. To write one inside a cell, put a backslash in front of it, as in `[[Trip plan\|the plan]]`.
 
 ### Interactive Checkboxes in Tables
 

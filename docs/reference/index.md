@@ -94,7 +94,7 @@ These are the most commonly needed shortcuts when working with the syntax docume
 |---|---|
 | `Ctrl+B` | Bold (`**text**`) |
 | `Ctrl+I` | Italic (`*text*`) |
-| `Ctrl+K` | Insert link (`[text](url)`) |
+| `Ctrl+K` | Add a link (`[text](url)`), or change the one at the cursor |
 | `Ctrl+Shift+K` | Insert code block |
 | `Ctrl+Shift+M` | Insert math block |
 | `Ctrl+Shift+X` | Strikethrough (`~~text~~`) |

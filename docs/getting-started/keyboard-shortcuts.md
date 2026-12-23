@@ -135,14 +135,14 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | Shortcut | Action |
 |---|---|
 | `Ctrl+I` | Toggle italic on selected text |
-| `Ctrl+K` | Insert a link |
+| `Ctrl+K` | Add a link, or change the one at the cursor |
 | `Ctrl+`` ` | Toggle inline code on selected text |
 
 ### Formatting details
 
 **Italic** wraps the selected text in `*asterisks*` (or removes them if already italic). If no text is selected, it inserts a pair of asterisks and places the cursor between them.
 
-**Insert link** wraps the selected text in markdown link syntax `[text](url)`. If no text is selected, it inserts the link template and places the cursor in the URL position.
+**Insert link** opens a dialog that asks for the link's text and its address, with the selected text filled in (since 4.7.0). Up to 4.6.0 it wrote `[text](url)` into the note for you to fill in. See [Adding a Link](../editor/formatting-toolbar.md#adding-a-link).
 
 **Inline code** wraps the selected text in backticks (or removes them if already wrapped). Useful for marking up code references, variable names, or commands inline.
 
@@ -234,6 +234,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Plugin Manager | Browse and manage plugins |
 | CSS Snippets | Manage CSS snippets |
 | Toggle Calendar | Show or hide the calendar beside the notes (since 3.3.0; before, Calendar View opened it as a dialog) |
+| Toggle AI Chat | Show or hide the AI chat beside the notes (since 4.7.0) |
 | New Board | Create a new board file |
 | New Drawing | Create a new drawing file |
 | Insert TOC | Insert a table of contents |

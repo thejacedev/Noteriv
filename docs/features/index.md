@@ -125,6 +125,12 @@ Query your vault like a database using `dataview` code blocks. Build tables, lis
 
 A `.base` file shows the files of the vault as a table, cards or a list, with filters, formulas, sorting, grouping and summaries. Bases are written as YAML text and can also be shown inside a note.
 
+## AI
+
+### [AI Chat](./ai-chat.md)
+
+Ask an AI model about the open note, or anything else, in a panel beside your notes. It works with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare, is off until you set it up, and gets a note only when you send it one.
+
 ## Quality
 
 ### [Lint](./lint.md)

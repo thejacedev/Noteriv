@@ -30,4 +30,12 @@ A link to a web page opens in your browser, or in the [web reader](../features/w
 
 Select text with the mouse and press `Ctrl+C` to copy it. The arrow keys, `Page Up`, `Page Down`, `Home`, `End` and the space bar scroll.
 
+## Title and Meta Tags
+
+Open the [Note properties panel](../features/properties.md#note-properties-panel) to see what a page says about itself (since 4.7.0). It lists the page's `<meta name="…" content="…">` tags, such as the description, the author, the keywords and the date, with dates written the way your system writes them. The values are only shown there. To change one, edit the page in Source.
+
+The file list can show HTML files under their titles. See [Titles of HTML files](../features/file-list.md#titles-of-html-files).
+
+## Beside a Note
+
 An HTML file can also be shown in the right pane of a [split](../editor/split-editor.md), with its source or a note beside it.

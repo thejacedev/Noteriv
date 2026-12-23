@@ -108,7 +108,7 @@ The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click
 
 ### Panel buttons in the title bar
 
-The buttons for the Outline, Calendar, Tags, Bookmarks and Note properties panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
+The buttons for the Outline, Calendar, Tags, Bookmarks, Note properties and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 
@@ -147,6 +147,7 @@ Several panels can appear in the sidebar area, toggled via keyboard shortcuts or
 - **All properties panel** -- Lists every property used in the vault, with its type and the number of notes that have it. Open it with the "Toggle All Properties" command. See [Properties](../features/properties.md#all-properties-panel).
 - **Note properties panel** -- Shows the open note's properties beside it, in place of the editor above the note. Open it with the properties button in the ribbon or the "Toggle Note Properties" command. See [Properties](../features/properties.md#note-properties-panel).
 - **Calendar** -- A month of the vault: daily notes and due tasks as dots, a click opens a day's daily note, and the day's notes and tasks are listed below. Open it with the calendar button in the ribbon or the "Toggle Calendar" command. See [Daily Notes](../features/daily-notes.md#calendar).
+- **AI chat** -- A chat with an AI model of your own choice and key (since 4.7.0). Its button is in the ribbon once you have chosen a provider in Settings > AI. See [AI Chat](../features/ai-chat.md).
 - **Trash panel** -- Browse soft-deleted notes and restore them. Deleted notes are kept in the vault's `.trash/` folder.
 
 ## Editor area
@@ -234,6 +235,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
 - **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
 - **Show inline title** (Appearance) -- The note's name above its text. On by default, since 4.6.0. See [Inline title](#inline-title).
+- **Hide properties in notes** (Appearance) -- Whether the properties above a note's text are shown: hidden while the Note properties panel shows them (the default), always hidden, or never hidden. Since 4.7.0. See [Hiding the Properties in Notes](../features/properties.md#hiding-the-properties-in-notes).
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.

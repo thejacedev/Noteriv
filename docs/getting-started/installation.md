@@ -127,6 +127,20 @@ Auto-updates are disabled in the portable build. Download a new zip to upgrade.
 
 To uninstall, drag Noteriv from Applications to the Trash.
 
+## Open With
+
+Since 4.7.0, Noteriv is in your file manager's **Open With** menu for Markdown files (`.md` and `.markdown`). It never makes itself the default: choose that in your system's own settings if you want it. [Command Line](../reference/command-line.md#a-file) describes how a file inside and outside your vaults opens.
+
+A folder can be opened as a vault from there too:
+
+| System | Files | Folders |
+|---|---|---|
+| Linux, `.deb` and `.rpm` | **Open With** | **Open With** |
+| Windows, `.exe` and `.msi` | **Open with** | Right-click the folder and choose **Open with Noteriv**. On Windows 11 it is under **Show more options** |
+| macOS | **Open With** | Drag the folder onto the Noteriv icon |
+
+The AppImage and the portable Windows build are not installed, so no menu lists them by itself. A program that integrates AppImages can add the entry. The Flatpak is not in the menu yet. All of them take a file or folder on the [command line](../reference/command-line.md#opening-a-file-or-folder-by-path).
+
 ## Auto-updater
 
 Noteriv can look for a new version on GitHub Releases: press **Check for Updates** in **Settings > General > Updates**. What it does when it finds one depends on how your copy was installed.

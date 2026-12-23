@@ -89,7 +89,7 @@ Noteriv has 70+ keyboard shortcuts covering file operations, navigation, editing
 | `Ctrl+S` | Save |
 | `Ctrl+B` | Bold |
 | `Ctrl+I` | Italic |
-| `Ctrl+K` | Insert link |
+| `Ctrl+K` | Add a link, or change the one at the cursor |
 | `Ctrl+Shift+L` | Cycle view mode |
 | `Ctrl+Shift+D` | Focus mode |
 | `Ctrl+Shift+E` | Zen mode |

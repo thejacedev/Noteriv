@@ -148,7 +148,7 @@ Lines containing only `---`, `***`, or `___` are rendered as a horizontal divide
 
 ### Tables
 
-Markdown tables are rendered with aligned columns, borders, and header styling. The table remains editable -- placing your cursor on any cell reveals the raw pipe-delimited syntax for that row.
+Markdown tables are rendered with aligned columns, borders, and header styling. The table remains editable -- placing your cursor on any cell reveals the raw pipe-delimited syntax for that row. Links, footnotes, bold text and other formatting are drawn inside the cells (since 4.7.0).
 
 ### Footnotes
 

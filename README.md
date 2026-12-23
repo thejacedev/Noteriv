@@ -267,6 +267,8 @@ Or run `npx noteriv-mcp` yourself. It finds your active vault from the Noteriv c
 - **Soft delete**: deleted notes go to `.noteriv/trash/` and can be restored from the app
 - **MCP resources**: notes are also exposed as `note:///` resources
 
+The desktop app also has an [AI chat](docs/features/ai-chat.md) beside your notes, off by default. It works with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare, gets a note only when you send it one, and cannot change any.
+
 ## 📦 Install
 
 <div align="center">
@@ -534,6 +536,7 @@ desktop/
 │   │   ├── shim.rs          window.electronAPI shim + drag/resize polyfill
 │   │   ├── store.rs         Persistent config (vaults, settings)
 │   │   ├── auth.rs          GitHub token storage + API
+│   │   ├── ai.rs            AI chat requests, keys in the system's password store
 │   │   ├── updater_cmds.rs  Auto-update via tauri-plugin-updater
 │   │   ├── clipper.rs       Web clipper local HTTP server
 │   │   ├── watcher.rs       Vault file watcher (debounced)
@@ -554,7 +557,7 @@ desktop/
 │   │   ├── Editor.tsx           CodeMirror markdown editor
 │   │   ├── Sidebar.tsx          File tree with drag-drop
 │   │   ├── TitleBar.tsx         Tabs + window controls
-│   │   ├── SettingsModal.tsx    6-section settings
+│   │   ├── SettingsModal.tsx    7-section settings
 │   │   ├── SetupWizard.tsx      First-run wizard
 │   │   ├── GraphView.tsx        Force-directed knowledge graph
 │   │   ├── Canvas.tsx           Visual whiteboard
@@ -566,6 +569,7 @@ desktop/
 │   │   ├── DrawingEditor.tsx    Canvas drawing editor (pencil, shapes, arrows, text, eraser)
 │   │   ├── CalendarPanel.tsx    Month calendar panel with daily notes + tasks
 │   │   ├── NotePropertiesPanel.tsx  The open note's properties in a side panel
+│   │   ├── AiChatPanel.tsx      Chat with an AI model, with a key of the user's own
 │   │   ├── BoardView.tsx        Drag-and-drop task board
 │   │   ├── DataviewBlock.tsx    Vault query result renderer
 │   │   ├── PublishPreview.tsx   HTML export preview + multi-note publish

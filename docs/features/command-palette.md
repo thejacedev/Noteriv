@@ -133,6 +133,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Toggle Tag Pane | -- |
 | Toggle Bookmarks Pane | -- |
 | Toggle Calendar | -- |
+| Toggle AI Chat | -- |
 | Toggle Focus Mode | `Ctrl+Shift+D` |
 | Note History | -- |
 | Toggle Lint Warnings | `Ctrl+Shift+L` |
