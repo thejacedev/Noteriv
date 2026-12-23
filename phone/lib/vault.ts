@@ -71,6 +71,7 @@ export async function deleteVault(id: string): Promise<void> {
   await setItem(KEYS.VAULTS, filtered);
   // The server password of a vault that is gone has no business staying on the phone.
   await removeItem(KEYS.WEBDAV_PASSWORD(id));
+  await removeItem(KEYS.GIT_LAST_SYNC(id));
 }
 
 export async function isSetupComplete(): Promise<boolean> {

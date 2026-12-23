@@ -205,3 +205,36 @@ test('the pull of a vault that just got its remote waits for the sync that conne
   const reads = gitlab.requests.filter((request) => request.startsWith('GET ') && request.includes('/raw'));
   assert.equal(reads.length, 3, reads.join('\n'));
 });
+
+test('each sync shows how far it has got, and is remembered with when it ended and how', async () => {
+  const { gitSyncStatus } = await import('@/lib/sync-progress');
+  // The pull when the vault opened is the first one kept.
+  const opened = gitSyncStatus.get().last.v1;
+  assert.equal(opened.ok, true);
+  assert.equal(opened.message, 'Pulled: 1, Pushed: 0');
+
+  const stages = [];
+  const unsubscribe = gitSyncStatus.subscribe(() => {
+    const stage = gitSyncStatus.get().running?.progress.stage;
+    if (stage && stages.at(-1) !== stage) stages.push(stage);
+  });
+  desktopWrites('changed on the desktop');
+  await sync();
+  unsubscribe();
+  assert.deepEqual(stages.filter((stage) => stage !== 'dates'), ['start', 'pull', 'push']);
+  assert.equal(gitSyncStatus.get().running, null);
+  const worked = gitSyncStatus.get().last.v1;
+  assert.equal(worked.ok, true);
+  assert.equal(worked.message, 'Pulled: 1, Pushed: 0');
+  assert.ok(worked.at >= opened.at);
+  assert.equal(worked.lastOk, worked.at);
+  assert.deepEqual(await Storage.getItem(Storage.KEYS.GIT_LAST_SYNC('v1')), worked);
+
+  // A sync that fails shows as failed, beside the last one that worked.
+  gitlab.remove(PROJECT);
+  await sync();
+  const failed = gitSyncStatus.get().last.v1;
+  assert.equal(failed.ok, false);
+  assert.match(failed.message, /^Sync failed: Failed to get repository tree: repository not found \(404\)/);
+  assert.equal(failed.lastOk, worked.at);
+});

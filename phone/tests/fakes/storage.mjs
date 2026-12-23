@@ -10,6 +10,7 @@ export const KEYS = {
   GITHUB_TOKEN: (vaultId) => `noteriv:ghToken:${vaultId}`,
   GIT_TOKEN: (vaultId) => `noteriv:gitToken:${vaultId}`,
   WEBDAV_PASSWORD: (vaultId) => `noteriv:webdavPassword:${vaultId}`,
+  GIT_LAST_SYNC: (vaultId) => `noteriv:gitLastSync:${vaultId}`,
 };
 
 export async function getItem(key) {

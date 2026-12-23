@@ -136,7 +136,15 @@ This order (pull first) ensures that remote changes are downloaded before local 
 
 When a GitHub repository is configured, the mobile app runs a full sync cycle every 5 seconds. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
 
-The sync is non-blocking -- it runs in the background while you continue editing. A sync indicator in the UI shows when a sync is in progress. If a sync cycle fails (network error, token expired), the error is logged but does not interrupt your workflow. The next cycle will retry.
+The sync is non-blocking -- it runs in the background while you continue editing. If a sync cycle fails (network error, token expired), it does not interrupt your workflow, and the next cycle will retry.
+
+### Progress and Last Sync
+
+**Settings > Git Sync** shows what a running sync is doing, with a bar for how far it has got: asking the server for its files, getting changes (each note on the server), sending changes (each note on the phone), and getting the [dates](#file-dates) of notes. Between syncs it says it is waiting for the next one. The **Sync Now** button waits while a sync runs, the automatic ones included.
+
+Below that is the **Last sync**: when it ended ("Today, 14:05", or the date for another day) and what it did, or the first thing that went wrong, in red. When the last sync failed, the time of the last one that ended without errors is shown too. Each vault keeps its own, and it is kept when the app is closed.
+
+The notes list says where the vault stands beside its count of items, with an icon: **Up to date** when the last sync ended without errors, **Sync failed** when it did not, and **Syncing** with how far the stage has got while a sync runs. A sync shows there once it has taken more than two seconds: the syncs every few seconds that have nothing to do end sooner, and do not make it flicker. Tapping it opens Settings.
 
 ## Fresh Clone
 

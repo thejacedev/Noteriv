@@ -8,6 +8,7 @@ import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
+import { trackGitSync, type OnProgress } from '@/lib/sync-progress';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
 import type { Config } from '@/lib/selfhost-core';
@@ -55,9 +56,10 @@ interface AppContextType {
   /**
    * Run a Git sync that a screen asks for (connecting a remote, "Sync Now"),
    * after any sync that is already running and with the automatic ones held
-   * off until it ends.
+   * off until it ends. `work` passes `onProgress` on to the sync, whose
+   * progress and outcome then show for the open vault (lib/sync-progress.ts).
    */
-  syncGit: (work: () => Promise<GitSync.SyncResult>) => Promise<GitSync.SyncResult>;
+  syncGit: (work: (onProgress: OnProgress) => Promise<GitSync.SyncResult>) => Promise<GitSync.SyncResult>;
 
   // WebDAV sync
   /** Sync a vault with a WebDAV folder now, after any sync that is already running. Throws when the server cannot be used. */
@@ -277,7 +279,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const token = await GitSync.getVaultToken(vault.id);
         if (!token) return;
         console.log('[Noteriv] Auto-pulling from remote...');
-        const result = await GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider);
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
         await showGitChanges(result, vault.path);
       } catch (err) {
@@ -306,7 +308,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Sync compares what is on disk, so the open note's latest text goes
         // there first.
         flushFile();
-        const result = await GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider);
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
         if (result.errors.length > 0) {
           console.warn('[Noteriv] Sync errors:', result.errors);
         }
@@ -337,13 +339,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * `work` may also save the remote on the vault first: the automatic syncs
    * it sets off then find this one running and leave the vault alone.
    */
-  const syncGit = useCallback(async (work: () => Promise<GitSync.SyncResult>): Promise<GitSync.SyncResult> => {
+  const syncGit = useCallback(async (work: (onProgress: OnProgress) => Promise<GitSync.SyncResult>): Promise<GitSync.SyncResult> => {
     while (syncInFlight.current) await new Promise((resolve) => setTimeout(resolve, 250));
     syncInFlight.current = true;
     try {
       // Sync compares what is on disk, so the open note's latest text goes there first.
       flushFile();
-      const result = await work();
+      const vaultId = vaultIdRef.current;
+      const result = vaultId ? await trackGitSync(vaultId, work) : await work(() => {});
       await showGitChanges(result, vaultPathRef.current);
       return result;
     } finally {

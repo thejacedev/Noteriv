@@ -24,6 +24,8 @@ import { KEYS, setItem } from '@/lib/storage';
 import * as GitSync from '@/lib/provider-sync';
 import * as WebDav from '@/lib/webdav-sync';
 import SelfHostSettings from '@/components/SelfHostSettings';
+import { formatSyncTime, SyncProgressTrack, useGitSyncStatus } from '@/components/SyncProgress';
+import { describeProgress } from '@/lib/sync-progress';
 import { forget } from '@/lib/selfhost-secrets';
 import * as Certificates from '@/lib/client-certificate';
 import { AppSettings, GitProvider } from '@/types';
@@ -65,8 +67,9 @@ export default function SettingsScreen() {
   const [tokenInput, setTokenInput] = useState('');
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  // How the vault's syncs are going, the automatic ones too.
+  const { progress: gitProgress, last: lastGitSync } = useGitSyncStatus(vault?.id);
+  const gitBusy = syncing || gitProgress !== null;
   const [remoteInput, setRemoteInput] = useState('');
   const [providerInput, setProviderInput] = useState<GitProvider>('gitlab');
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -173,21 +176,18 @@ export default function SettingsScreen() {
     setShowTokenModal(false);
 
     // Trigger immediate sync
-    setSyncStatus('Syncing...');
     setSyncing(true);
     try {
       // The remote is saved inside the sync's own turn: the automatic syncs
       // that a vault with a remote sets off then wait for this one.
-      const result = await syncGit(async () => {
+      await syncGit(async (onProgress) => {
         // GitHub sync has always used "main"; say so, in case this vault last synced another provider's branch.
         await updateVault(vault.id, { gitRemote: selectedRepoUrl, gitProvider: 'github', gitBranch: 'main' });
         await refreshVaults();
-        return GitSync.sync(vault.path, tokenInput.trim(), selectedRepoUrl, 'main', 'github');
+        return GitSync.sync(vault.path, tokenInput.trim(), selectedRepoUrl, 'main', 'github', onProgress);
       });
-      setLastSyncTime(new Date().toLocaleTimeString());
-      setSyncStatus(GitSync.describeResult(result));
-    } catch (err) {
-      setSyncStatus(`Sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      // Shown as the last sync.
     } finally {
       setSyncing(false);
     }
@@ -212,18 +212,12 @@ export default function SettingsScreen() {
   const handleSyncNow = useCallback(async () => {
     if (!vault || !ghToken || !vault.gitRemote) return;
     setSyncing(true);
-    setSyncStatus(null);
     try {
       const remote = vault.gitRemote;
-      const result = await syncGit(() => GitSync.sync(vault.path, ghToken, remote, vault.gitBranch || undefined, vault.gitProvider));
+      await syncGit((onProgress) => GitSync.sync(vault.path, ghToken, remote, vault.gitBranch || undefined, vault.gitProvider, onProgress));
       refreshFiles();
-      const now = new Date().toLocaleTimeString();
-      setLastSyncTime(now);
-      setSyncStatus(GitSync.describeResult(result));
-    } catch (err) {
-      setSyncStatus(
-        `Sync failed: ${err instanceof Error ? err.message : String(err)}`
-      );
+    } catch {
+      // Shown as the last sync.
     } finally {
       setSyncing(false);
     }
@@ -249,19 +243,21 @@ export default function SettingsScreen() {
       const remote = remoteInput.trim();
       // The remote is saved inside the sync's own turn: the automatic syncs
       // that a vault with a remote sets off then wait for this one.
-      const result = await syncGit(async () => {
-        // Sync the branch the repository really has; a vault starts out assuming "main".
-        await updateVault(vault.id, { gitRemote: remote, gitProvider: provider, gitBranch: check.branch });
-        setGhToken(token);
-        setTokenInput('');
-        await refreshVaults();
-        return GitSync.sync(vault.path, token, remote, check.branch, provider);
-      });
+      try {
+        await syncGit(async (onProgress) => {
+          // Sync the branch the repository really has; a vault starts out assuming "main".
+          await updateVault(vault.id, { gitRemote: remote, gitProvider: provider, gitBranch: check.branch });
+          setGhToken(token);
+          setTokenInput('');
+          await refreshVaults();
+          return GitSync.sync(vault.path, token, remote, check.branch, provider, onProgress);
+        });
+      } catch {
+        // Shown as the last sync.
+      }
       refreshFiles();
-      setLastSyncTime(new Date().toLocaleTimeString());
-      setSyncStatus(GitSync.describeResult(result));
     } catch (err) {
-      setSyncStatus(`Sync failed: ${err instanceof Error ? err.message : String(err)}`);
+      setRemoteError(err instanceof Error ? err.message : String(err));
     } finally {
       setSyncing(false);
     }
@@ -438,24 +434,19 @@ export default function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             setSyncing(true);
-            setSyncStatus('Deleting local files & cloning...');
             try {
-              const result = await GitSync.freshClone(
+              // In the sync's own turn, so an automatic sync cannot run beside the clone.
+              await syncGit((onProgress) => GitSync.freshClone(
                 vault.path,
                 ghToken,
                 vault.gitRemote!,
                 vault.gitBranch || undefined,
-                vault.gitProvider
-              );
+                vault.gitProvider,
+                onProgress
+              ));
               refreshFiles();
-              setLastSyncTime(new Date().toLocaleTimeString());
-              if (result.errors.length > 0) {
-                setSyncStatus(`Cloned: ${result.pulled} files, Errors: ${result.errors.length}`);
-              } else {
-                setSyncStatus(`Fresh clone: ${result.pulled} files downloaded`);
-              }
-            } catch (err) {
-              setSyncStatus(`Clone failed: ${err instanceof Error ? err.message : String(err)}`);
+            } catch {
+              // Shown as the last sync.
             } finally {
               setSyncing(false);
             }
@@ -463,7 +454,7 @@ export default function SettingsScreen() {
         },
       ]
     );
-  }, [vault, ghToken, refreshFiles]);
+  }, [vault, ghToken, refreshFiles, syncGit]);
 
   const handleBrowseCommunityThemes = useCallback(async () => {
     if (showCommunityThemes) {
@@ -959,37 +950,39 @@ export default function SettingsScreen() {
                 Status
               </Text>
               <View style={s.statusRow}>
-                <View style={[s.statusDot, { backgroundColor: colors.green }]} />
-                <Text style={{ color: colors.green, fontSize: 14, fontWeight: '500' }}>
-                  Connected
+                <View style={[s.statusDot, { backgroundColor: gitProgress ? colors.accent : colors.green }]} />
+                <Text style={{ color: gitProgress ? colors.accent : colors.green, fontSize: 14, fontWeight: '500' }}>
+                  {gitProgress ? 'Syncing' : 'Connected'}
                 </Text>
               </View>
             </View>
 
-            {lastSyncTime && (
-              <View style={[s.settingRow, { borderBottomColor: colors.border }]}>
-                <Text style={[s.settingLabel, { color: colors.textPrimary }]}>
-                  Last sync
-                </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
-                  {lastSyncTime}
-                </Text>
-              </View>
-            )}
+            {/* Always there, so the rows below stay put as syncs start and end every few seconds. */}
+            <View style={[s.syncProgress, { borderBottomColor: colors.border }]}>
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                {gitProgress ? describeProgress(gitProgress) : 'Waiting for the next sync'}
+              </Text>
+              <SyncProgressTrack progress={gitProgress} />
+            </View>
 
-            {syncStatus && (
-              <View style={[s.settingRow, { borderBottomColor: colors.border }]}>
-                <Text
-                  style={{
-                    color: syncStatus.includes('failed')
-                      ? colors.red
-                      : colors.textSecondary,
-                    fontSize: 13,
-                    flex: 1,
-                  }}
-                >
-                  {syncStatus}
+            {lastGitSync && (
+              <View style={[s.syncProgress, { borderBottomColor: colors.border }]}>
+                <View style={s.syncLastRow}>
+                  <Text style={[s.settingLabel, { color: colors.textPrimary }]}>
+                    Last sync
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+                    {formatSyncTime(lastGitSync.at)}
+                  </Text>
+                </View>
+                <Text style={{ color: lastGitSync.ok ? colors.textSecondary : colors.red, fontSize: 13 }}>
+                  {lastGitSync.message}
                 </Text>
+                {!lastGitSync.ok && (
+                  <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                    {lastGitSync.lastOk ? `Last successful sync: ${formatSyncTime(lastGitSync.lastOk)}` : 'No sync has ended without errors yet.'}
+                  </Text>
+                )}
               </View>
             )}
 
@@ -998,18 +991,18 @@ export default function SettingsScreen() {
                 style={[
                   s.syncButton,
                   { backgroundColor: colors.accent },
-                  syncing && { opacity: 0.6 },
+                  gitBusy && { opacity: 0.6 },
                 ]}
                 onPress={handleSyncNow}
-                disabled={syncing}
+                disabled={gitBusy}
               >
-                {syncing ? (
+                {gitBusy ? (
                   <ActivityIndicator size="small" color={colors.bgPrimary} />
                 ) : (
                   <Ionicons name="sync" size={18} color={colors.bgPrimary} />
                 )}
                 <Text style={[s.syncButtonText, { color: colors.bgPrimary }]}>
-                  {syncing ? 'Syncing...' : 'Sync Now'}
+                  {gitBusy ? 'Syncing...' : 'Sync Now'}
                 </Text>
               </TouchableOpacity>
               {provider === 'github' && (
@@ -1017,10 +1010,10 @@ export default function SettingsScreen() {
                   style={[
                     s.syncButton,
                     { backgroundColor: colors.red },
-                    syncing && { opacity: 0.6 },
+                    gitBusy && { opacity: 0.6 },
                   ]}
                   onPress={handleFreshClone}
-                  disabled={syncing}
+                  disabled={gitBusy}
                 >
                   <Ionicons name="cloud-download-outline" size={18} color={colors.bgPrimary} />
                   <Text style={[s.syncButtonText, { color: colors.bgPrimary }]}>
@@ -1584,6 +1577,17 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  syncProgress: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  syncLastRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   statusDot: {
     width: 8,

@@ -159,10 +159,14 @@ export class CommitTimes {
   /**
    * Ask the server, through `histories`, about the files whose turn it is,
    * a batch at a time, give them their dates, and `save` the state after
-   * each batch. Returns for how many files that this sync did not write a
-   * time changed.
+   * each batch. `progress` hears how many of them have been asked about.
+   * Returns for how many files that this sync did not write a time changed.
    */
-  async give(histories: (paths: string[]) => Promise<Map<string, HistoryAnswer>>, save: () => void): Promise<number> {
+  async give(
+    histories: (paths: string[]) => Promise<Map<string, HistoryAnswer>>,
+    save: () => void,
+    progress?: (done: number, total: number) => void,
+  ): Promise<number> {
     const now = Date.now();
     const due: string[] = [];
     let gone = false;
@@ -175,6 +179,7 @@ export class CommitTimes {
       }
     }
     if (gone) save();
+    if (due.length > 0) progress?.(0, due.length);
     let dated = 0;
     let unanswered = 0;
     // Two batches in a row with no answer at all: the server is down, and the rest wait.
@@ -200,6 +205,7 @@ export class CommitTimes {
         if (answer !== NO_COMMITS && this.date(path, waiting.modified, answer) && !this.written.has(path)) dated++;
       }
       save();
+      progress?.(Math.min(i + batch.length, due.length), due.length);
     }
     return dated;
   }

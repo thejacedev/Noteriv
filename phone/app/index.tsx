@@ -17,6 +17,7 @@ import NotesList from '@/components/NotesList';
 import SearchModal from '@/components/SearchModal';
 import CreateModal from '@/components/CreateModal';
 import VaultSwitcher from '@/components/VaultSwitcher';
+import { GitSyncStatus } from '@/components/SyncProgress';
 import { FileEntry } from '@/types';
 
 export default function HomeScreen() {
@@ -192,6 +193,7 @@ export default function HomeScreen() {
         onNavigateUp={handleNavigateUp}
         onRefresh={refreshFiles}
         isAtRoot={isAtRoot}
+        syncStatus={vault.gitRemote && !vault.selfHost ? <GitSyncStatus vaultId={vault.id} onPress={() => router.push('/settings')} /> : null}
       />
 
       {/* FAB */}

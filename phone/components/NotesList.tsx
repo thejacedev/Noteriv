@@ -32,6 +32,8 @@ interface NotesListProps {
   onNavigateUp: () => void;
   onRefresh: () => void;
   isAtRoot: boolean;
+  /** Shown beside the count of items, as the Git sync status (components/SyncProgress.tsx). */
+  syncStatus?: React.ReactNode;
 }
 
 export default function NotesList({
@@ -45,6 +47,7 @@ export default function NotesList({
   onNavigateUp,
   onRefresh,
   isAtRoot,
+  syncStatus,
 }: NotesListProps) {
   const { colors } = useTheme();
   const [renameTarget, setRenameTarget] = useState<FileEntry | null>(null);
@@ -189,7 +192,10 @@ export default function NotesList({
             )}
             {files.length > 0 && (
               <View style={[styles.sortRow, { borderBottomColor: colors.bgTertiary }]}>
-                <Text style={{ color: colors.textMuted, fontSize: 12 }}>{files.length} items</Text>
+                <View style={styles.countRow}>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>{files.length} items</Text>
+                  {syncStatus}
+                </View>
                 <TouchableOpacity
                   style={styles.sortBtn}
                   onPress={() => setSortVisible(true)}
@@ -337,6 +343,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: 1,
+  },
+  countRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
   },
   sortBtn: {
     flexDirection: 'row',

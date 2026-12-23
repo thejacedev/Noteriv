@@ -590,6 +590,21 @@ test('GitLab: a note the phone uploaded and the server then put back as it was c
   assert.equal(notes()['Plan.md'], 'v1\n');
 });
 
+test('Gitea: a sync tells how far it has got, note by note and stage by stage', async () => {
+  const { server, token, url } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  note('Mine.md', 'mine\n');
+  const seen = [];
+  const result = await GitSync.sync(VAULT, token, url, 'main', 'gitea', (progress) => seen.push(`${progress.stage} ${progress.done}/${progress.total}`));
+  assert.deepEqual(result, { pulled: 2, pushed: 1, errors: [] });
+  assert.deepEqual(seen, [
+    'pull 0/2', 'pull 1/2', 'pull 2/2',
+    // The two notes pull wrote get the dates of their commits.
+    'dates 0/2', 'dates 2/2',
+    'push 0/3', 'push 1/3', 'push 2/3', 'push 3/3',
+  ]);
+});
+
 // The times of notes a pull writes, from Gitea's commits (lib/commit-times.ts).
 
 const modifiedOf = (path) => FS.readFileEntry(vaultFileUri(VAULT, path)).modifiedAt;
