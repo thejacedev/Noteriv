@@ -8,7 +8,7 @@ import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
 import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
-import { trackGitSync, type OnProgress } from '@/lib/sync-progress';
+import { gitSyncStatus, trackGitSync, type OnProgress } from '@/lib/sync-progress';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
 import type { Config } from '@/lib/selfhost-core';
@@ -104,7 +104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const autoSaveTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoSyncTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const hasPulledOnOpen = useRef(false);
-  // A sync downloads every note and can outlast the 5s tick; never run two at once.
+  // A sync can outlast a tick of the timers; never run two at once.
   const syncInFlight = useRef(false);
   const [selfHostStatus, setSelfHostStatus] = useState<Record<string, SelfHostStatus>>({});
   // The sync timers outlive renders, so they read the open folder through a ref.
@@ -290,17 +290,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, showGitChanges]);
 
-  // Auto-sync every 5 seconds (pull + push if changes)
+  /**
+   * Sync with the Git remote (pull, and push what changed) once the time
+   * chosen in settings has passed since the last Git sync of the vault ended,
+   * every 5 seconds unless settings say otherwise, or never when they say
+   * off. The time is counted in ticks from the first tick after that sync,
+   * whatever started it: Sync Now, or the pull when the vault opened, puts
+   * the next one off too.
+   */
+  const gitSyncEvery = settings.gitSyncSeconds * 1000;
   useEffect(() => {
     if (autoSyncTimer.current) {
       clearInterval(autoSyncTimer.current);
       autoSyncTimer.current = null;
     }
 
-    if (!vault?.gitRemote || vault.selfHost) return;
+    if (!vault?.gitRemote || vault.selfHost || gitSyncEvery <= 0) return;
 
+    let waited = 0;
+    let lastSeen = gitSyncStatus.get().last[vault.id];
     autoSyncTimer.current = setInterval(async () => {
       if (syncInFlight.current) return;
+      const last = gitSyncStatus.get().last[vault.id];
+      if (last !== lastSeen) {
+        lastSeen = last;
+        waited = 0;
+      }
+      waited += SYNC_TICK_MS;
+      if (waited < gitSyncEvery) return;
       syncInFlight.current = true;
       try {
         const token = await GitSync.getVaultToken(vault.id);
@@ -325,12 +342,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         autoSyncTimer.current = null;
       }
     };
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, showGitChanges]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, gitSyncEvery, flushFile, showGitChanges]);
 
   /**
    * A Git sync that a screen asks for. It takes its turn like every other
    * sync. Until 1.2.0 the settings screen synced on its own while the pull of
-   * a vault that had just got its remote, and then the 5-second sync, ran
+   * a vault that had just got its remote, and then the automatic sync, ran
    * beside it: two syncs of one vault each uploaded the notes the other was
    * uploading, the server turned one of them down ("A file with this name
    * already exists"), and the screen read "Sync failed" right after a remote

@@ -40,7 +40,10 @@ export interface AppSettings {
   lineHeight: number;
   editorFont: string;
   tabSize: number;
+  /** Not used on the phone, which goes by `gitSyncSeconds`. Minutes, as on the desktop, where 0 is off. */
   gitSyncInterval: number;
+  /** Seconds from the end of one Git sync of the open vault to the start of the next; 0 is off. See GIT_SYNC_OPTIONS. */
+  gitSyncSeconds: number;
   syncOnSave: boolean;
   pullOnOpen: boolean;
   commitMessageFormat: string;

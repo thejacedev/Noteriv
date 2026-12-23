@@ -134,7 +134,9 @@ This order (pull first) ensures that remote changes are downloaded before local 
 
 ## Auto-Sync
 
-When a GitHub repository is configured, the mobile app runs a full sync cycle every 5 seconds. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
+When a Git remote is configured, the mobile app runs a full sync cycle 5 seconds after the last one ended. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
+
+To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens, and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
 
 The sync is non-blocking -- it runs in the background while you continue editing. If a sync cycle fails (network error, token expired), it does not interrupt your workflow, and the next cycle will retry.
 

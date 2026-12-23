@@ -31,6 +31,7 @@ import * as Certificates from '@/lib/client-certificate';
 import { AppSettings, GitProvider } from '@/types';
 import { ColorScheme, knownScheme, themeSettingFor } from '@/lib/system-theme';
 import { loadSnippets } from '@/lib/css-snippets';
+import { GIT_SYNC_OPTIONS } from '@/lib/settings';
 import { getInstalledPlugins, getEnabledPluginIds } from '@/lib/plugins';
 import {
   CommunityThemeEntry,
@@ -70,6 +71,8 @@ export default function SettingsScreen() {
   // How the vault's syncs are going, the automatic ones too.
   const { progress: gitProgress, last: lastGitSync } = useGitSyncStatus(vault?.id);
   const gitBusy = syncing || gitProgress !== null;
+  const [choosingSyncEvery, setChoosingSyncEvery] = useState(false);
+  const syncEvery = GIT_SYNC_OPTIONS.find(({ seconds }) => seconds === settings.gitSyncSeconds) ?? GIT_SYNC_OPTIONS[0];
   const [remoteInput, setRemoteInput] = useState('');
   const [providerInput, setProviderInput] = useState<GitProvider>('gitlab');
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -960,7 +963,7 @@ export default function SettingsScreen() {
             {/* Always there, so the rows below stay put as syncs start and end every few seconds. */}
             <View style={[s.syncProgress, { borderBottomColor: colors.border }]}>
               <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-                {gitProgress ? describeProgress(gitProgress) : 'Waiting for the next sync'}
+                {gitProgress ? describeProgress(gitProgress) : syncEvery.seconds > 0 ? 'Waiting for the next sync' : 'Automatic sync is off'}
               </Text>
               <SyncProgressTrack progress={gitProgress} />
             </View>
@@ -1023,10 +1026,20 @@ export default function SettingsScreen() {
               )}
             </View>
 
-            <View style={[s.settingRow, { borderBottomColor: colors.border }]}>
+            <TouchableOpacity
+              style={[s.settingRow, { borderBottomColor: colors.border }]}
+              onPress={() => setChoosingSyncEvery(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Change how often the vault syncs, ${syncEvery.label}`}
+            >
               <Text style={[s.settingLabel, { color: colors.textPrimary }]}>Auto-sync</Text>
-              <Text style={{ color: colors.green, fontSize: 13, fontWeight: '500' }}>Every 5s</Text>
-            </View>
+              <View style={s.syncEveryValue}>
+                <Text style={{ color: syncEvery.seconds > 0 ? colors.green : colors.textMuted, fontSize: 13, fontWeight: '500' }}>
+                  {syncEvery.label}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
+              </View>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={[s.settingRow, { borderBottomColor: colors.border }]}
@@ -1392,6 +1405,40 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={choosingSyncEvery}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setChoosingSyncEvery(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={[s.modalContent, { backgroundColor: colors.bgSecondary }]}>
+            <Text style={[s.modalTitle, { color: colors.textPrimary }]}>Auto-sync</Text>
+            <Text style={[s.modalHint, { color: colors.textMuted }]}>
+              How long after a sync ends the next one starts. When it is off, the vault is pulled when it opens, and synced when you tap Sync Now.
+            </Text>
+            {GIT_SYNC_OPTIONS.map(({ seconds, label }) => (
+              <TouchableOpacity
+                key={seconds}
+                style={s.syncEveryOption}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: seconds === syncEvery.seconds }}
+                onPress={() => {
+                  setChoosingSyncEvery(false);
+                  void updateSettings({ gitSyncSeconds: seconds });
+                }}
+              >
+                <Text style={{ color: colors.textPrimary, fontSize: 15, flex: 1 }}>{label}</Text>
+                {seconds === syncEvery.seconds && <Ionicons name="checkmark" size={20} color={colors.accent} />}
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={s.syncEveryCancel} onPress={() => setChoosingSyncEvery(false)}>
+              <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '500' }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1588,6 +1635,21 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  syncEveryValue: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  syncEveryOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 8,
+  },
+  syncEveryCancel: {
+    alignItems: 'center',
+    paddingTop: 12,
   },
   statusDot: {
     width: 8,
