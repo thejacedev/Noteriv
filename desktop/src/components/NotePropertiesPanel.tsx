@@ -1,24 +1,27 @@
 "use client";
 
+import HtmlProperties from "@/components/HtmlProperties";
 import PropertiesEditor from "@/components/PropertiesEditor";
 import type { PropertyType } from "@/lib/properties";
 import "../styles/frontmatter.css";
 
 interface NotePropertiesPanelProps {
-  /** The open note, or a line that says why there are no properties to show. */
-  note: { filePath: string; content: string } | { notice: string };
+  /** The open note, an HTML file, or a line that says why there are no properties to show. */
+  note: { filePath: string; content: string } | { filePath: string; html: string } | { notice: string };
   onChange: (next: string) => void;
   types: Record<string, PropertyType>;
   onTypeChange: (name: string, type: PropertyType) => void;
   vaultPath: string | null;
-  /** Counts up each time the Add Property command runs. */
-  addRequest: number;
+  /** The Add Property command was run and is waiting for its field to open. */
+  addRequested: boolean;
+  onAddStarted: () => void;
   onClose: () => void;
 }
 
 /**
  * The open note's properties beside it, in a side panel (issue 66). While it
- * is open the properties are edited here and not above the note.
+ * is open the properties are edited here and not above the note, unless
+ * "Hide properties in notes" is set to never (issue 137).
  */
 export default function NotePropertiesPanel({
   note,
@@ -26,7 +29,8 @@ export default function NotePropertiesPanel({
   types,
   onTypeChange,
   vaultPath,
-  addRequest,
+  addRequested,
+  onAddStarted,
   onClose,
 }: NotePropertiesPanelProps) {
   return (
@@ -44,6 +48,8 @@ export default function NotePropertiesPanel({
       <div className="np-body">
         {"notice" in note ? (
           <div className="bl-empty">{note.notice}</div>
+        ) : "html" in note ? (
+          <HtmlProperties html={note.html} />
         ) : (
           // Each note gets an editor of its own, so a half-typed name does not follow to the next note.
           <PropertiesEditor
@@ -55,7 +61,8 @@ export default function NotePropertiesPanel({
             vaultPath={vaultPath}
             collapsed={false}
             onToggleCollapse={() => {}}
-            addRequest={addRequest}
+            addRequested={addRequested}
+            onAddStarted={onAddStarted}
             onDismiss={() => {}}
             inPanel
           />

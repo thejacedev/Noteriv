@@ -10,6 +10,8 @@
 
 import { sanitizeHtml, isSafeUrl } from "@/lib/sanitize-html";
 import { highlightsToHtml } from "@/lib/highlight-colors";
+import { linkPattern, shownLinkText } from "@/lib/link-text";
+import { splitCells } from "@/lib/table-row";
 
 export interface Slide {
   content: string;   // markdown content
@@ -287,10 +289,10 @@ function inlineFormat(text: string): string {
 
   // Links
   result = result.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
+    linkPattern(),
     (whole, label: string, url: string) =>
       isSafeUrl(url)
-        ? `<a href="${url}" class="slide-link">${label}</a>`
+        ? `<a href="${url}" class="slide-link">${shownLinkText(label)}</a>`
         : whole
   );
 
@@ -383,9 +385,5 @@ function parseTable(
 }
 
 function parseTableRow(line: string): string[] {
-  return line
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
+  return splitCells(line.replace(/^\|/, "").replace(/(?<!\\)\|$/, ""));
 }

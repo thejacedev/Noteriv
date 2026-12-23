@@ -9,7 +9,8 @@ import DocumentTitle from "@/components/DocumentTitle";
 import FormattingToolbar from "@/components/FormattingToolbar";
 import SplitPane from "@/components/SplitPane";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
-import SettingsModal from "@/components/SettingsModal";
+import SettingsModal, { type Section as SettingsSection } from "@/components/SettingsModal";
+import AiChatPanel from "@/components/AiChatPanel";
 import QuickOpen from "@/components/QuickOpen";
 import VaultSearch from "@/components/VaultSearch";
 import CommandPalette from "@/components/CommandPalette";
@@ -21,6 +22,7 @@ import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
 import TemplatePicker from "@/components/TemplatePicker";
 import BookmarksPanel from "@/components/BookmarksPanel";
+import LinkDialog from "@/components/LinkDialog";
 import PropertiesEditor from "@/components/PropertiesEditor";
 import AllPropertiesPanel from "@/components/AllPropertiesPanel";
 import NotePropertiesPanel from "@/components/NotePropertiesPanel";
@@ -123,7 +125,9 @@ import {
   mergeSettings,
   applySettings,
   formatCommitMessage,
+  propertiesAboveNote,
 } from "@/lib/settings";
+import { linkDraft, linkFor, type LinkDraft } from "@/lib/link-text";
 import { autoSyncApplies, providerConfig } from "@/lib/sync-providers";
 import { backgroundSelfHostVaults, selfHostError, selfHostSummary, type SelfHostStatus } from "@/lib/selfhost";
 import {
@@ -133,12 +137,12 @@ import {
   withVaultSync,
   type VaultSyncSettings,
 } from "@/lib/vault-sync-settings";
+import { vaultRelative } from "@/lib/vault-links";
 import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
 import { addConflicts, conflictsFor, dismissConflicts, removeConflictCopy, splitPath, type SyncConflict } from "@/lib/sync-conflicts";
 import SyncConflictNotice from "@/components/SyncConflictNotice";
 import {
   wrapSelection,
-  insertLink as editorInsertLink,
   insertImage as editorInsertImage,
   insertHorizontalRule as editorInsertHR,
   insertCodeBlock as editorInsertCodeBlock,
@@ -231,15 +235,20 @@ function textForDisk(tab: TabState, content: string): string {
   return withLineEndingsOf(content, tab.savedContent);
 }
 
+/** Whether a file is in the vault that is open. One opened by itself is not (issue 130). */
+function inVault(vault: { path: string } | null, filePath: string): boolean {
+  return vault !== null && vaultRelative(vault.path, filePath) !== null;
+}
+
 /**
  * The text a save writes for a tab, with its `modified` property set to
  * `when` when "Fill in created and modified" is on (issue 69). Only a note
  * with changes gets it, so saving a note that has none changes nothing,
- * and only a Markdown note: not a board, and not another kind of file that
- * opens as text.
+ * and only a Markdown note of the vault: not a board, not another kind of
+ * file that opens as text, and not a file from outside the vault.
  */
-function stampedForSave(tab: TabState, content: string, on: boolean, when: Date): string {
-  if (!on || tab.kind || !takesDateProperties(tab.filePath) || isBoardContent(content)) return content;
+function stampedForSave(tab: TabState, content: string, on: boolean, when: Date, vault: { path: string } | null): string {
+  if (!on || tab.kind || !inVault(vault, tab.filePath) || !takesDateProperties(tab.filePath) || isBoardContent(content)) return content;
   if (sameText(content, tab.savedContent)) return content;
   return withModifiedProperty(content, when);
 }
@@ -458,8 +467,10 @@ function Home() {
   // The types the vault has given its properties, from .noteriv/types.json.
   const [propertyTypes, setPropertyTypes] = useState<Record<string, PropertyType>>({});
   const propertyTypesLoadedFor = useRef<string | null>(null);
-  // Counts the runs of the Add Property command; the note it was last run on shows the editor even when empty.
-  const [addPropertyRequest, setAddPropertyRequest] = useState(0);
+  // The Add Property command was run and no properties editor has opened its
+  // field for it yet; the note it was last run on shows the editor even when empty.
+  const [addPropertyIn, setAddPropertyIn] = useState<string | null>(null);
+  const addPropertyStarted = useCallback(() => setAddPropertyIn(null), []);
   const [addPropertyFor, setAddPropertyFor] = useState<string | null>(null);
   const [showAllProperties, setShowAllProperties] = useState(false);
   // The open note's properties in a side panel instead of above the note (issue 66). Remembered between starts.
@@ -491,6 +502,9 @@ function Home() {
       localStorage.setItem(CALENDAR_PANE_KEY, shown ? "open" : "closed");
     } catch {}
   }, []);
+  // The AI chat beside the notes (issue 132).
+  const [showAiChat, setShowAiChat] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   const [focusMode, setFocusMode] = useState(false);
   const [showFlashcards, setShowFlashcards] = useState(false);
   const [showCollab, setShowCollab] = useState(false);
@@ -584,6 +598,51 @@ function Home() {
     setStatusNote(message);
     statusNoteTimerRef.current = setTimeout(() => setStatusNote(null), 8000);
   }, []);
+  // The dialog that asks for a link's text and address (issue 133), and the
+  // place in the note the link goes to.
+  const [linkDialog, setLinkDialog] = useState<
+    { view: EditorView; notePath: string; line: string; draft: LinkDraft; replaced: string; cursor: number } | null
+  >(null);
+  const openLinkDialog = useCallback((view: EditorView) => {
+    const { from, to } = view.state.selection.main;
+    const line = view.state.doc.lineAt(from);
+    const draft = linkDraft(line.text, line.from, from, to, view.state.sliceDoc(from, to));
+    setLinkDialog({
+      view,
+      notePath: view.state.facet(notePathFacet),
+      line: line.text,
+      draft,
+      replaced: view.state.sliceDoc(draft.from, draft.to),
+      cursor: from,
+    });
+  }, []);
+  const closeLinkDialog = useCallback(() => {
+    setLinkDialog(null);
+    linkDialog?.view.focus();
+  }, [linkDialog]);
+  const submitLink = useCallback((text: string, address: string) => {
+    if (!linkDialog) return;
+    const { view, draft, notePath, line, replaced, cursor } = linkDialog;
+    const insert = linkFor(draft, text, address, line);
+    if (insert === null) return;
+    setLinkDialog(null);
+    // The note can have changed behind the dialog: a save sets its modified
+    // date, a sync brings another version. The cursor moved along with that.
+    const moved = view.state.selection.main.from - cursor;
+    const from = draft.from + moved;
+    const to = draft.to + moved;
+    if (!view.dom.isConnected || view.state.facet(notePathFacet) !== notePath || view.state.sliceDoc(from, to) !== replaced) {
+      showStatusNote("The note changed in the meantime, so the link was not added.");
+      return;
+    }
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+    view.focus();
+  }, [linkDialog, showStatusNote]);
   // Bookmark something, or take its bookmark away; see `toggleBookmarkNow`
   // below, which knows what the notes say about theirs (issue 92).
   const toggleBookmarkRef = useRef<(kind: BookmarkKind, target: string) => void>(() => {});
@@ -891,12 +950,14 @@ function Home() {
     );
 
   /** The side panels that have a button, in the ribbon or in the title bar. */
-  const panelToggles: Record<PanelWithButton, PanelToggle> = {
+  const panelToggles: Partial<Record<PanelWithButton, PanelToggle>> & Record<Exclude<PanelWithButton, "ai chat">, PanelToggle> = {
     outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
     calendar: { shown: showCalendar, onToggle: () => showCalendarPane(!showCalendar) },
     tags: { shown: showTagPane, onToggle: () => setShowTagPane((shown) => !shown) },
     bookmarks: { shown: showBookmarks, onToggle: () => showBookmarksPane(!showBookmarks) },
     "note properties": { shown: showNoteProperties, onToggle: () => showNotePropertiesPane(!showNoteProperties) },
+    // Only for those who have chosen a provider. The command is always there.
+    ...((settings.aiProvider || showAiChat) && { "ai chat": { shown: showAiChat, onToggle: () => setShowAiChat((shown) => !shown) } }),
   };
 
   /** The side panels showing now, by name. */
@@ -910,7 +971,8 @@ function Home() {
     lint: showLintPanel,
     "note properties": showNoteProperties,
     calendar: showCalendar,
-  }), [showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar]);
+    "ai chat": showAiChat,
+  }), [showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar, showAiChat]);
 
   /** Show the side panels named and close the others. The bookmarks pane is left to the caller. */
   const applyPanels = useCallback((open: readonly string[]) => {
@@ -922,6 +984,7 @@ function Home() {
     setShowLintPanel(open.includes("lint"));
     showNotePropertiesPane(open.includes("note properties"));
     showCalendarPane(open.includes("calendar"));
+    setShowAiChat(open.includes("ai chat"));
   }, [showNotePropertiesPane, showCalendarPane]);
 
   const saveWorkspace = useCallback(async () => {
@@ -1240,7 +1303,7 @@ function Home() {
       const when = new Date();
       for (const tab of tabs) {
         if (isTabDirty(tab) && !tab.externalConflict) {
-          const content = stampedForSave(tab, tab.content, settings.dateProperties, when);
+          const content = stampedForSave(tab, tab.content, settings.dateProperties, when, activeVault);
           const result = await writeTabGuarded(tab, content);
           if (result.status === "written") {
             if (content !== tab.content) showModifiedStamp(tab.filePath, when);
@@ -1265,7 +1328,7 @@ function Home() {
       }
     }, settings.autoSaveInterval * 1000);
     return () => { if (autoSaveRef.current) clearInterval(autoSaveRef.current); };
-  }, [appState, showKnowledgeIngest, tabs, settings.autoSaveInterval, settings.dateProperties, showModifiedStamp]);
+  }, [appState, showKnowledgeIngest, tabs, settings.autoSaveInterval, settings.dateProperties, activeVault, showModifiedStamp]);
 
   // ============================================================
   // Board auto-save (every 5s for .board.md files)
@@ -1512,7 +1575,7 @@ function Home() {
     const savedContents = new Map<string, string>();
     const when = new Date();
     for (const tab of dirtyTabs) {
-      const content = stampedForSave(tab, tab.content, settings.dateProperties, when);
+      const content = stampedForSave(tab, tab.content, settings.dateProperties, when, activeVault);
       const written = textForDisk(tab, content);
       if (tab.externalConflict) {
         const overwrite = await confirmOverwrite(tab);
@@ -1539,7 +1602,7 @@ function Home() {
       ));
     }
     return true;
-  }, [tabs, settings.dateProperties, showModifiedStamp]);
+  }, [tabs, settings.dateProperties, activeVault, showModifiedStamp]);
 
   const syncSelfHostNow = useCallback(async () => {
     if (!activeVault || syncVaultIdRef.current !== activeVault.id) throw new Error("Reopen the vault to sync.");
@@ -1564,6 +1627,12 @@ function Home() {
     setAppState("app");
   }, []);
 
+  // A new vault starts with no tabs, so what is not saved yet is saved first.
+  const openSetupWizard = useCallback(async () => {
+    if (await saveDirtyTabs()) setShowSetupWizard(true);
+    else showStatusNote("A note could not be saved. Save or close it first.");
+  }, [saveDirtyTabs, showStatusNote]);
+
   const handleSwitchVault = useCallback(async (id: string): Promise<boolean> => {
     if (!window.electronAPI) return false;
     if (!await saveDirtyTabs()) return false;
@@ -1580,13 +1649,15 @@ function Home() {
     return false;
   }, [saveDirtyTabs, saveWorkspace, loadWorkspace]);
 
-  const handleOpenFolderAsVault = useCallback(async () => {
+  const openFolderAsVault = useCallback(async (folder: string) => {
     if (!window.electronAPI) return;
-    const folder = await window.electronAPI.openFolder();
-    if (!folder) return;
-
-    const normalize = (value: string) => value.replace(/[\\/]+$/, "").toLowerCase();
-    const existing = vaults.find((vault) => normalize(vault.path) === normalize(folder));
+    // On Linux two folders can differ in capitals only.
+    const normalize = (value: string) => {
+      const path = value.replace(/[\\/]+$/, "");
+      return platform === "linux" ? path : path.toLowerCase();
+    };
+    const known = await window.electronAPI.getVaults();
+    const existing = known.find((vault) => normalize(vault.path) === normalize(folder));
     if (existing) {
       await handleSwitchVault(existing.id);
       return;
@@ -1611,9 +1682,15 @@ function Home() {
     sidebarCollapsedRef.current = false;
     setSidebarCollapsed(false);
     setSidebarRefresh((value) => value + 1);
+    setShowSetupWizard(false);
     setAppState("app");
     await loadWorkspace(active);
-  }, [vaults, handleSwitchVault, saveDirtyTabs, saveWorkspace, loadWorkspace]);
+  }, [platform, handleSwitchVault, saveDirtyTabs, saveWorkspace, loadWorkspace]);
+
+  const handleOpenFolderAsVault = useCallback(async () => {
+    const folder = await window.electronAPI?.openFolder();
+    if (folder) await openFolderAsVault(folder);
+  }, [openFolderAsVault]);
 
   const handleDeleteVault = useCallback(async (id: string) => {
     if (!window.electronAPI) return;
@@ -2083,13 +2160,14 @@ function Home() {
         tab,
         hasTocBlock(tab.content) && !isHtmlFile(tab.filePath) ? updateTocBlocks(tab.content) : tab.content,
         settingsRef.current.dateProperties,
-        when
+        when,
+        activeVault
       );
       if (tab.externalConflict && !(await confirmOverwrite(tab))) {
         notSaved.push(tabFileName(tab));
         continue;
       }
-      if (activeVault) {
+      if (activeVault && inVault(activeVault, tab.filePath)) {
         try {
           const before = tab.externalConflict ? await window.electronAPI.readFile(tab.filePath) : tab.savedContent;
           if (before !== null) await saveSnapshot(activeVault.path, tab.filePath, before);
@@ -2738,7 +2816,7 @@ function Home() {
     if (currentTab.externalConflict && !overwriteConflict) return;
 
     // Save the current disk version for recovery before replacing it.
-    if (activeVault) {
+    if (activeVault && inVault(activeVault, currentTab.filePath)) {
       try {
         const snapshotContent = currentTab.externalConflict
           ? await window.electronAPI.readFile(currentTab.filePath)
@@ -2749,7 +2827,7 @@ function Home() {
       } catch {}
     }
     const when = new Date();
-    const stamped = stampedForSave(currentTab, contentToSave, settings.dateProperties, when);
+    const stamped = stampedForSave(currentTab, contentToSave, settings.dateProperties, when, activeVault);
     // What goes to disk has the file's own line endings, and that is what
     // the tab is saved as.
     const written = textForDisk(currentTab, stamped);
@@ -3171,11 +3249,17 @@ function Home() {
       if (!link) return;
 
       const linkTarget = link.getAttribute("data-target") || link.getAttribute("data-vault-link") || link.textContent?.trim();
-      if (!linkTarget || !window.electronAPI || !activeVault) return;
+      if (!linkTarget || !window.electronAPI) return;
 
       e.stopImmediatePropagation();
       e.preventDefault();
 
+      // A note opened by itself brings no access to the files beside it (issue 130).
+      const outOfReach = "Noteriv can only read the file you opened. Open the linked one from your file manager.";
+      if (!activeVault) {
+        showStatusNote(outOfReach);
+        return;
+      }
       const vaultPath = activeVault.path;
       // A markdown link to a note or file, [text](path.md), carries its
       // destination here; a wiki link does not.
@@ -3187,6 +3271,10 @@ function Home() {
         // A markdown link, and a wiki link written as a path from its own
         // note ("./", "../"), lead somewhere that depends on that note.
         const placed = await linkPlace(vaultPath, files, linkNote, markdownDest, linkTarget);
+        if (placed && !inVault(activeVault, placed.filePath) && await window.electronAPI.readFile(placed.filePath) === null) {
+          showStatusNote(outOfReach);
+          return;
+        }
         if (placed) {
           if (placed.page) setPdfPageRequest({ filePath: placed.filePath, page: placed.page, tick: Date.now() });
           pendingJumpRef.current = placed.anchor
@@ -3243,7 +3331,7 @@ function Home() {
 
     document.addEventListener("mousedown", handleWikiClick, true);
     return () => document.removeEventListener("mousedown", handleWikiClick, true);
-  }, [activeVault, activeTab, openFile]);
+  }, [activeVault, activeTab, openFile, showStatusNote]);
 
   // Scroll to the heading or block a wiki link pointed at, once its note is
   // the one on screen. Runs again when the tab, its content, the view mode or
@@ -3492,6 +3580,10 @@ function Home() {
       const question = linkWriteQuestion(request);
       if (!await confirmDialog({ title: question.title, message: question.message, confirmLabel: "Go ahead" })) return;
     }
+    if (request.action === "folder") {
+      if (request.folder) await openFolderAsVault(request.folder);
+      return;
+    }
     if (request.vaultId && request.vaultId !== activeVault?.id) {
       if (!await handleSwitchVault(request.vaultId)) {
         showStatusNote("That vault could not be opened.");
@@ -3505,6 +3597,11 @@ function Home() {
 
     if (request.action === "open") {
       if (!request.filePath) return;
+      // A single note from outside every vault (issue 130).
+      if (!request.vaultId && !tabKindOf(request.filePath) && await api.readFile(request.filePath) === null) {
+        showStatusNote("That file could not be read as text.");
+        return;
+      }
       let line = request.line ?? undefined;
       if (line === undefined && request.heading) {
         const text = await api.readFile(request.filePath);
@@ -3601,13 +3698,15 @@ function Home() {
       if (isNew) placeCursorInNewNote(target, next);
       void openFile(target, { newNote: isNew });
     }
-  }, [activeVault, activeTab, handleSwitchVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, settings.uniqueNoteFolder, settings.uniqueNoteFormat, settings.uniqueNoteTemplate, settings.dateProperties, placeCursorInNewNote, tabs]);
+  }, [activeVault, activeTab, handleSwitchVault, openFolderAsVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, settings.uniqueNoteFolder, settings.uniqueNoteFormat, settings.uniqueNoteTemplate, settings.dateProperties, placeCursorInNewNote, tabs]);
   useEffect(() => {
     handleAppRequestRef.current = handleAppRequest;
   }, [handleAppRequest]);
+  // What came in while the setup was on screen and needs a vault.
+  const requestsAfterSetup = useRef<AppRequest[]>([]);
   useEffect(() => {
     const api = window.electronAPI;
-    if (appState !== "app" || !api?.takeAppRequests) return;
+    if (appState === "loading" || !api?.takeAppRequests) return;
     let busy = false;
     const pull = async () => {
       if (busy) return;
@@ -3616,8 +3715,20 @@ function Home() {
         // Until none are left: one may arrive while another is being carried out.
         for (;;) {
           const requests = await api.takeAppRequests();
+          if (appState === "app") requests.unshift(...requestsAfterSetup.current.splice(0));
           if (requests.length === 0) break;
-          for (const request of requests) await handleAppRequestRef.current(request);
+          for (const request of requests) {
+            // On a computer with no vault yet, a folder becomes the first one
+            // and a single note opens without one. The rest waits for a vault.
+            if (appState === "setup" && request.action !== "folder") {
+              if (request.action !== "open" || request.vaultId || !request.filePath) {
+                requestsAfterSetup.current.push(request);
+                continue;
+              }
+              setAppState("app");
+            }
+            await handleAppRequestRef.current(request);
+          }
         }
       } finally {
         busy = false;
@@ -3643,6 +3754,8 @@ function Home() {
       return;
     }
     const view = editorViewRef.current;
+    // Formatting goes to the note being typed in, which can be the one at the side.
+    const typedIn = splitEditorViewRef.current?.hasFocus ? splitEditorViewRef.current : view;
     // The editor on screen: the reading view has its own.
     const shownView = () => (shownMode === "view" ? readViewRef.current : editorViewRef.current);
     const actions: Record<Exclude<HotkeyAction, `goToTab${string}` | `switchToVault${string}`>, () => void> = {
@@ -3678,19 +3791,19 @@ function Home() {
       settings: () => setShowSettings(true),
       undo: () => {},
       redo: () => {},
-      toggleBold: () => { if (view) wrapSelection(view, "**", "**"); },
-      toggleItalic: () => { if (view) wrapSelection(view, "*", "*"); },
-      toggleCode: () => { if (view) wrapSelection(view, "`", "`"); },
-      toggleStrikethrough: () => { if (view) wrapSelection(view, "~~", "~~"); },
-      toggleHighlight: () => { if (view) toggleHighlight(view); },
-      highlightColor: () => { if (view) showHighlightPaletteAtCursor(view); },
-      insertLink: () => { if (view) editorInsertLink(view); },
-      insertImage: () => { if (view) editorInsertImage(view); },
-      insertHorizontalRule: () => { if (view) editorInsertHR(view); },
-      insertCodeBlock: () => { if (view) editorInsertCodeBlock(view); },
-      insertBlockquote: () => { if (view) editorInsertBlockquote(view); },
-      insertTaskList: () => { if (view) editorInsertTaskList(view); },
-      insertTable: () => { if (view) editorInsertTable(view); },
+      toggleBold: () => { if (typedIn) wrapSelection(typedIn, "**", "**"); },
+      toggleItalic: () => { if (typedIn) wrapSelection(typedIn, "*", "*"); },
+      toggleCode: () => { if (typedIn) wrapSelection(typedIn, "`", "`"); },
+      toggleStrikethrough: () => { if (typedIn) wrapSelection(typedIn, "~~", "~~"); },
+      toggleHighlight: () => { if (typedIn) toggleHighlight(typedIn); },
+      highlightColor: () => { if (typedIn) showHighlightPaletteAtCursor(typedIn); },
+      insertLink: () => { if (typedIn?.dom.isConnected) openLinkDialog(typedIn); },
+      insertImage: () => { if (typedIn) editorInsertImage(typedIn); },
+      insertHorizontalRule: () => { if (typedIn) editorInsertHR(typedIn); },
+      insertCodeBlock: () => { if (typedIn) editorInsertCodeBlock(typedIn); },
+      insertBlockquote: () => { if (typedIn) editorInsertBlockquote(typedIn); },
+      insertTaskList: () => { if (typedIn) editorInsertTaskList(typedIn); },
+      insertTable: () => { if (typedIn) editorInsertTable(typedIn); },
       gitSync: handleGitSync,
       dailyNote: handleDailyNote,
       toggleOutline: () => setShowOutline((o) => !o),
@@ -3725,6 +3838,7 @@ function Home() {
       pluginManager: () => setShowPluginManager(true),
       cssSnippets: () => setShowCSSSnippets(true),
       calendarView: () => showCalendarPane(!showCalendar),
+      aiChat: () => setShowAiChat((shown) => !shown),
       vaultInsights: () => setShowVaultInsights(true),
       newBoard: handleNewBoard,
       newCanvas: handleNewCanvas,
@@ -3753,16 +3867,22 @@ function Home() {
       uniqueNote: () => { void handleUniqueNote(); },
       toggleFootnotes: () => setShowFootnotes((f) => !f),
       addProperty: () => {
-        if (!currentTab || currentTab.kind || htmlTab) return;
+        // Nothing shows a board's properties, so nothing could take this up.
+        if (!currentTab || currentTab.kind || htmlTab || isBoardFile(currentTab.filePath) || isBoardContent(content)) return;
         // The side panel works in every view and is never folded. The editor
         // above the note is not shown in Source, and not for a note without
-        // properties unless it is asked for.
+        // properties unless it is asked for. With properties hidden in notes
+        // only the panel is left (issue 137).
         if (!showNoteProperties) {
-          if (viewMode === "source") setViewMode("live");
-          setPropertiesCollapsed(false);
-          setAddPropertyFor(currentTab.filePath);
+          if (settings.hideProperties === "always") {
+            showNotePropertiesPane(true);
+          } else {
+            if (viewMode === "source") setViewMode("live");
+            setPropertiesCollapsed(false);
+            setAddPropertyFor(currentTab.filePath);
+          }
         }
-        setAddPropertyRequest((n) => n + 1);
+        setAddPropertyIn(currentTab.filePath);
       },
       toggleAllProperties: () => setShowAllProperties((p) => !p),
       toggleNoteProperties: () => showNotePropertiesPane(!showNoteProperties),
@@ -3783,7 +3903,7 @@ function Home() {
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane, settings.hideProperties, openLinkDialog]);
 
   // ============================================================
   // Recent commands handler
@@ -3966,7 +4086,7 @@ function Home() {
   }
 
   if (appState === "setup" || showSetupWizard) {
-    return <SetupWizard onComplete={handleSetupComplete} />;
+    return <SetupWizard onComplete={handleSetupComplete} onCancel={appState === "setup" ? undefined : () => setShowSetupWizard(false)} />;
   }
 
   return (
@@ -3991,7 +4111,7 @@ function Home() {
           onSave={handleSave}
           onOpenSettings={() => setShowSettings(true)}
           onSwitchVault={handleSwitchVault}
-          onCreateVault={() => setShowSetupWizard(true)}
+          onCreateVault={() => { void openSetupWizard(); }}
           onDeleteVault={handleDeleteVault}
           onTogglePin={handleTogglePin}
           onCloseOtherTabs={handleCloseOtherTabs}
@@ -4107,6 +4227,9 @@ function Home() {
               {!settings.panelButtonsInTitleBar && (["outline", "tags", "bookmarks", "note properties"] as const).map((panel) => (
                 <PanelButton key={panel} panel={panel} place="ribbon" {...panelToggles[panel]} />
               ))}
+              {!settings.panelButtonsInTitleBar && panelToggles["ai chat"] && (
+                <PanelButton panel="ai chat" place="ribbon" {...panelToggles["ai chat"]} />
+              )}
               {pluginUI.sidebarPanels.map((panel) => (
                 <button
                   key={panel.id}
@@ -4134,6 +4257,7 @@ function Home() {
             currentFile={activeTab}
             onFileSelect={openFile}
             onOpenToSide={(path) => { void openToSide(path); }}
+            onNewVault={() => { void openSetupWizard(); }}
             onFileDelete={handleFileDelete}
             onFileRename={handleFileRename}
             onMoveFile={handleMoveFile}
@@ -4158,6 +4282,7 @@ function Home() {
             onFileSortChange={(fileSort) => handleSettingsChange({ ...settings, fileSort })}
             reveal={revealFile}
             titleFromProperty={settings.titleFromProperty}
+            titleFromHtml={settings.titleFromHtml}
             noteIcons={noteIcons}
             noteColors={noteColors}
             newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
@@ -4210,7 +4335,7 @@ function Home() {
                       />
                     )}
                   {viewMode !== "source" &&
-                    !showNoteProperties &&
+                    propertiesAboveNote(settings.hideProperties, showNoteProperties) &&
                     !htmlTab &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
@@ -4223,7 +4348,9 @@ function Home() {
                         vaultPath={activeVault?.path ?? null}
                         collapsed={propertiesCollapsed}
                         onToggleCollapse={() => setPropertiesCollapsed((c) => !c)}
-                        addRequest={addPropertyRequest}
+                        // With the panel open as well, a new property is added there.
+                        addRequested={addPropertyIn === currentTab.filePath && !showNoteProperties}
+                        onAddStarted={addPropertyStarted}
                         onDismiss={() => setAddPropertyFor(null)}
                       />
                     )}
@@ -4269,7 +4396,17 @@ function Home() {
                       ) : viewMode === "source" ? (
                         <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={splitTabState.filePath} />
                       ) : (
-                        <Editor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={splitTabState.filePath} focusMode={false} />
+                        // The YAML is shown here, folded, unless properties are hidden everywhere. The editor takes that up when it is made.
+                        <Editor
+                          key={settings.hideProperties === "always" ? "without-properties" : "with-properties"}
+                          content={splitContent}
+                          onChange={handleSplitContentChange}
+                          onViewReady={(view) => { splitEditorViewRef.current = view; }}
+                          vaultPath={activeVault?.path}
+                          notePath={splitTabState.filePath}
+                          hideProperties={settings.hideProperties === "always"}
+                          focusMode={false}
+                        />
                       )}
                     </div>
                   </div>
@@ -4361,17 +4498,20 @@ function Home() {
             note={
               !currentTab
                 ? { notice: "Open a note to see its properties here." }
-                : currentTab.kind || htmlTab
-                  ? { notice: "Only notes have properties." }
-                  : isBoardFile(currentTab.filePath) || isBoardContent(content)
-                    ? { notice: "A board's properties are not shown here." }
-                    : { filePath: currentTab.filePath, content }
+                : currentTab.kind
+                  ? { notice: "Only notes and HTML files have properties." }
+                  : htmlTab
+                    ? { filePath: currentTab.filePath, html: content }
+                    : isBoardFile(currentTab.filePath) || isBoardContent(content)
+                      ? { notice: "A board's properties are not shown here." }
+                      : { filePath: currentTab.filePath, content }
             }
             onChange={applyTextEdit}
             types={propertyTypes}
             onTypeChange={changePropertyType}
             vaultPath={activeVault?.path ?? null}
-            addRequest={addPropertyRequest}
+            addRequested={addPropertyIn !== null && addPropertyIn === currentTab?.filePath}
+            onAddStarted={addPropertyStarted}
             onClose={() => showNotePropertiesPane(false)}
           />
         )}
@@ -4439,6 +4579,17 @@ function Home() {
             onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
             onClose={() => showCalendarPane(false)}
             secondCalendar={secondCalendarOf(settings.secondCalendar)}
+          />
+        )}
+        {showAiChat && (
+          <AiChatPanel
+            settings={settings}
+            note={currentTab && !currentTab.kind ? { name: noteTitleOf(currentTab.filePath), text: content } : null}
+            onOpenSettings={() => {
+              setSettingsSection("ai");
+              setShowSettings(true);
+            }}
+            onClose={() => setShowAiChat(false)}
           />
         )}
       </div>
@@ -4531,7 +4682,11 @@ function Home() {
           onOpenSnippets={() => { setShowSettings(false); setShowCSSSnippets(true); }}
           pluginTabs={pluginUI.settingsTabs}
           beforeRestart={settleBeforeQuit}
-          onClose={() => setShowSettings(false)}
+          initialSection={settingsSection}
+          onClose={() => {
+            setShowSettings(false);
+            setSettingsSection("general");
+          }}
         />
       )}
 
@@ -4833,6 +4988,8 @@ function Home() {
           isFileDirty={isKnowledgeTargetDirty}
         />
       )}
+
+      {linkDialog && <LinkDialog draft={linkDialog.draft} onSubmit={submitLink} onCancel={closeLinkDialog} />}
 
       <ConfirmDialogHost />
     </div>

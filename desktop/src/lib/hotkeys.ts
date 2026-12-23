@@ -85,6 +85,7 @@ export type HotkeyAction =
   | "cssSnippets"
   // New features
   | "calendarView"
+  | "aiChat"
   | "newBoard"
   | "insertDrawing"
   | "insertToc"
@@ -215,6 +216,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "cssSnippets", label: "CSS Snippets", keys: "", category: "View" },
   // New features
   { action: "calendarView", label: "Toggle Calendar", keys: "", category: "View" },
+  { action: "aiChat", label: "Toggle AI Chat", keys: "", category: "View" },
   { action: "newBoard", label: "New Board", keys: "", category: "File" },
   { action: "insertDrawing", label: "New Drawing", keys: "", category: "Edit" },
   { action: "insertToc", label: "Insert Table of Contents", keys: "", category: "Edit" },

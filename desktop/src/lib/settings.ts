@@ -1,4 +1,5 @@
 import { setTabSize } from "./tab-size";
+import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
 import { showZoom } from "@/lib/interface-zoom";
 
@@ -56,6 +57,11 @@ export interface AppSettings {
   /** Show the open note's name above its text (issue 114). */
   inlineTitle: boolean;
   /**
+   * Whether a note's properties are left out above its text (issue 137):
+   * "auto" while the Note properties panel shows them, "always", or "never".
+   */
+  hideProperties: "auto" | "always" | "never";
+  /**
    * The buttons of the side panels at the right of the title bar instead of
    * in the ribbon, and Live, View and Source in its middle (issue 115).
    */
@@ -87,6 +93,14 @@ export interface AppSettings {
   autoRevealFile: boolean;
   /** Show a note's `title` property in the file list in place of its file name (issue 68). */
   titleFromProperty: boolean;
+  /** Show an HTML file's `<title>` in the file list in place of its file name (issue 128). */
+  titleFromHtml: boolean;
+  /** The AI provider the chat asks (issue 132), or "" while the chat is not set up. The keys are not among the settings. */
+  aiProvider: "" | AiProviderId;
+  /** The model picked for each AI provider. */
+  aiModels: Partial<Record<AiProviderId, string>>;
+  /** Cloudflare's account ID, which is part of its address. */
+  aiCloudflareAccount: string;
   /** Show the emoji in a note's `icon` property beside its name (issue 111). */
   noteIcons: boolean;
   /** Show a note's name in the colour of its `color` property (issue 116). */
@@ -144,6 +158,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interfaceZoom: 100,
   hideSingleTabBar: false,
   inlineTitle: true,
+  hideProperties: "auto",
   panelButtonsInTitleBar: false,
   openNotesIn: "newTab",
   bookmarksInNotes: false,
@@ -155,6 +170,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fileSort: "manual",
   autoRevealFile: false,
   titleFromProperty: false,
+  titleFromHtml: false,
+  aiProvider: "",
+  aiModels: {},
+  aiCloudflareAccount: "",
   noteIcons: false,
   noteColors: false,
   dateProperties: false,
@@ -261,7 +280,14 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     ...saved,
     // A choice saved before a kind was added keeps the default for that kind.
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...(saved.syncFilter ?? {}) },
+    // A value this version does not know is as good as none.
+    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };
+}
+
+/** Whether a note's properties are shown above its text, with the Note properties panel open or not (issue 137). */
+export function propertiesAboveNote(setting: AppSettings["hideProperties"], panelOpen: boolean): boolean {
+  return setting === "never" || (setting === "auto" && !panelOpen);
 }
 
 /**

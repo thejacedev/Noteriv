@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 pub mod appimage_emoji;
+mod ai;
 mod auth;
 mod app_requests;
 mod cli;
@@ -156,6 +157,7 @@ pub fn run() {
             commands_fs::fs_rename,
             commands_fs::fs_rename_update_links,
             commands_fs::fs_vault_index,
+            commands_fs::fs_html_heads,
             commands_fs::fs_search_vault,
             commands_fs::fs_import_notes,
             commands_fs::fs_export_zip,
@@ -219,6 +221,13 @@ pub fn run() {
             commands_misc::clipper_set_enabled,
             // web reader
             commands_web::web_fetch_page,
+            // AI chat
+            ai::ai_key_state,
+            ai::ai_save_key,
+            ai::ai_forget_key,
+            ai::ai_models,
+            ai::ai_chat,
+            ai::ai_stop,
             // updater (thin wrappers around plugin)
             updater_cmds::updater_check,
             updater_cmds::updater_download,
@@ -246,10 +255,26 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
+                // A note or a folder opened in Finder comes the same way, as
+                // its file:// address (issues 130 and 131).
+                let read = |url: &str| {
+                    if cli::is_file_address(url) {
+                        cli::open_address(url)
+                    } else {
+                        cli::Invocation::Link(cli::parse_url(url))
+                    }
+                };
+                // What the app was started with can arrive before anything
+                // listens for it. The plugin keeps it.
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls {
+                        app_requests::deliver(app.handle(), read(url.as_str()), false);
+                    }
+                }
                 let handle = app.handle().clone();
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
-                        app_requests::deliver(&handle, cli::Invocation::Link(cli::parse_url(url.as_str())), true);
+                        app_requests::deliver(&handle, read(url.as_str()), true);
                     }
                 });
             }

@@ -9,6 +9,8 @@
  * cards), slides, the color picker and the suggestions after `==`.
  */
 
+import { LINK_TEXT } from "./link-text";
+
 export type HighlightColorId = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
 export interface HighlightColor {
@@ -57,24 +59,56 @@ export interface FoundHighlight {
   textTo: number;
 }
 
-/** The pattern the editor has always used: no `=` inside a highlight. */
-const HIGHLIGHT = /==([^=\n]+)==/g;
+/** An address on its own, up to the `==` that ends the highlight around it. */
+const ADDRESS = "https?:\\/\\/(?:[^\\s=<>\"]|=(?!=))+";
+/** What may hold a `=` in a highlight: a link, whose address often does (issue 135). */
+const LINK = new RegExp(`\\[\\[[^\\]\\n]*\\]\\]|\\[${LINK_TEXT}\\]\\((?:[^()\\n]|\\([^()\\n]*\\))*\\)|${ADDRESS}`, "y");
+/** The same in HTML, where a markdown link is a tag by now. */
+const LINK_IN_HTML = new RegExp(`<[^>]*>|\\[\\[[^\\]<>\\n]*\\]\\]|${ADDRESS}`, "y");
+
+/**
+ * Where the text of a highlight that opens at `open` ends: at its closing
+ * `==`. Null when it opens none: when there is nothing in it, or a `=`
+ * outside a link, or a line's end, comes first.
+ */
+function closingMarks(text: string, open: number, link: RegExp): number | null {
+  let at = open + 2;
+  while (at < text.length) {
+    const ch = text[at];
+    if (ch === "=") return at > open + 2 && text[at + 1] === "=" ? at : null;
+    if (ch === "\n") return null;
+    if (ch === "[" || ch === "h" || ch === "<") {
+      link.lastIndex = at;
+      const found = link.exec(text);
+      if (found) {
+        at += found[0].length;
+        continue;
+      }
+    }
+    at++;
+  }
+  return null;
+}
 
 /** Every highlight in a piece of text, left to right. */
 export function findHighlights(text: string): FoundHighlight[] {
   const found: FoundHighlight[] = [];
-  HIGHLIGHT.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = HIGHLIGHT.exec(text)) !== null) {
-    const from = match.index;
-    const lead = leadingColor(match[1]);
+  let from = text.indexOf("==");
+  while (from !== -1) {
+    const textTo = closingMarks(text, from, LINK);
+    if (textTo === null) {
+      from = text.indexOf("==", from + 1);
+      continue;
+    }
+    const lead = leadingColor(text.slice(from + 2, textTo));
     found.push({
       from,
-      to: from + match[0].length,
+      to: textTo + 2,
       color: lead?.color ?? null,
       textFrom: from + 2 + (lead?.length ?? 0),
-      textTo: from + match[0].length - 2,
+      textTo,
     });
+    from = text.indexOf("==", textTo + 2);
   }
   return found;
 }
@@ -106,23 +140,22 @@ export function highlightsToHtml(html: string): string {
 
   let out = "";
   let last = 0;
-  // As in the editor, no `=` inside, except within the tags made already
-  // (a link's `href="…"`).
-  const pattern = /==((?:<[^>]*>|[^=<\n])+)==/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(html)) !== null) {
-    const from = match.index;
-    const to = from + match[0].length;
-    if (inShield(from) || inShield(to - 2)) {
+  let from = html.indexOf("==");
+  while (from !== -1) {
+    // As in the editor, no `=` inside, except within a link or the tags made
+    // already (a link's `href="…"`).
+    const textTo = inShield(from) ? null : closingMarks(html, from, LINK_IN_HTML);
+    if (textTo === null || inShield(textTo)) {
       // Not an edge: look again from just after this `=`, so a real
-      // highlight that starts inside this match is still found.
-      pattern.lastIndex = from + 1;
+      // highlight that starts inside this one is still found.
+      from = html.indexOf("==", from + 1);
       continue;
     }
-    const lead = leadingColor(match[1]);
-    const shown = lead ? match[1].slice(lead.length) : match[1];
-    out += html.slice(last, from) + `<mark class="${markClass(lead?.color ?? null)}">${shown}</mark>`;
-    last = to;
+    const inside = html.slice(from + 2, textTo);
+    const lead = leadingColor(inside);
+    out += html.slice(last, from) + `<mark class="${markClass(lead?.color ?? null)}">${lead ? inside.slice(lead.length) : inside}</mark>`;
+    last = textTo + 2;
+    from = html.indexOf("==", last);
   }
   return out + html.slice(last);
 }

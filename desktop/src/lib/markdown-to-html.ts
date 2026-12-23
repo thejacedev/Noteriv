@@ -10,6 +10,8 @@ import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
 import { playerKind } from "./media-files";
 import { highlightsToHtml } from "./highlight-colors";
+import { linkPattern, shownLinkText } from "./link-text";
+import { splitCells } from "./table-row";
 
 /**
  * Convert a markdown string to HTML.
@@ -163,8 +165,8 @@ function inlineFormat(text: string): string {
 
   // Links: [text](url)
   result = result.replace(
-    /\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+?)\)/g,
-    '<a href="$2">$1</a>'
+    linkPattern(),
+    (_all, shown: string, url: string) => `<a href="${url}">${shownLinkText(shown)}</a>`
   );
 
   // Bold + italic: ***text*** or ___text___
@@ -185,8 +187,8 @@ function inlineFormat(text: string): string {
   // Highlights: ==text==, ==🔴text== in a color
   result = highlightsToHtml(result);
 
-  // Autolink bare URLs and emails. Runs after [text](url)/images so the
-  // lookbehind can skip URLs already inside an href="" or anchor text (">…").
+  // Autolink bare URLs and emails. Runs after [text](url)/images, whose tags
+  // and text it skips.
   result = autolink(result);
 
   // Line breaks
@@ -222,20 +224,32 @@ function trimUrlEnd(url: string): string {
 }
 
 /**
- * Wrap bare http(s) URLs and email addresses in anchor tags. URLs/emails that
- * are already inside a tag (href attribute or anchor text) are skipped via the
- * lookbehinds.
+ * Wrap bare http(s) URLs and email addresses in anchor tags, also where one
+ * is all there is in a highlight or in bold text. What is in a tag, in a
+ * link already or in code is left alone.
  */
-function autolink(text: string): string {
-  let out = text.replace(/(?<!["'>])\bhttps?:\/\/[^\s<>"'`]+/g, (m) => {
+function autolink(html: string): string {
+  let shut = 0;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part, i) => {
+      if (i % 2 === 0) return shut === 0 ? linkAddresses(part) : part;
+      if (/^<(?:a|code)[\s>]/i.test(part)) shut++;
+      else if (/^<\/(?:a|code)>/i.test(part)) shut--;
+      return part;
+    })
+    .join("");
+}
+
+function linkAddresses(text: string): string {
+  const out = text.replace(/(?<!["'])\bhttps?:\/\/[^\s<>"'`]+/g, (m) => {
     const url = trimUrlEnd(m);
     return `<a href="${url}">${url}</a>${m.slice(url.length)}`;
   });
-  out = out.replace(
+  return out.replace(
     /(?<![\w.@:/="'>])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
     (m) => `<a href="mailto:${m}">${m}</a>`
   );
-  return out;
 }
 
 /**
@@ -394,11 +408,7 @@ function parseTable(
  * Parse a single table row into cell contents.
  */
 function parseTableRow(line: string): string[] {
-  return line
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
+  return splitCells(line.replace(/^\|/, "").replace(/(?<!\\)\|$/, ""));
 }
 
 /**

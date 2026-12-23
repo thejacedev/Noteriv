@@ -537,6 +537,13 @@ mark.md-highlight {
   box-decoration-break: clone;
 }
 
+/* A link on a highlight has the text's color, which can be read on every one
+   of them, and an underline instead (issue 135). */
+mark.md-highlight :is(.md-link, .md-wikilink, a) {
+  color: inherit !important;
+  border-bottom-color: currentColor !important;
+}
+
 .hl-dot {
   display: inline-block;
   flex: 0 0 auto;

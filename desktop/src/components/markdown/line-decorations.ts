@@ -2,35 +2,74 @@ import { Decoration } from "@codemirror/view";
 import type { RangeSetBuilder } from "@codemirror/state";
 import { RenderedMarkdownWidget } from "./widget";
 import { getBlockRenderers, getInlineRenderers } from "./registry";
-import type { BlockContext, InlineContext, InlineReplacement } from "./types";
+import { shownLinkText } from "@/lib/link-text";
+import type { BlockContext, InlineContext, InlineRenderer, InlineReplacement } from "./types";
+
+/** What makes a link of its own out of a piece of text, and so has no place in a link's text. */
+const LINK_RENDERERS = new Set(["links", "autolinks", "wikilinks", "tags"]);
+
+function renderersFor(context: InlineContext): readonly InlineRenderer[] {
+  let renderers = getInlineRenderers();
+  if (context.insideLink) renderers = renderers.filter((r) => !LINK_RENDERERS.has(r.name));
+  if (context.also) renderers = [...renderers, ...context.also].sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+  return renderers;
+}
+
+/** Tags, comments, and the elements whose text is not markdown either. */
+const TAGS = /<(a|code|pre|svg|math|audio|video)\b[^<>]*>.*?<\/\1>|<!--.*?-->|<\/?[a-z][^<>]*>/gi;
 
 /**
  * The pieces every registered inline renderer finds in a stretch of text,
  * without the ones that overlap an earlier renderer's, in the order they are
  * written. Positions count from `offset`.
+ *
+ * A piece that holds whole earlier ones takes their place: `==[[Note]]==` is
+ * one highlight, and the link is drawn as part of it.
  */
 export function inlineReplacements(text: string, offset: number, context: InlineContext): InlineReplacement[] {
-  const renderers = getInlineRenderers();
-  const replacements: InlineReplacement[] = [];
+  const found: InlineReplacement[] = [];
+  const tags = context.tagsWork
+    ? Array.from(text.matchAll(TAGS), (m) => ({ from: offset + m.index, to: offset + m.index + m[0].length }))
+    : [];
 
-  for (const renderer of renderers) {
-    const found = renderer.find(text, offset, context);
-    for (const r of found) {
+  for (const renderer of renderersFor(context)) {
+    for (const r of renderer.find(text, offset, context)) {
+      if (tags.some((tag) => r.from > tag.from && r.from < tag.to)) continue;
       // Skip if overlapping with an existing replacement
-      const overlaps = replacements.some(
+      const overlaps = found.some(
         (existing) =>
           (r.from >= existing.from && r.from < existing.to) ||
           (r.to > existing.from && r.to <= existing.to)
       );
-      if (!overlaps) {
-        replacements.push(r);
-      }
+      if (!overlaps) found.push(r);
     }
   }
 
-  // Sort by position (required by RangeSetBuilder)
-  replacements.sort((a, b) => a.from - b.from);
+  // By position (required by RangeSetBuilder), the longest first.
+  found.sort((a, b) => a.from - b.from || b.to - a.to);
+  const replacements: InlineReplacement[] = [];
+  let end = -1;
+  for (const r of found) {
+    if (r.from < end) continue;
+    end = r.to;
+    replacements.push(r.inner ? withInnerDrawn(r, r.inner, text, offset, context) : r);
+  }
   return replacements;
+}
+
+function withInnerDrawn(
+  r: InlineReplacement,
+  inner: NonNullable<InlineReplacement["inner"]>,
+  text: string,
+  offset: number,
+  context: InlineContext
+): InlineReplacement {
+  const drawn = drawInline(text.slice(inner.from - offset, inner.to - offset), inner.from, {
+    ...context,
+    tagsWork: true,
+    insideLink: context.insideLink || inner.isLink,
+  });
+  return { ...r, html: inner.wrap(drawn.html), media: r.media ?? (drawn.media ? "inside" : undefined) };
 }
 
 /** Adds a decoration to the builder for each inline piece of a line. */
@@ -56,6 +95,29 @@ function escapeText(text: string): string {
 }
 
 /**
+ * Text as HTML in which the tags work (`<br>`, `<sup>2</sup>`), and so do
+ * entities. A `<` that starts no tag is a character: the browser would drop
+ * what follows it.
+ */
+function keepTags(text: string): string {
+  return text.replace(/<(?!!--|\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>)/gi, "&lt;");
+}
+
+function drawInline(text: string, offset: number, context: InlineContext): { html: string; media: boolean } {
+  const asHtml = context.tagsWork ? keepTags : escapeText;
+  const plain = context.insideLink ? (part: string) => asHtml(shownLinkText(part)) : asHtml;
+  let html = "";
+  let at = 0;
+  let media = false;
+  for (const r of inlineReplacements(text, offset, context)) {
+    html += `${plain(text.slice(at, r.from - offset))}<span class="${r.className}">${r.html}</span>`;
+    at = r.to - offset;
+    if (r.media) media = true;
+  }
+  return { html: html + plain(text.slice(at)), media };
+}
+
+/**
  * A stretch of note text as HTML, with the inline formatting a line of the
  * note gets: for text that is shown somewhere other than in its own line,
  * such as a footnote in its popover. The text is note content and the result
@@ -63,13 +125,13 @@ function escapeText(text: string): string {
  * `sanitizeHtml`, as the widgets do.
  */
 export function inlineHtml(text: string, context: InlineContext): string {
-  let html = "";
-  let at = 0;
-  for (const r of inlineReplacements(text, 0, context)) {
-    html += `${escapeText(text.slice(at, r.from))}<span class="${r.className}">${r.html}</span>`;
-    at = r.to;
-  }
-  return html + escapeText(text.slice(at));
+  return drawInline(text, 0, { ...context, fixedPictures: true }).html;
+}
+
+/** The text of a table's cell as HTML (issue 136), with the tags in it kept. Not sanitized, as `inlineHtml`. */
+export function cellHtml(text: string, context: InlineContext): string {
+  // A resized picture's size is written behind a "|", which would end the cell.
+  return drawInline(text, 0, { ...context, fixedPictures: true, tagsWork: true }).html;
 }
 
 /**
@@ -81,7 +143,7 @@ export function inlineHtml(text: string, context: InlineContext): string {
  */
 export function drawLine(ctx: BlockContext, inlineContext: InlineContext) {
   for (const renderer of getBlockRenderers()) {
-    if (!renderer.process(ctx)) continue;
+    if (!renderer.process(ctx, inlineContext)) continue;
     const inline = renderer.getContent?.(ctx.text) ?? null;
     if (inline) addInlineDecorations(ctx.builder, ctx.line.from + inline.offset, inline.content, inlineContext);
     return;

@@ -28,8 +28,9 @@ interface PropertiesEditorProps {
   vaultPath: string | null;
   collapsed: boolean;
   onToggleCollapse: () => void;
-  /** Counts up each time the Add Property command runs. */
-  addRequest: number;
+  /** The Add Property command was run: open the field for a new property, and say so. */
+  addRequested: boolean;
+  onAddStarted: () => void;
   /** The add row was closed on a note that has no properties. */
   onDismiss: () => void;
   /** Shown in the side panel: no header of its own and never folded (issue 66). */
@@ -179,7 +180,8 @@ export default function PropertiesEditor({
   vaultPath,
   collapsed,
   onToggleCollapse,
-  addRequest,
+  addRequested,
+  onAddStarted,
   onDismiss,
   inPanel = false,
 }: PropertiesEditorProps) {
@@ -190,14 +192,16 @@ export default function PropertiesEditor({
   const [newName, setNewName] = useState("");
   const [vaultNames, setVaultNames] = useState<string[]>([]);
   const newNameRef = useRef<HTMLInputElement>(null);
-  const handledRequest = useRef(addRequest);
 
+  // Opened while drawing, not after it, so that the name box is there at once.
+  const [requestSeen, setRequestSeen] = useState(false);
+  if (addRequested !== requestSeen) {
+    setRequestSeen(addRequested);
+    if (addRequested) setAdding(true);
+  }
   useEffect(() => {
-    if (addRequest !== handledRequest.current) {
-      handledRequest.current = addRequest;
-      setAdding(true);
-    }
-  }, [addRequest]);
+    if (addRequested) onAddStarted();
+  }, [addRequested, onAddStarted]);
 
   useEffect(() => {
     if (!adding) return;

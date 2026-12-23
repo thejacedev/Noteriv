@@ -4,6 +4,20 @@
     "icon": [
       "icons/128x128.png",
       "icons/128x128@2x.png"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/noteriv.desktop.hbs",
+        "files": {
+          "/usr/share/applications/zz-noteriv-open-with.desktop": "linux/zz-noteriv-open-with.desktop"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/noteriv.desktop.hbs",
+        "files": {
+          "/usr/share/applications/zz-noteriv-open-with.desktop": "linux/zz-noteriv-open-with.desktop"
+        }
+      }
+    }
   }
 }

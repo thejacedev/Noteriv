@@ -21,5 +21,20 @@
         "dragDropEnabled": false
       }
     ]
+  },
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/open-with.nsh"
+      },
+      "wix": {
+        "fragmentPaths": [
+          "windows/open-with.wxs"
+        ],
+        "componentRefs": [
+          "NoterivOpenWith"
+        ]
+      }
+    }
   }
 }

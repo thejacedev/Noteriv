@@ -130,6 +130,7 @@ describe("the side panels in the vault's workspace file (issue 70)", () => {
     lint: false,
     "note properties": false,
     calendar: false,
+    "ai chat": false,
   };
 
   it("names the panels that are showing, in a fixed order", () => {

@@ -535,3 +535,40 @@
 .fm-editor-panel .fm-invalid {
   padding: 8px;
 }
+/* ─── An HTML file's meta tags, for reading (issue 129) ─── */
+
+.fm-read-type {
+  flex-shrink: 0;
+  line-height: 20px;
+  text-align: center;
+  cursor: default;
+}
+
+.fm-read-type:hover {
+  background: none;
+  color: var(--text-muted);
+}
+
+.fm-read-key,
+.fm-read-value {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.fm-read-key {
+  flex: 0 0 45%;
+  color: var(--text-secondary);
+}
+
+.fm-read-value {
+  flex: 1;
+  color: var(--text-primary);
+}
+
+.fm-read-hint {
+  padding: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}

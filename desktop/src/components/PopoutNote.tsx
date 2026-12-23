@@ -30,6 +30,8 @@ const NOTE = /\.(md|markdown)$/i;
 export default function PopoutNote({ initialPath }: { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
   const [vaultPath, setVaultPath] = useState<string | null>(null);
+  // "Hide properties in notes" is set to always (issue 137): no folded YAML here either.
+  const [hideProperties, setHideProperties] = useState(false);
   // The note as read and as typed, with the path it belongs to: text read
   // for one note is never shown, or saved, as another's.
   const [doc, setDoc] = useState<{ path: string; content: string; saved: string } | null>(null);
@@ -90,6 +92,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       if (cancelled) return;
       applySettings(settings);
       datePropertiesRef.current = settings.dateProperties;
+      setHideProperties(settings.hideProperties === "always");
       setVaultPrefs({ excludedFiles: settings.excludedFiles, attachmentFolder: settings.attachmentFolder });
       setVaultPath(vault?.path ?? null);
       if (settings.followSystemTheme) {
@@ -325,7 +328,9 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       <div className="popout-editor">
         {content !== null && (
           <Editor
-            key={path}
+            // The editor takes the choice up when it is made.
+            key={`${hideProperties} ${path}`}
+            hideProperties={hideProperties}
             content={content}
             onChange={setContent}
             vaultPath={vaultPath ?? undefined}

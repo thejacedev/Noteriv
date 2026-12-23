@@ -8,6 +8,7 @@ import {
   type ParsedEmbed,
 } from "@/lib/embed-utils";
 import { localImageTag, vaultImagePath } from "./images";
+import { looseFilePath } from "@/lib/vault-links";
 import { localMediaTag, playerOrNote } from "./media-player";
 import { baseEmbedTag, scheduleBaseEmbeds } from "./base-block";
 import { loadVaultIndex } from "@/lib/vault-index";
@@ -359,12 +360,16 @@ export const embedRenderer: InlineRenderer = {
       const vaultPath = currentVaultPath();
       // A target written as a path from this note, when a file is there.
       const beside = vaultPath ? fileBesideNote(vaultPath, context?.notePath, embed.file) : null;
+      // A note opened from outside the vault (issue 130) shows what lies beside it.
+      const loose = /^(image|audio|video)$/.test(embed.kind)
+        ? looseFilePath(vaultPath, context?.notePath, forwardSlashes(embed.file).trim())
+        : null;
 
       // Images render inline wherever they are written.
-      if (embed.kind === "image" && vaultPath) {
-        const files = beside ? null : getAttachments(vaultPath);
+      if (embed.kind === "image" && (vaultPath || loose)) {
+        const files = beside || loose ? null : getAttachments(vaultPath!);
         const wanted = forwardSlashes(embed.file).toLowerCase();
-        const path = beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || "");
+        const path = loose ?? (beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || ""));
         if (path) {
           const img = localImageTag(path, embed.file, sizeStyle(embed), "md-embed-img");
           results.push({ from, to, html: img, className: "md-embed-wrapper md-embed-image" });
@@ -381,10 +386,10 @@ export const embedRenderer: InlineRenderer = {
       }
 
       // Sound and video play in place; a PDF is a card that opens it at its page.
-      if ((embed.kind === "audio" || embed.kind === "video" || embed.kind === "pdf") && vaultPath) {
-        const files = beside ? null : getAttachments(vaultPath);
+      if ((embed.kind === "audio" || embed.kind === "video" || embed.kind === "pdf") && (vaultPath || loose)) {
+        const files = beside || loose ? null : getAttachments(vaultPath!);
         const wanted = forwardSlashes(embed.file).toLowerCase();
-        const path = beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || "");
+        const path = loose ?? (beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || ""));
         if (!path) {
           results.push({
             from,

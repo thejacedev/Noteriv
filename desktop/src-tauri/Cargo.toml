@@ -103,3 +103,6 @@ zbus = "5"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+# Lets the AI chat talk to a stand-in server on this computer, for its tests.
+# Never in a release: it also lets the chat send without encryption.
+ai-test-server = []

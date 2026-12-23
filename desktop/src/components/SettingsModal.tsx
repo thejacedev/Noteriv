@@ -25,6 +25,7 @@ import {
   providerConfig,
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
+import AiSettings from "@/components/AiSettings";
 import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
@@ -34,7 +35,7 @@ import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
 
-type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
+export type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ai" | "ecosystem";
 
 /** Where a copy that cannot replace itself sends you for the new version. */
 const DOWNLOAD_PAGE = "https://github.com/thejacedev/Noteriv/releases/latest";
@@ -45,6 +46,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "editor", label: "Editor" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "sync", label: "Sync" },
+  { id: "ai", label: "AI" },
   { id: "ecosystem", label: "Ecosystem" },
 ];
 
@@ -100,6 +102,8 @@ interface SettingsModalProps extends SelfHostControls {
   onOpenSnippets: () => void;
   /** Settings tabs registered by plugins, listed under their own heading. */
   pluginTabs?: SettingsTab[];
+  /** The page to begin on. */
+  initialSection?: Section;
   onClose: () => void;
 }
 
@@ -119,9 +123,10 @@ export default function SettingsModal({
   onOpenPlugins,
   onOpenSnippets,
   pluginTabs = [],
+  initialSection = "general",
   onClose,
 }: SettingsModalProps) {
-  const [active, setActive] = useState<Section>("general");
+  const [active, setActive] = useState<Section>(initialSection);
   const [activePluginTab, setActivePluginTab] = useState<string | null>(null);
   // Falls back to the built-in section if the plugin's tab goes away
   const pluginTab = pluginTabs.find((t) => t.id === activePluginTab) ?? null;
@@ -368,6 +373,12 @@ export default function SettingsModal({
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
       </Row>
       <Row
+        label="Show HTML titles in the file list"
+        desc="An HTML file is listed under the title of its page instead of its file name. The file itself keeps its name."
+      >
+        <Toggle checked={settings.titleFromHtml} onChange={(v) => update({ titleFromHtml: v })} />
+      </Row>
+      <Row
         label="Show note icons"
         desc="A note with an emoji in its icon property, such as icon: 🐥, shows it beside its name in the file list, on its tab and above the note."
       >
@@ -555,6 +566,20 @@ export default function SettingsModal({
         desc="The note's name above its text. A click on it renames the note. While it is hidden, rename a note with a right-click in the file list."
       >
         <Toggle checked={settings.inlineTitle} onChange={(v) => update({ inlineTitle: v })} />
+      </Row>
+      <Row
+        label="Hide properties in notes"
+        desc="The properties above a note's text. Automatic hides them while the Note properties panel shows them. Hidden properties stay in the file: the panel and Source mode still show them."
+      >
+        <select
+          className="st-select"
+          value={settings.hideProperties}
+          onChange={(e) => update({ hideProperties: e.target.value as AppSettings["hideProperties"] })}
+        >
+          <option value="auto">Automatic</option>
+          <option value="always">Always hide</option>
+          <option value="never">Never hide</option>
+        </select>
       </Row>
       <Row
         label="Panel buttons in the title bar"
@@ -1399,6 +1424,7 @@ export default function SettingsModal({
     editor: renderEditor,
     shortcuts: renderShortcuts,
     sync: renderSync,
+    ai: () => <AiSettings settings={settings} update={update} />,
     ecosystem: renderEcosystem,
   };
 
@@ -1560,6 +1586,12 @@ function SectionIcon({ section }: { section: Section }) {
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
         <path d="M2 8a6 6 0 0110.5-4M14 8a6 6 0 01-10.5 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
         <path d="M12 2v3h-3M4 14v-3h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    ai: (
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+        <path d="M3.5 2.5h9A1.5 1.5 0 0114 4v6a1.5 1.5 0 01-1.5 1.5H8L4.8 14v-2.5H3.5A1.5 1.5 0 012 10V4a1.5 1.5 0 011.5-1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M8 4.4l.7 1.9 1.9.7-1.9.7L8 9.6l-.7-1.9L5.4 7l1.9-.7L8 4.4z" fill="currentColor" />
       </svg>
     ),
     ecosystem: (

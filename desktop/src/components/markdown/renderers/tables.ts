@@ -1,23 +1,56 @@
 import { Decoration, WidgetType, EditorView } from "@codemirror/view";
 import { RenderedMarkdownWidget } from "../widget";
 import { sanitizeHtml } from "@/lib/sanitize-html";
-import type { BlockRenderer, BlockContext } from "../types";
+import { splitCells } from "@/lib/table-row";
+import { cellHtml } from "../line-decorations";
+import { unloadPlayers } from "./media-player";
+import type { BlockRenderer, BlockContext, InlineContext, InlineRenderer } from "../types";
 
 const tableRowRegex = /^\|(.+)\|\s*$/;
 const separatorRegex = /^\|[\s:]*-+[\s:]*(\|[\s:]*-+[\s:]*)*\|\s*$/;
-const checkboxInCellRegex = /\[([xX ])\]/g;
+/** A box in a cell, but not a link with a one-letter text: `[x](address)` or `[[x]]`. A function, since a pattern with the `g` flag remembers where it stopped. */
+const checkboxPattern = () => /(?<!\[)\[([xX ])\](?![(\]])/g;
 
 interface CellCheckbox {
   pos: number;    // absolute document position of '['
   checked: boolean;
 }
 
-/** Render cell text — converts [ ] / [x] to visual checkbox spans */
-function renderCell(cell: string): string {
-  return cell.replace(/\[([xX ])\]/g, (_, state) => {
-    const checked = state.toLowerCase() === "x";
-    return `<span class="md-table-checkbox ${checked ? "checked" : ""}"><span class="md-cb-box">${checked ? "\u2713" : ""}</span></span>`;
-  });
+/** Draws `[ ]` and `[x]` in a cell as a box. */
+const checkboxRenderer: InlineRenderer = {
+  name: "table-checkbox",
+  priority: 6, // Before links
+
+  find(text, offset) {
+    return Array.from(text.matchAll(checkboxPattern()), (match) => {
+      const checked = match[1] !== " ";
+      return {
+        from: offset + match.index,
+        to: offset + match.index + match[0].length,
+        html: `<span class="md-cb-box">${checked ? "\u2713" : ""}</span>`,
+        className: `md-table-checkbox${checked ? " checked" : ""}`,
+      };
+    });
+  },
+};
+
+/** The boxes in a line of a table, where they are in the line. One in inline code is an example. */
+export function rowCheckboxes(line: string): { at: number; checked: boolean }[] {
+  const text = line.replace(/(`+)[^`]*?\1/g, (code) => " ".repeat(code.length));
+  return Array.from(text.matchAll(checkboxPattern()), (match) => ({ at: match.index, checked: match[1] !== " " }));
+}
+
+/**
+ * The cells of a table's row as HTML, each with the inline formatting a line
+ * of the note gets: links, footnotes (issue 136), bold text, code. `row` is
+ * what stands between the outer bars. The text is note content, and the
+ * widget sanitizes it.
+ */
+export function rowHtml(row: string, context: InlineContext): string {
+  const inCell = { ...context, also: [checkboxRenderer] };
+  return splitCells(row)
+    .map((cell) => `<span class="md-table-cell">${cellHtml(cell, inCell)}</span>`)
+    .join('<span class="md-table-divider">|</span>');
 }
 
 /**
@@ -70,18 +103,21 @@ class TableRowWidget extends WidgetType {
     );
   }
 
+  destroy(dom: HTMLElement) {
+    unloadPlayers(dom);
+  }
+
   ignoreEvent(e: Event) {
-    if (e.type === "mousedown") {
-      const target = e.target as HTMLElement;
-      if (target.closest(".md-table-checkbox")) return true;
-    }
-    return false;
+    const target = e.target as Partial<HTMLElement> | null;
+    // A player takes every click on it, as one in a line of its own does.
+    if (target?.closest?.(".md-media, video, audio")) return true;
+    return e.type === "mousedown" && Boolean(target?.closest?.(".md-table-checkbox, .md-img-wrapper"));
   }
 }
 
 export const tableRenderer: BlockRenderer = {
   name: "tables",
-  process(ctx: BlockContext): boolean {
+  process(ctx: BlockContext, inline: InlineContext = { notePath: "" }): boolean {
     const match = ctx.text.match(tableRowRegex);
     if (!match) return false;
 
@@ -101,28 +137,17 @@ export const tableRenderer: BlockRenderer = {
     }
 
     // Collect checkbox positions from raw line text
-    const checkboxes: CellCheckbox[] = [];
-    checkboxInCellRegex.lastIndex = 0;
-    let cbMatch: RegExpExecArray | null;
-    while ((cbMatch = checkboxInCellRegex.exec(ctx.text)) !== null) {
-      checkboxes.push({
-        pos: ctx.line.from + cbMatch.index,
-        checked: cbMatch[1].toLowerCase() === "x",
-      });
-    }
-
-    // Build cell HTML
-    const cells = match[1].split("|").map((c) => c.trim());
-    const cellsHtml = cells
-      .map((cell) => `<span class="md-table-cell">${renderCell(cell)}</span>`)
-      .join('<span class="md-table-divider">|</span>');
+    const checkboxes: CellCheckbox[] = rowCheckboxes(ctx.text).map((box) => ({
+      pos: ctx.line.from + box.at,
+      checked: box.checked,
+    }));
 
     ctx.builder.add(ctx.line.from, ctx.line.from, Decoration.line({ class: "md-table-row" }));
     ctx.builder.add(
       ctx.line.from,
       ctx.line.to,
       Decoration.replace({
-        widget: new TableRowWidget(cellsHtml, checkboxes),
+        widget: new TableRowWidget(rowHtml(match[1], inline), checkboxes),
       })
     );
 

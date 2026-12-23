@@ -8,7 +8,7 @@
 export type WriteMode = "create" | "append" | "prepend" | "overwrite";
 
 export interface AppRequest {
-  action: "focus" | "open" | "new" | "daily" | "unique" | "search" | "error";
+  action: "focus" | "open" | "folder" | "new" | "daily" | "unique" | "search" | "error";
   /** It came from a link, which anything can make: the user is asked before it writes. */
   fromLink: boolean;
   /** Carrying it out creates or changes a note. */
@@ -19,6 +19,8 @@ export interface AppRequest {
   filePath?: string | null;
   line?: number | null;
   heading?: string | null;
+  /** folder: the folder to open as a vault. It is not one yet. */
+  folder?: string;
   /** new: the note, as a path inside the vault ending in .md. Absent for an untitled note. */
   name?: string | null;
   content?: string | null;

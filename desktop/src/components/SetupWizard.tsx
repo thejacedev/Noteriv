@@ -5,11 +5,13 @@ import { newVaultFolder, setUpVault } from "@/lib/vault-setup";
 
 interface SetupWizardProps {
   onComplete: (vault: Vault) => void;
+  /** Go back to the app without a new vault. Left out at the first start. */
+  onCancel?: () => void;
 }
 
 type Step = "welcome" | "name" | "location" | "github-auth" | "github-repo" | "creating";
 
-export default function SetupWizard({ onComplete }: SetupWizardProps) {
+export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
   const [step, setStep] = useState<Step>("welcome");
   const [vaultName, setVaultName] = useState("");
   const [vaultPath, setVaultPath] = useState("");
@@ -216,6 +218,8 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
                     </div>
                   </button>
                 </div>
+
+                {onCancel && <button style={{ ...S.back, alignSelf: "center" }} onClick={onCancel}>Not now</button>}
               </div>
             )}
 
