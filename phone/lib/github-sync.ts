@@ -8,6 +8,8 @@ import {
   contentHash,
   forget,
   loadSyncState,
+  notesHere,
+  nothingToPull,
   pullAction,
   saveSyncState,
   type PullAction,
@@ -154,6 +156,19 @@ async function getDefaultBranch(
   if (!res.ok) throw new Error(`Failed to get repo info: ${res.status}`);
   const data = await res.json();
   return data.default_branch ?? 'main';
+}
+
+/** The commit a branch is at, or null when GitHub does not say. */
+async function getHead(
+  owner: string,
+  repo: string,
+  branch: string,
+  token: string
+): Promise<string | null> {
+  const res = await ghFetch(`/repos/${owner}/${repo}/git/ref/heads/${encodeRepoPath(branch)}`, token);
+  if (!res.ok) return null;
+  const sha = (await res.json())?.object?.sha;
+  return typeof sha === 'string' && sha !== '' ? sha : null;
 }
 
 async function getTree(
@@ -343,9 +358,25 @@ export async function pull(
 
   try {
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
-    const tree = await getTree(owner, repo, branchName, token);
     const state = await loadSyncState(vaultPath, remote, branch);
     const base = state.files;
+    // Asked for before the tree: a commit made while it is read moves the
+    // branch on from it, and the next sync looks again.
+    const head = await getHead(owner, repo, branchName, token);
+    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
+    const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
+    const times = CommitTimes.of(vaultPath, state);
+    if (!times?.first && nothingToPull(state, head, here)) {
+      // Files still waiting for their dates get them all the same.
+      const dated = await times?.give(
+        (paths) => fileHistories(owner, repo, branchName, paths, token),
+        () => saveSyncState(vaultPath, remote, branch, state),
+        (done, total) => onProgress?.({ stage: 'dates', done, total })
+      );
+      if (dated) result.dated = dated;
+      return result;
+    }
+    const tree = await getTree(owner, repo, branchName, token);
 
     // Filter to markdown files only, skip .noteriv/
     const remoteFiles = tree.filter(
@@ -363,7 +394,6 @@ export async function pull(
     // Apply deletions made on the remote, but never delete a note that is new
     // or edited on this device: push uploads those.
     const remotePathSet = new Set(remoteFiles.map((f) => f.path));
-    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     for (const file of localFiles) {
       const rel = vaultRelativePath(vaultPath, file.filePath);
       if (shouldSkipPath(rel) || rel.startsWith('.trash/')) continue;
@@ -375,9 +405,11 @@ export async function pull(
         result.pulled++;
       }
     }
+    // A note gone from both sides has nothing left to sync: kept, it would
+    // look deleted on the phone at every sync, and send each to the tree.
+    for (const path of Object.keys(base)) if (!remotePathSet.has(path) && !here.has(path)) forget(state, path);
 
     // Download each file
-    const times = CommitTimes.of(vaultPath, state);
     const reach = new ServerReach();
     let done = 0;
     onProgress?.({ stage: 'pull', done, total: remoteFiles.length });
@@ -430,6 +462,9 @@ export async function pull(
       onProgress?.({ stage: 'pull', done: ++done, total: remoteFiles.length });
     }
 
+    // The phone now has all GitHub had at `head`, unless a note could not be taken.
+    if (head !== null && result.errors.length === 0) state.head = head;
+    else delete state.head;
     // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
     const save = () => saveSyncState(vaultPath, remote, branch, state);
     save();
@@ -475,6 +510,19 @@ export async function push(
     const state = await loadSyncState(vaultPath, remote, branch);
     const base = state.files;
 
+    // Only notes new or changed on the phone since they last agreed with
+    // GitHub go up. A note still as it was then has nothing to send, even
+    // where GitHub has moved on: pull takes that, and sending the old text
+    // would undo it.
+    const changed: { relPath: string; localContent: string }[] = [];
+    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+      const relPath = vaultRelativePath(vaultPath, file.filePath);
+      if (shouldSkipPath(relPath)) continue;
+      const localContent = await FS.readFile(file.filePath);
+      if (localContent !== null && contentHash(localContent) !== base[relPath]) changed.push({ relPath, localContent });
+    }
+    if (changed.length === 0) return result;
+
     // Get the remote tree to know current shas
     const tree = await getTree(owner, repo, branchName, token);
     const remoteFileMap = new Map<string, string>(); // path -> sha
@@ -485,21 +533,12 @@ export async function push(
       }
     }
 
-    // List all local markdown files
-    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     const reach = new ServerReach();
     let done = 0;
-    onProgress?.({ stage: 'push', done, total: localFiles.length });
+    onProgress?.({ stage: 'push', done, total: changed.length });
 
-    for (const file of localFiles) {
+    for (const { relPath, localContent } of changed) {
       try {
-        const relPath = vaultRelativePath(vaultPath, file.filePath);
-
-        if (shouldSkipPath(relPath)) continue;
-
-        const localContent = await FS.readFile(file.filePath);
-        if (localContent === null) continue;
-
         const remoteSha = remoteFileMap.get(relPath) ??
           shaCache.get(shaCacheKey(owner, repo, relPath));
 
@@ -507,10 +546,8 @@ export async function push(
           // File exists on remote - check if content differs
           try {
             let currentSha = remoteSha;
-            if (unchangedOnServer(state, relPath, remoteFileMap.get(relPath))) {
-              // GitHub has the text of the last sync, so the phone's copy differs from it only if it changed here.
-              if (contentHash(localContent) === base[relPath]) continue;
-            } else {
+            // Unless GitHub has the text of the last sync, see what it has: the same text needs no upload.
+            if (!unchangedOnServer(state, relPath, remoteFileMap.get(relPath))) {
               const remoteFile = await getFileContent(
                 owner,
                 repo,
@@ -574,9 +611,9 @@ export async function push(
           result.errors.push(`Push failed: ${message}`);
           break;
         }
-        result.errors.push(`Push ${file.filePath}: ${message}`);
+        result.errors.push(`Push ${relPath}: ${message}`);
       } finally {
-        onProgress?.({ stage: 'push', done: ++done, total: localFiles.length });
+        onProgress?.({ stage: 'push', done: ++done, total: changed.length });
       }
     }
 

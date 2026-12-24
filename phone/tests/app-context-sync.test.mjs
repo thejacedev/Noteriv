@@ -227,7 +227,8 @@ test('each sync shows how far it has got, and is remembered with when it ended a
   desktopWrites('changed on the desktop');
   await sync();
   unsubscribe();
-  assert.deepEqual(stages.filter((stage) => stage !== 'dates'), ['start', 'pull', 'push']);
+  // Nothing changed here, so push has nothing to send, and no stage of its own.
+  assert.deepEqual(stages.filter((stage) => stage !== 'dates'), ['start', 'pull']);
   assert.equal(gitSyncStatus.get().running, null);
   const worked = gitSyncStatus.get().last.v1;
   assert.equal(worked.ok, true);

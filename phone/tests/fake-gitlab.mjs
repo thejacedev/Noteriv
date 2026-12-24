@@ -72,7 +72,7 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     const asked = rest.match(/^\/repository\/branches\/([^/]+)$/);
     if (asked) {
       if (project.commits === 0 || decodeURIComponent(asked[1]) !== project.branch) return json(404, { message: '404 Branch Not Found' });
-      return json(200, { name: project.branch, default: true, protected: project.protected, can_push: mayPush });
+      return json(200, { name: project.branch, commit: { id: blobSha(JSON.stringify([project.commits, [...project.files].sort()])) }, default: true, protected: project.protected, can_push: mayPush });
     }
 
     if (rest === '/repository/tree') {

@@ -11,6 +11,8 @@ import {
   contentHash,
   forget,
   loadSyncState,
+  notesHere,
+  nothingToPull,
   pullAction,
   saveSyncState,
   shouldDeleteLocal,
@@ -227,6 +229,19 @@ async function missingTree(remote: Remote, token: string, ref: string): Promise<
   const info = await response.json();
   if (remote.provider === 'gitlab' ? info.empty_repo === true : info.empty === true) return null;
   throw new Error(`Failed to get repository tree: the repository has no branch "${ref}". Disconnect it and connect it again in Settings, so the app picks up its default branch.`);
+}
+
+/**
+ * The commit a branch is at, or null when the server does not say: a
+ * repository with no commits or a branch that is not there, which listFiles
+ * tells apart.
+ */
+async function headOf(remote: Remote, token: string, ref: string): Promise<string | null> {
+  const repository = remote.provider === 'gitlab' ? `${repositoryPath(remote)}/repository` : repositoryPath(remote);
+  const response = await api(remote, `${repository}/branches/${encodeURIComponent(ref)}`, token);
+  if (!response.ok) return null;
+  const id = (await response.json())?.commit?.id;
+  return typeof id === 'string' && id !== '' ? id : null;
 }
 
 /** Pages of a Gitea tree read at most: 100,000 entries. */
@@ -461,14 +476,35 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
     const ref = branchName || await branch(remote, token);
     const state = await loadSyncState(vaultPath, remoteUrl, branchName);
     const base = state.files;
+    // Asked for before the files: a commit made while they are read moves
+    // the branch on from it, and the next sync looks again.
+    const head = await headOf(remote, token, ref);
+    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
+    const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
+    const times = CommitTimes.of(vaultPath, state);
+    if (!times?.first && nothingToPull(state, head, here)) {
+      // Files still waiting for their dates get them all the same.
+      const dated = await times?.give(
+        (paths) => fileHistories(remote, token, ref, paths),
+        () => saveSyncState(vaultPath, remoteUrl, branchName, state),
+        (done, total) => onProgress?.({ stage: 'dates', done, total }),
+      );
+      if (dated) result.dated = dated;
+      return result;
+    }
     const listed = await listFiles(remote, token, ref);
     // A repository with no commits has nothing to give and has deleted nothing:
-    // leave every local note alone and let push fill it.
-    if (listed === null) return result;
+    // leave every local note alone and let push fill it. It has none of the
+    // notes the phone last agreed with it on, so the phone forgets them, and
+    // push sends them all.
+    if (listed === null) {
+      saveSyncState(vaultPath, remoteUrl, branchName, { files: {} });
+      return result;
+    }
     const files = listed.filter((file) => markdown(file.path));
     const paths = new Set(files.map((file) => file.path));
     // Apply remote deletions only to notes that haven't changed here since the last sync.
-    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+    for (const file of localFiles) {
       const path = vaultRelativePath(vaultPath, file.filePath);
       if (path.startsWith('.trash/') || !markdown(path) || paths.has(path)) continue;
       if (shouldDeleteLocal(await FS.readFile(file.filePath), base[path])) {
@@ -477,7 +513,9 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         result.pulled++;
       }
     }
-    const times = CommitTimes.of(vaultPath, state);
+    // A note gone from both sides has nothing left to sync: kept, it would
+    // look deleted on the phone at every sync, and send each to the tree.
+    for (const path of Object.keys(base)) if (!paths.has(path) && !here.has(path)) forget(state, path);
     const reach = new ServerReach();
     let done = 0;
     onProgress?.({ stage: 'pull', done, total: files.length });
@@ -525,6 +563,9 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       }
       onProgress?.({ stage: 'pull', done: ++done, total: files.length });
     }
+    // The phone now has all the server had at `head`, unless a note could not be taken.
+    if (head !== null && result.errors.length === 0) state.head = head;
+    else delete state.head;
     // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
     const save = () => saveSyncState(vaultPath, remoteUrl, branchName, state);
     save();
@@ -550,21 +591,27 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     const ref = branchName || await branch(remote, token);
     const state = await loadSyncState(vaultPath, remoteUrl, branchName);
     const base = state.files;
+    // Only notes new or changed on the phone since they last agreed with the
+    // server go up. A note still as it was then has nothing to send, even
+    // where the server has moved on: pull takes that, and sending the old
+    // text would undo it.
+    const changed: { path: string; content: string }[] = [];
+    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+      const path = vaultRelativePath(vaultPath, file.filePath);
+      if (!markdown(path)) continue;
+      const content = await FS.readFile(file.filePath);
+      if (content !== null && contentHash(content) !== base[path]) changed.push({ path, content });
+    }
+    if (changed.length === 0) return result;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
-    const local = (await FS.listAllMarkdownFiles(vaultPath)).filter((file) => markdown(vaultRelativePath(vaultPath, file.filePath)));
     const reach = new ServerReach();
     let done = 0;
-    onProgress?.({ stage: 'push', done, total: local.length });
-    for (const file of local) {
-      const path = vaultRelativePath(vaultPath, file.filePath);
+    onProgress?.({ stage: 'push', done, total: changed.length });
+    for (const { path, content } of changed) {
       try {
-        const content = await FS.readFile(file.filePath);
-        if (content === null) continue;
         const existing = files.get(path);
-        if (existing && unchangedOnServer(state, path, existing.sha)) {
-          // The server has the text of the last sync, so the phone's copy differs from it only if it changed here.
-          if (contentHash(content) === base[path]) continue;
-        } else if (existing) {
+        // Unless the server has the text of the last sync, see what it has: the same text needs no upload.
+        if (existing && !unchangedOnServer(state, path, existing.sha)) {
           const remoteFile = await readRemoteFile(remote, token, ref, path);
           if (remoteFile.content === content) {
             agree(state, path, content, remoteFile.sha);
@@ -581,7 +628,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
         }
         result.errors.push(`Push ${path}: ${message}`);
       } finally {
-        onProgress?.({ stage: 'push', done: ++done, total: local.length });
+        onProgress?.({ stage: 'push', done: ++done, total: changed.length });
       }
     }
     saveSyncState(vaultPath, remoteUrl, branchName, state);

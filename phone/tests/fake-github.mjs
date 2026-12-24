@@ -9,7 +9,9 @@ import { blobSha } from './fakes/git-blob.mjs';
 // 2026-12-22: history is newest first, a page at a time, with an opaque
 // endCursor to pass as `after` for the next page. A file is listed under the
 // sha of its Git blob, and an update must name the sha it replaces, as the
-// REST docs say.
+// REST docs say. The ref of a branch gives the commit it is at as
+// `object.sha`, here named after the files the commit holds and how many
+// commits came before it.
 export function fakeGitHub() {
   const tokens = new Set();
   const repos = new Map();
@@ -28,7 +30,7 @@ export function fakeGitHub() {
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
   function repoOf(name) {
-    if (!repos.has(name)) repos.set(name, { branch: 'main', files: new Map(), history: new Map() });
+    if (!repos.has(name)) repos.set(name, { branch: 'main', files: new Map(), history: new Map(), commits: 0 });
     return repos.get(name);
   }
 
@@ -68,6 +70,12 @@ export function fakeGitHub() {
     const rest = match[2] ?? '';
     if (rest === '') return json(200, { default_branch: repo.branch });
 
+    const ref = rest.match(/^\/git\/ref\/heads\/(.+)$/);
+    if (ref) {
+      if (decodeURIComponent(ref[1]) !== repo.branch || repo.files.size === 0) return json(404, { message: 'Not Found' });
+      return json(200, { ref: `refs/heads/${repo.branch}`, object: { type: 'commit', sha: blobSha(JSON.stringify([repo.commits, [...repo.files].sort()])) } });
+    }
+
     const tree = rest.match(/^\/git\/trees\/([^/]+)$/);
     if (tree) {
       if (decodeURIComponent(tree[1]) !== repo.branch) return json(404, { message: 'Not Found' });
@@ -89,6 +97,7 @@ export function fakeGitHub() {
     const text = Buffer.from(body.content, 'base64').toString('utf8');
     const created = !repo.files.has(path);
     repo.files.set(path, text);
+    repo.commits++;
     return json(created ? 201 : 200, { content: { path, sha: blobSha(text) } });
   }
 
@@ -105,6 +114,13 @@ export function fakeGitHub() {
       const repo = repoOf(name);
       repo.files.set(path, content);
       repo.history.set(path, [authoredDate, ...(repo.history.get(path) ?? [])]);
+      repo.commits++;
+    },
+    /** A commit that deletes a file. */
+    remove(name, path) {
+      const repo = repoOf(name);
+      repo.files.delete(path);
+      repo.commits++;
     },
     /** Give trees cut short from now on. */
     truncateTrees() {
