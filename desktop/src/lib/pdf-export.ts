@@ -176,6 +176,10 @@ const PRINT_STYLES = `
   mark.md-highlight-green { background: #bbf7d0; }
   mark.md-highlight-blue { background: #bfdbfe; }
   mark.md-highlight-purple { background: #e9d5ff; }
+  mark.md-highlight-brown { background: #e3cdb9; }
+  mark.md-highlight-black { background: #c4c7cc; }
+  /* White on white paper: the outline is what shows. */
+  mark.md-highlight-white { background: #ffffff; border: 0.5pt solid #9ca3af; }
 
   .pdf-title {
     font-size: 28pt;

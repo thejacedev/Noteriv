@@ -6,6 +6,11 @@
       "icons/128x128@2x.png"
     ],
     "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/applications/Noteriv.desktop": "linux/noteriv-appimage.desktop"
+        }
+      },
       "deb": {
         "desktopTemplate": "linux/noteriv.desktop.hbs",
         "files": {

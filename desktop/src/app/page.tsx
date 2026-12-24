@@ -11,6 +11,7 @@ import SplitPane from "@/components/SplitPane";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import SettingsModal, { type Section as SettingsSection } from "@/components/SettingsModal";
 import AiChatPanel from "@/components/AiChatPanel";
+import HomeScreen from "@/components/HomeScreen";
 import QuickOpen from "@/components/QuickOpen";
 import VaultSearch from "@/components/VaultSearch";
 import CommandPalette from "@/components/CommandPalette";
@@ -28,8 +29,9 @@ import AllPropertiesPanel from "@/components/AllPropertiesPanel";
 import NotePropertiesPanel from "@/components/NotePropertiesPanel";
 import WorkspacesModal from "@/components/WorkspacesModal";
 import BaseView from "@/components/BaseView";
-import { addText, freeNoteName, headingLine, linkWriteQuestion, type AppRequest } from "@/lib/app-requests";
+import { addText, fileNameFromTitle, freeNoteName, headingLine, linkWriteQuestion, type AppRequest } from "@/lib/app-requests";
 import { fromVaultRelative, toVaultRelative } from "@/lib/vault-paths";
+import { recentFiles, rememberFile, renameRecentFiles } from "@/lib/recent-files";
 import { ancestorFoldersOf, childPath, fileNameOf, isInsideFolder, listedPath, listedPaths, noteTitleOf, parentFolderOf, pathAfterRename, siblingPath } from "@/lib/file-path";
 import ImportModal from "@/components/ImportModal";
 import { NEW_BASE } from "@/lib/bases-data";
@@ -424,6 +426,8 @@ function Home() {
   // Modals / overlays
   const [showSettings, setShowSettings] = useState(false);
   const [showQuickOpen, setShowQuickOpen] = useState(false);
+  /** The files last opened, while their list is shown. */
+  const [recentNotes, setRecentNotes] = useState<string[] | null>(null);
   const [showVaultSearch, setShowVaultSearch] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
@@ -2331,7 +2335,13 @@ function Home() {
     // renamed one after the other (issue 82).
     setActiveTab((current) => (current ? pathAfterRename(current, oldPath, newPath) : current));
     setBookmarks((b) => renameBookmarkPaths(b, oldPath, newPath));
-  }, []);
+    if (activeVault) renameRecentFiles(localStorage, activeVault.path, oldPath, newPath);
+  }, [activeVault]);
+
+  // Whatever way a file came to the front, it is one of the last ones opened.
+  useEffect(() => {
+    if (activeVault && activeTab) rememberFile(localStorage, activeVault.path, activeTab);
+  }, [activeVault, activeTab]);
 
   // Renames and moves run one at a time: each reads the open tabs and scans
   // the vault, and dragging several files to a folder starts one per file.
@@ -2986,23 +2996,41 @@ function Home() {
     openLinksInReaderRef.current = settings.openLinksInReader;
   }, [settings.openLinksInReader]);
 
-  /** Save a page from the reader as a note, where new notes go, under the page's title. */
-  const saveWebPage = useCallback(async (markdown: string, title: string): Promise<boolean> => {
-    if (!window.electronAPI || !activeVault) return false;
+  /** Writes a note where new notes go, under a name made from a title. Gives its path, or null when it was not written. */
+  const writeTitledNote = useCallback(async (markdown: string, title: string, untitled: string): Promise<string | null> => {
+    if (!window.electronAPI || !activeVault) return null;
     // The reader is shown over the open note, so "beside the open note" is beside that one.
     const folder = newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
     const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
     // A title is not always fit to be a file name.
-    const clean = title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "Web page";
-    const name = freeNoteName(`${clean}.md`, (candidate) => existing.has(candidate.toLowerCase()));
-    const filePath = `${folder}/${name}`;
-    if (!await window.electronAPI.writeFile(filePath, newNoteText(filePath, markdown, settings.dateProperties))) return false;
+    const name = freeNoteName(`${fileNameFromTitle(title, untitled)}.md`, (candidate) => existing.has(candidate.toLowerCase()));
+    const filePath = childPath(folder, name);
+    if (!await window.electronAPI.writeFile(filePath, newNoteText(filePath, markdown, settings.dateProperties))) return null;
     invalidateVaultIndex();
     setSidebarRefresh((k) => k + 1);
-    showStatusNote(`Saved the page as "${name.replace(/\.md$/, "")}"`);
+    return filePath;
+  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties]);
+
+  /** Save a page from the reader as a note, under the page's title. */
+  const saveWebPage = useCallback(async (markdown: string, title: string): Promise<boolean> => {
+    const filePath = await writeTitledNote(markdown, title, "Web page");
+    if (!filePath) return false;
+    showStatusNote(`Saved the page as "${noteTitleOf(filePath)}"`);
     return true;
-  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties, showStatusNote]);
+  }, [writeTitledNote, showStatusNote]);
+
+  /** Save an answer from the AI chat as a note, and open it beside the notes that are open (issue 139). */
+  const saveAiAnswer = useCallback(async (markdown: string, title: string): Promise<boolean> => {
+    const filePath = await writeTitledNote(markdown, title, "AI answer").catch(() => null);
+    if (!filePath) {
+      showStatusNote("The answer could not be saved.");
+      return false;
+    }
+    showStatusNote(`Saved the answer as "${noteTitleOf(filePath)}"`);
+    await openFile(filePath, { newTab: true });
+    return true;
+  }, [writeTitledNote, showStatusNote, openFile]);
 
   // The open note in a window of its own. Moving it there closes its tab here.
   const openPopout = useCallback(async (move: boolean) => {
@@ -3777,7 +3805,16 @@ function Home() {
         const prev = neighbourTab(tabsInShownOrder(tabs, pinnedTabs), activeTab, -1);
         if (prev) setActiveTab(prev.filePath);
       },
-      quickOpen: () => setShowQuickOpen(true),
+      quickOpen: () => {
+        setRecentNotes(null);
+        setShowQuickOpen(true);
+      },
+      recentNotes: () => {
+        if (!activeVault) return;
+        setShowQuickOpen(false);
+        const open = activeTab ? toVaultRelative(activeTab, activeVault.path) : null;
+        setRecentNotes(recentFiles(localStorage, activeVault.path).filter((file) => file !== open));
+      },
       commandPalette: () => {},
       findInFile: () => {},
       findInVault: () => setShowVaultSearch(true),
@@ -4417,17 +4454,13 @@ function Home() {
               direction="horizontal"
             />
           ) : !currentTab ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center space-y-3">
-                <p className="text-[var(--text-muted)] text-sm">No file open</p>
-                <button
-                  onClick={() => { void handleNewFile(); }}
-                  className="text-xs text-[var(--accent)] hover:underline"
-                >
-                  Create a new note
-                </button>
-              </div>
-            </div>
+            <HomeScreen
+              hasVault={activeVault !== null}
+              platform={platform}
+              keysOf={getKeys}
+              onAction={handleCommandExecute}
+              onOpenFolder={() => { void handleOpenFolderAsVault(); }}
+            />
           ) : currentTab.kind === "canvas" && activeVault ? (
             <Canvas
               filePath={currentTab.filePath}
@@ -4589,6 +4622,7 @@ function Home() {
               setSettingsSection("ai");
               setShowSettings(true);
             }}
+            onSaveNote={activeVault ? saveAiAnswer : undefined}
             onClose={() => setShowAiChat(false)}
           />
         )}
@@ -4697,6 +4731,16 @@ function Home() {
           onSelect={openFile}
           onClose={() => setShowQuickOpen(false)}
           onSearchText={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
+        />
+      )}
+
+      {/* The files last opened (Ctrl+J) */}
+      {recentNotes && activeVault && (
+        <QuickOpen
+          vaultPath={activeVault.path}
+          recent={recentNotes}
+          onSelect={openFile}
+          onClose={() => setRecentNotes(null)}
         />
       )}
 

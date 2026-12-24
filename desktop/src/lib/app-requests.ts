@@ -46,6 +46,24 @@ export function addText(existing: string, text: string, where: "append" | "prepe
   return head + (head && !head.endsWith("\n") ? "\n" : "") + piece + rest;
 }
 
+/**
+ * A title as a file name, without its ending. What a file name may not hold
+ * on any system is left out, and so are the dots at its start, which would
+ * hide it, and at its end, which Windows drops. A name may be 255 bytes on
+ * Linux, and a letter up to four of them.
+ */
+export function fileNameFromTitle(title: string, fallback: string): string {
+  const clean = title.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^[ .]+/, "");
+  let name = "";
+  let bytes = 0;
+  for (const letter of Array.from(clean).slice(0, 100)) {
+    bytes += new TextEncoder().encode(letter).length;
+    if (bytes > 200) break;
+    name += letter;
+  }
+  return name.replace(/[ .]+$/, "") || fallback;
+}
+
 /** A name that is not taken: "Plan.md", then "Plan 2.md", "Plan 3.md". */
 export function freeNoteName(name: string, taken: (candidate: string) => boolean): string {
   if (!taken(name)) return name;

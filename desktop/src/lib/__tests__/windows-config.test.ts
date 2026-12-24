@@ -41,7 +41,7 @@ describe("the entries in Explorer's menus", () => {
     const fromWix = [...wix.matchAll(/<RegistryValue [^>]*>/g)].map(([tag]) => [
       attribute(tag, "Key"),
       attribute(tag, "Name"),
-      attribute(tag, "Value").replace(/&quot;/g, '"').replace("[#Path]", "EXE"),
+      attribute(tag, "Value").replace(/&quot;/g, '"').replace("[INSTALLDIR]noteriv.exe", "EXE"),
     ]);
     expect(written).toHaveLength(8);
     expect(fromWix).toEqual(written);

@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { loadVaultIndex } from "@/lib/vault-index";
 import { isExcludedPath } from "@/lib/file-list";
 import { excludedPatterns } from "@/lib/vault-prefs";
+import { noteTitleOf } from "@/lib/file-path";
+import { fromVaultRelative } from "@/lib/vault-paths";
 
 interface QuickOpenFile {
   filePath: string;
@@ -17,15 +19,18 @@ interface QuickOpenProps {
   onClose: () => void;
   /** Looks for the typed words in the text of every note instead: Quick Open itself only knows names. */
   onSearchText?: (query: string) => void;
+  /** Lists these files only, in this order: the ones last opened (issue 138), as paths inside the vault. */
+  recent?: string[];
 }
 
-export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }: QuickOpenProps) {
+export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, recent }: QuickOpenProps) {
   const [query, setQuery] = useState("");
   const [files, setFiles] = useState<QuickOpenFile[]>([]);
   const [filtered, setFiltered] = useState<QuickOpenFile[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const mouseRef = useRef<{ x: number; y: number } | null>(null);
 
   // Aliases by file path, so a note can be found by its other names.
   const [aliases, setAliases] = useState<Map<string, string[]>>(new Map());
@@ -33,13 +38,24 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
   // Load all files on mount
   useEffect(() => {
     if (!window.electronAPI) return;
-    window.electronAPI
-      .listAllFiles(vaultPath)
-      .then((all) => setFiles(all.filter((f) => !isExcludedPath(f.relativePath, excludedPatterns()))));
+    if (recent) {
+      // Every kind of file, and only what is still there.
+      void window.electronAPI.listVaultFiles(vaultPath).then((all) => {
+        const there = new Set(all);
+        setFiles(recent.filter((path) => there.has(path)).flatMap((relativePath) => {
+          const filePath = fromVaultRelative(relativePath, vaultPath);
+          return filePath ? [{ filePath, fileName: noteTitleOf(filePath), relativePath }] : [];
+        }));
+      });
+    } else {
+      window.electronAPI
+        .listAllFiles(vaultPath)
+        .then((all) => setFiles(all.filter((f) => !isExcludedPath(f.relativePath, excludedPatterns()))));
+    }
     loadVaultIndex(vaultPath).then((index) => {
       setAliases(new Map(index.filter((n) => n.aliases.length > 0).map((n) => [n.filePath, n.aliases])));
     });
-  }, [vaultPath]);
+  }, [vaultPath, recent]);
 
   // Filter files as query changes
   useEffect(() => {
@@ -86,6 +102,14 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
     onSearchText(searchQuery);
   }, [onSearchText, searchQuery, onClose]);
 
+  // The list can open, or change, under a mouse that lies still. Only a mouse
+  // that is moved picks a row, or Enter would open whatever lies beneath it.
+  const pointAt = (e: React.MouseEvent, row: number) => {
+    const last = mouseRef.current;
+    mouseRef.current = { x: e.clientX, y: e.clientY };
+    if (last && (last.x !== e.clientX || last.y !== e.clientY)) setSelectedIdx(row);
+  };
+
   // Scroll selected into view
   useEffect(() => {
     const list = listRef.current;
@@ -131,7 +155,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Find a note by its name..."
+            placeholder={recent ? "Find a note you opened lately..." : "Find a note by its name..."}
             className="palette-input"
           />
         </div>
@@ -142,7 +166,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
               key={f.filePath}
               className={`palette-item ${i === selectedIdx ? "palette-item-active" : ""}`}
               onClick={() => { onSelect(f.filePath); onClose(); }}
-              onMouseEnter={() => setSelectedIdx(i)}
+              onMouseMove={(e) => pointAt(e, i)}
             >
               <span className="palette-item-name">{f.fileName}</span>
               <span className="palette-item-path">
@@ -155,7 +179,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
             <button
               className={`palette-item ${selectedIdx === searchRow ? "palette-item-active" : ""}`}
               onClick={searchText}
-              onMouseEnter={() => setSelectedIdx(searchRow)}
+              onMouseMove={(e) => pointAt(e, searchRow)}
             >
               <span className="palette-item-name">
                 {filtered.length === 0 ? "No note has this name. Search the text of all notes" : "Search the text of all notes"}
@@ -164,7 +188,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText }
             </button>
           )}
           {filtered.length === 0 && !searchQuery && (
-            <div className="palette-empty">No files found</div>
+            <div className="palette-empty">{recent ? "No other notes were opened yet" : "No files found"}</div>
           )}
         </div>
       </div>

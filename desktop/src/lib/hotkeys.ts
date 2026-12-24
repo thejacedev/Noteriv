@@ -33,6 +33,7 @@ export type HotkeyAction =
   | "switchToVault8"
   | "switchToVault9"
   | "quickOpen"
+  | "recentNotes"
   | "commandPalette"
   // Search
   | "findInFile"
@@ -155,6 +156,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "nextTab", label: "Next Tab", keys: "Ctrl+Tab", category: "Navigation" },
   { action: "prevTab", label: "Previous Tab", keys: "Ctrl+Shift+Tab", category: "Navigation" },
   { action: "quickOpen", label: "Quick Open", keys: "Ctrl+P", category: "Navigation" },
+  { action: "recentNotes", label: "Recent Notes", keys: "Ctrl+J", category: "Navigation" },
   { action: "commandPalette", label: "Command Palette", keys: "Ctrl+Shift+P", category: "Navigation" },
 
   // Search
@@ -415,7 +417,7 @@ export function eventToKeyString(e: KeyboardEvent): string | null {
 
 /** Actions whose default key was given out after people had set their own keys. */
 function givenOutLater(action: HotkeyAction): boolean {
-  return !!(tabNumberOf(action) || vaultNumberOf(action)) || action === "reopenClosedTab" || action === "togglePinTab";
+  return !!(tabNumberOf(action) || vaultNumberOf(action)) || ["reopenClosedTab", "togglePinTab", "recentNotes"].includes(action);
 }
 
 /** Merge saved bindings (partial) over defaults */
@@ -423,8 +425,8 @@ export function mergeHotkeys(
   saved: Partial<Record<HotkeyAction, string>>
 ): HotkeyBinding[] {
   // The keys the user gave actions themselves. A key given out later (the
-  // number keys in 4.3.0, then Undo Close Tab's and Pin/Unpin Tab's new
-  // one) that one of them already uses is left unbound, so it does not take
+  // number keys in 4.3.0, then Undo Close Tab's, Pin/Unpin Tab's new one and
+  // Recent Notes') that one of them already uses is left unbound, so it does not take
   // the key away from what it did before.
   const taken = new Set(
     Object.values(saved)

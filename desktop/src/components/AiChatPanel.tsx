@@ -18,6 +18,7 @@ import {
   type AiMessage,
   type AiNote,
 } from "@/lib/ai-chat";
+import { answerAsNote, answerTitle } from "@/lib/ai-note";
 import { sanitizeAnswer } from "@/lib/sanitize-html";
 import type { AppSettings } from "@/lib/settings";
 import "../styles/ai-chat.css";
@@ -27,6 +28,8 @@ interface AiChatPanelProps {
   /** The open note, or null when nothing with text is open. */
   note: AiNote | null;
   onOpenSettings: () => void;
+  /** Writes an answer as a new note. Left out while no vault is open to write it in. */
+  onSaveNote?: (markdown: string, title: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -69,12 +72,36 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+/** Saves an answer as a new note (issue 139). */
+function SaveButton({ onSave }: { onSave: () => Promise<boolean> }) {
+  const [state, setState] = useState<"ready" | "saving" | "saved">("ready");
+  return (
+    <button
+      type="button"
+      className="ai-small-btn"
+      title="Save this answer as a new note"
+      // A double click makes one note, not two.
+      disabled={state !== "ready"}
+      onClick={() => {
+        setState("saving");
+        void onSave().catch(() => false).then((saved) => {
+          setState(saved ? "saved" : "ready");
+          if (saved) setTimeout(() => setState("ready"), 1500);
+        });
+      }}
+    >
+      {state === "saved" ? "Saved" : "Save as note"}
+    </button>
+  );
+}
+
 /**
  * A chat with an AI model of the user's own choice and key (issue 132). It
- * talks about notes and does nothing with them: there is no button here that
- * writes into one, and nothing the model says is carried out.
+ * talks about notes and does nothing with them by itself: an answer becomes
+ * a new note only through its own button, no note that is there already is
+ * ever written into, and nothing the model says is carried out.
  */
-export default function AiChatPanel({ settings, note, onOpenSettings, onClose }: AiChatPanelProps) {
+export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote, onClose }: AiChatPanelProps) {
   const provider = aiProvider(settings.aiProvider);
   const model = provider ? settings.aiModels[provider.id]?.trim() ?? "" : "";
 
@@ -259,6 +286,15 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onClose }:
                   <Answer text={withoutThinking(message.text) || message.text} />
                   <div className="ai-reply-foot">
                     <CopyButton text={withoutThinking(message.text) || message.text} />
+                    {onSaveNote && (
+                      <SaveButton
+                        onSave={() => {
+                          const answer = withoutThinking(message.text) || message.text;
+                          const question = messages.slice(0, i).findLast((m) => m.role === "user");
+                          return onSaveNote(answerAsNote(answer), answerTitle(answer, question));
+                        }}
+                      />
+                    )}
                     {message.ended && <span>{message.ended === "stopped" ? "Stopped" : "Ended at the model's limit"}</span>}
                   </div>
                 </div>

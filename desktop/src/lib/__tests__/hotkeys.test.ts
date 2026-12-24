@@ -42,7 +42,7 @@ describe("isAppHotkey", () => {
   it("ignores ordinary typing and unbound combinations", () => {
     expect(isAppHotkey(press("g"))).toBe(false);
     expect(isAppHotkey(press("Enter"))).toBe(false);
-    expect(isAppHotkey(press("j", { ctrl: true }))).toBe(false);
+    expect(isAppHotkey(press("j", { ctrl: true, alt: true }))).toBe(false);
   });
 
   it("follows rebinding", () => {
@@ -165,6 +165,13 @@ describe("tab and vault numbers (issues 95, 96)", () => {
     expect(merged.find((b) => b.action === "togglePinTab")?.keys).toBe("");
     expect(merged.find((b) => b.action === "insertTable")?.keys).toBe("Ctrl+Shift+T");
     expect(mergeHotkeys({ togglePinTab: "Ctrl+Shift+Y" }).find((b) => b.action === "togglePinTab")?.keys).toBe("Ctrl+Shift+Y");
+  });
+
+  it("gives Recent Notes Ctrl+J, unless the user gave it to something else (issue 138)", () => {
+    const keysOf = (saved: Parameters<typeof mergeHotkeys>[0]) => mergeHotkeys(saved).find((b) => b.action === "recentNotes")?.keys;
+    expect(keysOf({})).toBe("Ctrl+J");
+    expect(keysOf({ insertTable: "ctrl+j" })).toBe("");
+    expect(keysOf({ recentNotes: "Ctrl+Alt+J" })).toBe("Ctrl+Alt+J");
   });
 
   it("keeps the user's own binding for a numbered action", () => {

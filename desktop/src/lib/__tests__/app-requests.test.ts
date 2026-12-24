@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addText, freeNoteName, headingLine, linkWriteQuestion } from "../app-requests";
+import { addText, fileNameFromTitle, freeNoteName, headingLine, linkWriteQuestion } from "../app-requests";
 
 describe("addText", () => {
   it("adds at the end on a line of its own", () => {
@@ -14,6 +14,21 @@ describe("addText", () => {
     expect(addText("---\ntitle: A\n---\nOne", "Zero", "prepend")).toBe("---\ntitle: A\n---\nZero\nOne");
     expect(addText("---\ntitle: A\n---\n", "Zero", "prepend")).toBe("---\ntitle: A\n---\nZero");
     expect(addText("", "Zero", "prepend")).toBe("Zero");
+  });
+});
+
+describe("fileNameFromTitle", () => {
+  it("leaves out what a file name may not hold", () => {
+    expect(fileNameFromTitle('What is a/b: "c"? [Part #1]', "Page")).toBe("What is a b c Part 1");
+    expect(fileNameFromTitle("...hidden. ", "Page")).toBe("hidden");
+    expect(fileNameFromTitle("Naïve 日本語 😀", "Page")).toBe("Naïve 日本語 😀");
+    expect(fileNameFromTitle(" ?/. ", "Page")).toBe("Page");
+  });
+
+  it("cuts a long title without cutting an emoji in two", () => {
+    expect(fileNameFromTitle("x".repeat(200), "Page")).toBe("x".repeat(100));
+    // 200 bytes, so that the name still fits with a number and ".md" behind it.
+    expect(fileNameFromTitle("😀".repeat(200), "Page")).toBe("😀".repeat(50));
   });
 });
 

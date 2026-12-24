@@ -34,6 +34,7 @@ mod system_theme;
 mod updater_cmds;
 mod vault_index;
 mod watcher;
+mod window_state;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -245,6 +246,9 @@ pub fn run() {
 
             // A picture pasted where the page is handed none: see `clipboard`.
             if let Some(main) = app.get_webview_window("main") {
+                // On Linux before the menu is made: see `window_state::open`.
+                #[cfg(target_os = "linux")]
+                window_state::open(&main);
                 clipboard::watch_paste_keys(&main);
                 clipboard::watch_menu_clicks(&main);
             }
@@ -300,6 +304,9 @@ pub fn run() {
 
             // Build menu (keyboard accelerators -> emit menu:* events)
             menu::install(&main_win)?;
+            // On Windows after the menu bar is there: see `window_state::open`.
+            #[cfg(not(target_os = "linux"))]
+            window_state::open(&main_win);
 
             // Start watching the active vault (if any) for external file changes.
             if let Some(vault) = store::get_active_vault() {
@@ -380,11 +387,16 @@ pub fn run() {
                 }
             }
             // Only the main window owns the watcher and the clipper: closing
-            // a pop-out must leave them running.
+            // a pop-out must leave them running. Its size and place are the
+            // ones that are kept.
             if window.label() != "main" {
                 return;
             }
+            if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) = event {
+                window_state::changed(window);
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window_state::save(window);
                 let app_handle = window.app_handle();
                 commands_window::close_popouts(app_handle);
                 let state: tauri::State<AppState> = app_handle.state();

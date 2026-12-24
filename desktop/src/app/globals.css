@@ -516,10 +516,11 @@ body {
 .formatting-toolbar-strike { text-decoration: line-through; }
 .formatting-toolbar-highlight mark { background: none; color: inherit; border-bottom: 2px solid var(--yellow); padding: 0 1px; }
 
-/* ─── Highlights: ==text==, and ==🔴text== in a color (issue 87) ─── */
+/* ─── Highlights: ==text==, and ==🔴text== in a color (issues 87 and 140) ─── */
 
 /* One color per highlight, shared by the highlight, its swatch, the palette
-   and the suggestions after "==". --blue and --peach are set by the theme. */
+   and the suggestions after "==". --blue and --peach are set by the theme.
+   No theme has a brown, a black or a white: those three are the same in all. */
 .md-highlight, .hl-dot, .md-hl-swatch { --hl: var(--yellow); }
 .md-highlight-red, .hl-red { --hl: var(--red); }
 .md-highlight-orange, .hl-orange { --hl: var(--peach, #fab387); }
@@ -527,6 +528,9 @@ body {
 .md-highlight-green, .hl-green { --hl: var(--green); }
 .md-highlight-blue, .hl-blue { --hl: var(--blue, #89b4fa); }
 .md-highlight-purple, .hl-purple { --hl: var(--mauve); }
+.md-highlight-brown, .hl-brown { --hl: #a9704a; }
+.md-highlight-black, .hl-black { --hl: #000; }
+.md-highlight-white, .hl-white { --hl: #fff; }
 
 mark.md-highlight {
   background: color-mix(in srgb, var(--hl) 34%, transparent);
@@ -535,6 +539,14 @@ mark.md-highlight {
   border-radius: 3px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+/* Black on a dark theme and white on a light one are nearly the page's own
+   color, so these two have an outline. Less of each is mixed in, or the text
+   could not be read where they are the opposite of the page. */
+mark:is(.md-highlight-black, .md-highlight-white) {
+  background: color-mix(in srgb, var(--hl) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 40%, transparent);
 }
 
 /* A link on a highlight has the text's color, which can be read on every one
@@ -582,6 +594,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   height: 10px;
   border-radius: 50%;
   background: var(--hl);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 .cm-completionIcon-hl-red { --hl: var(--red); }
 .cm-completionIcon-hl-orange { --hl: var(--peach, #fab387); }
@@ -589,6 +602,9 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .cm-completionIcon-hl-green { --hl: var(--green); }
 .cm-completionIcon-hl-blue { --hl: var(--blue, #89b4fa); }
 .cm-completionIcon-hl-purple { --hl: var(--mauve); }
+.cm-completionIcon-hl-brown { --hl: #a9704a; }
+.cm-completionIcon-hl-black { --hl: #000; }
+.cm-completionIcon-hl-white { --hl: #fff; }
 
 .tab {
   position: relative;
@@ -1980,7 +1996,8 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   cursor: pointer;
   transition: background 0.08s ease;
 }
-.palette-item:hover,
+/* The mouse picks a row by moving over it, so no second row is tinted for
+   lying under a mouse that rests. */
 .palette-item-active {
   background: var(--bg-hover);
   color: var(--text-primary);

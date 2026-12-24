@@ -11,7 +11,7 @@
 
 import { LINK_TEXT } from "./link-text";
 
-export type HighlightColorId = "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+export type HighlightColorId = "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "brown" | "black" | "white";
 
 export interface HighlightColor {
   id: HighlightColorId;
@@ -19,7 +19,11 @@ export interface HighlightColor {
   label: string;
 }
 
-/** Obsidian's six, in its order. Each emoji is two UTF-16 code units. */
+/**
+ * Obsidian's six, in its order, and three of our own (issue 140). Obsidian
+ * draws those three as a plain highlight with the emoji in it. An emoji is
+ * two UTF-16 code units, except black and white, which are one.
+ */
 export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: "red", emoji: "\u{1F534}", label: "Red" },
   { id: "orange", emoji: "\u{1F7E0}", label: "Orange" },
@@ -27,6 +31,9 @@ export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: "green", emoji: "\u{1F7E2}", label: "Green" },
   { id: "blue", emoji: "\u{1F535}", label: "Blue" },
   { id: "purple", emoji: "\u{1F7E3}", label: "Purple" },
+  { id: "brown", emoji: "\u{1F7E4}", label: "Brown" },
+  { id: "black", emoji: "\u{26AB}", label: "Black" },
+  { id: "white", emoji: "\u{26AA}", label: "White" },
 ];
 
 const VARIATION_SELECTOR = "\uFE0F";

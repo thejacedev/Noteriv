@@ -89,6 +89,10 @@ export function generatePublishHTML(markdown: string, title: string): string {
   mark.md-highlight-green { background: color-mix(in srgb, var(--green) 34%, transparent); }
   mark.md-highlight-blue { background: color-mix(in srgb, var(--blue) 34%, transparent); }
   mark.md-highlight-purple { background: color-mix(in srgb, var(--mauve) 34%, transparent); }
+  mark.md-highlight-brown { background: color-mix(in srgb, #a9704a 34%, transparent); }
+  mark.md-highlight-black { background: color-mix(in srgb, #000 22%, transparent); }
+  mark.md-highlight-white { background: color-mix(in srgb, #fff 22%, transparent); }
+  mark.md-highlight-black, mark.md-highlight-white { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent); }
   code {
     background: var(--surface);
     padding: 2px 6px;
