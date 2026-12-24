@@ -314,3 +314,39 @@ test('the chosen time is kept, and a saved one that is not on the list is 5 seco
   await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncInterval: 0 });
   assert.equal((await loadSettings()).gitSyncSeconds, 5);
 });
+
+test('with Sync deletions on, a note deleted on the phone is deleted on the remote; off, it comes back', async () => {
+  project.files.set('Other.md', 'other');
+  project.commits++;
+  await sync();
+  assert.equal(notes()['Other.md'], 'other');
+
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.equal(notes()['Other.md'], 'other');
+
+  await act(async () => { await app.updateSettings({ gitSyncDeletions: true }); });
+  assert.equal((await Storage.getItem(Storage.KEYS.SETTINGS)).gitSyncDeletions, true);
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
+  assert.equal('Other.md' in notes(), false);
+});
+
+test('a note deleted while the app was closed is not brought back by the pull when it opens, with Sync deletions on', async () => {
+  project.files.set('Other.md', 'other');
+  project.commits++;
+  await sync();
+  await act(async () => { await app.updateSettings({ gitSyncDeletions: true }); });
+  await act(async () => { root.unmount(); });
+
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  root = createRoot(container());
+  await act(async () => { root.render(React.createElement(AppProvider, null, React.createElement(Probe))); });
+  for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
+  assert.equal('Other.md' in notes(), false);
+  assert.equal(project.files.get('Other.md'), 'other');
+
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
+});

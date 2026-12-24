@@ -187,14 +187,14 @@ export default function SettingsScreen() {
         // GitHub sync has always used "main"; say so, in case this vault last synced another provider's branch.
         await updateVault(vault.id, { gitRemote: selectedRepoUrl, gitProvider: 'github', gitBranch: 'main' });
         await refreshVaults();
-        return GitSync.sync(vault.path, tokenInput.trim(), selectedRepoUrl, 'main', 'github', onProgress);
+        return GitSync.sync(vault.path, tokenInput.trim(), selectedRepoUrl, 'main', 'github', onProgress, { sendDeletions: settings.gitSyncDeletions });
       });
     } catch {
       // Shown as the last sync.
     } finally {
       setSyncing(false);
     }
-  }, [vault, tokenInput, selectedRepoUrl, refreshVaults, syncGit]);
+  }, [vault, tokenInput, selectedRepoUrl, refreshVaults, syncGit, settings.gitSyncDeletions]);
 
   const handleDisconnectGitHub = useCallback(async () => {
     if (!vault) return;
@@ -217,14 +217,14 @@ export default function SettingsScreen() {
     setSyncing(true);
     try {
       const remote = vault.gitRemote;
-      await syncGit((onProgress) => GitSync.sync(vault.path, ghToken, remote, vault.gitBranch || undefined, vault.gitProvider, onProgress));
+      await syncGit((onProgress) => GitSync.sync(vault.path, ghToken, remote, vault.gitBranch || undefined, vault.gitProvider, onProgress, { sendDeletions: settings.gitSyncDeletions }));
       refreshFiles();
     } catch {
       // Shown as the last sync.
     } finally {
       setSyncing(false);
     }
-  }, [vault, ghToken, refreshFiles, syncGit]);
+  }, [vault, ghToken, refreshFiles, syncGit, settings.gitSyncDeletions]);
 
   const handleSaveCustomRemote = useCallback(async () => {
     if (!vault || !remoteInput.trim() || !tokenInput.trim()) return;
@@ -253,7 +253,7 @@ export default function SettingsScreen() {
           setGhToken(token);
           setTokenInput('');
           await refreshVaults();
-          return GitSync.sync(vault.path, token, remote, check.branch, provider, onProgress);
+          return GitSync.sync(vault.path, token, remote, check.branch, provider, onProgress, { sendDeletions: settings.gitSyncDeletions });
         });
       } catch {
         // Shown as the last sync.
@@ -264,7 +264,7 @@ export default function SettingsScreen() {
     } finally {
       setSyncing(false);
     }
-  }, [vault, remoteInput, tokenInput, providerInput, refreshFiles, refreshVaults, syncGit]);
+  }, [vault, remoteInput, tokenInput, providerInput, refreshFiles, refreshVaults, syncGit, settings.gitSyncDeletions]);
 
   const handleSaveWebDav = useCallback(async () => {
     if (!vault || !davUrl.trim() || !davUser.trim() || !davPassword) return;
@@ -1040,6 +1040,15 @@ export default function SettingsScreen() {
                 <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
               </View>
             </TouchableOpacity>
+
+            {renderToggle('Sync deletions', settings.gitSyncDeletions, (val) =>
+              updateSettings({ gitSyncDeletions: val })
+            )}
+            <Text style={[s.settingHint, { color: colors.textMuted }]}>
+              {settings.gitSyncDeletions
+                ? 'A note deleted on this phone is deleted on the remote too, unless it was changed there since the last sync.'
+                : 'A note deleted on this phone comes back from the remote on the next sync.'}
+            </Text>
 
             <TouchableOpacity
               style={[s.settingRow, { borderBottomColor: colors.border }]}

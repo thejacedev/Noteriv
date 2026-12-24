@@ -88,6 +88,16 @@ export function saveSyncState(vaultPath: string, remote: string, branch: string 
   FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
 }
 
+/** How a Git sync treats what was done on the phone. */
+export interface SyncOptions {
+  /**
+   * A note deleted on the phone is deleted on the remote too, unless the
+   * remote changed it since they last agreed. Without it, the note comes
+   * back from the remote on the next sync.
+   */
+  sendDeletions?: boolean;
+}
+
 /**
  * The notes on the phone: those `listed`, and those of the last sync the
  * listing leaves out but `exists` finds. The listing the screens use skips
@@ -104,13 +114,20 @@ export function notesHere(state: SyncState, listed: Iterable<string>, exists: (p
 /**
  * Whether a pull has nothing to get: the branch is at the commit `head` the
  * state recorded, and every note the server gave is still `here` (a note
- * deleted on the phone comes back from the server, as it always has). Then
- * the list of the server's files is not needed either, and a sync with
- * nothing to do is one request.
+ * deleted on the phone comes back from the server, unless deletions are
+ * sent). Then the list of the server's files is not needed either, and a
+ * sync with nothing to do is one request.
  */
-export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>): boolean {
+export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>, sendDeletions = false): boolean {
   if (head === null || state.head !== head) return false;
+  // A note deleted here is push's to send.
+  if (sendDeletions) return true;
   return Object.keys(state.files).every((path) => here.has(path));
+}
+
+/** The notes deleted on the phone since they last agreed with the remote: those no longer `here` (see notesHere). */
+export function deletedHere(state: SyncState, here: ReadonlySet<string>): string[] {
+  return Object.keys(state.files).filter((path) => !here.has(path));
 }
 
 /**
@@ -169,9 +186,13 @@ export function conflictCopyPath(relativePath: string): string {
 
 export type PullAction = 'skip' | 'take-remote' | 'keep-local' | 'conflict';
 
-/** What pull should do with a note the remote has. */
-export function pullAction(local: string | null, remote: string, base: string | undefined): PullAction {
-  if (local === null) return 'take-remote';
+/**
+ * What pull should do with a note the remote has. With deletions sent, a
+ * note deleted here that the remote still has as it was is the phone's
+ * change, kept for push to send.
+ */
+export function pullAction(local: string | null, remote: string, base: string | undefined, sendDeletions = false): PullAction {
+  if (local === null) return sendDeletions && base !== undefined && contentHash(remote) === base ? 'keep-local' : 'take-remote';
   if (local === remote) return 'skip';
   if (base !== undefined && contentHash(local) === base) return 'take-remote';
   if (base !== undefined && contentHash(remote) === base) return 'keep-local';

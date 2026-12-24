@@ -9,6 +9,7 @@ import {
   agree,
   conflictCopyPath,
   contentHash,
+  deletedHere,
   forget,
   loadSyncState,
   notesHere,
@@ -20,6 +21,7 @@ import {
   vaultFileUri,
   vaultRelativePath,
   type PullAction,
+  type SyncOptions,
 } from '@/lib/sync-state';
 
 export type SyncProvider = GitProvider;
@@ -327,6 +329,21 @@ async function writeRemoteFile(remote: Remote, token: string, ref: string, path:
   return typeof written?.content?.sha === 'string' ? written.content.sha : undefined;
 }
 
+/** Deletes a file in a commit of its own; Gitea and Forgejo name the text deleted by its `sha`. */
+async function deleteRemoteFile(remote: Remote, token: string, ref: string, path: string, sha?: string): Promise<void> {
+  const message = 'Sync from Noteriv Mobile';
+  const response = remote.provider === 'gitlab'
+    ? await api(remote, `/projects/${encodeURIComponent(remote.project)}/repository/files/${encodeFilePath(remote, path)}`, token, {
+      method: 'DELETE',
+      body: JSON.stringify({ branch: ref, commit_message: message }),
+    })
+    : await api(remote, `/repos/${remote.project}/contents/${encodeFilePath(remote, path)}`, token, {
+      method: 'DELETE',
+      body: JSON.stringify({ branch: ref, message, ...(sha ? { sha } : {}) }),
+    });
+  if (!response.ok) throw new Error(`Failed to delete file ${path}: ${await refusal(remote, response)}`);
+}
+
 /**
  * What Gitea or Forgejo says about the commits of a file (see HistoryAnswer
  * in lib/commit-times.ts). Asked about one file, the commits API gives pages
@@ -467,10 +484,11 @@ export function describeResult(result: SyncResult): string {
 
 const markdown = (path: string) => /\.(md|markdown)$/i.test(path) && !path.startsWith('.noteriv/');
 
-export async function pull(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
+export async function pull(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress, options: SyncOptions = {}): Promise<SyncResult> {
   const remote = parseRemote(remoteUrl, hint);
   if (!remote) return { pulled: 0, pushed: 0, errors: ['Unknown Git provider. Choose GitLab or Gitea/Forgejo for self-hosted remotes.'] };
-  if (remote.provider === 'github') return GitHub.pull(vaultPath, token, remoteUrl, branchName, onProgress);
+  if (remote.provider === 'github') return GitHub.pull(vaultPath, token, remoteUrl, branchName, onProgress, options);
+  const sendDeletions = options.sendDeletions === true;
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
@@ -482,7 +500,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
     const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
     const times = CommitTimes.of(vaultPath, state);
-    if (!times?.first && nothingToPull(state, head, here)) {
+    if (!times?.first && nothingToPull(state, head, here, sendDeletions)) {
       // Files still waiting for their dates get them all the same.
       const dated = await times?.give(
         (paths) => fileHistories(remote, token, ref, paths),
@@ -528,9 +546,12 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         if (local !== null && unchangedOnServer(state, file.path, file.sha)) {
           // The server has the text of the last sync: the phone's copy decides, with nothing to download.
           action = contentHash(local) === known ? 'skip' : 'keep-local';
+        } else if (local === null && sendDeletions && unchangedOnServer(state, file.path, file.sha)) {
+          // Deleted here, and the server has the text of the last sync: push deletes it there.
+          action = 'keep-local';
         } else {
           const remoteFile = await readRemoteFile(remote, token, ref, file.path);
-          action = pullAction(local, remoteFile.content, known);
+          action = pullAction(local, remoteFile.content, known, sendDeletions);
           switch (action) {
             case 'skip':
               agree(state, file.path, remoteFile.content, remoteFile.sha);
@@ -582,10 +603,10 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
   return result;
 }
 
-export async function push(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
+export async function push(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress, options: SyncOptions = {}): Promise<SyncResult> {
   const remote = parseRemote(remoteUrl, hint);
   if (!remote) return { pulled: 0, pushed: 0, errors: ['Unknown Git provider. Choose GitLab or Gitea/Forgejo for self-hosted remotes.'] };
-  if (remote.provider === 'github') return GitHub.push(vaultPath, token, remoteUrl, branchName, onProgress);
+  if (remote.provider === 'github') return GitHub.push(vaultPath, token, remoteUrl, branchName, onProgress, options);
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
@@ -594,13 +615,19 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     // Only notes new or changed on the phone since they last agreed with the
     // server go up. A note still as it was then has nothing to send, even
     // where the server has moved on: pull takes that, and sending the old
-    // text would undo it.
-    const changed: { path: string; content: string }[] = [];
-    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+    // text would undo it. With deletions sent, a note deleted here goes up
+    // as a deletion (null).
+    const changed: { path: string; content: string | null }[] = [];
+    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
+    for (const file of localFiles) {
       const path = vaultRelativePath(vaultPath, file.filePath);
       if (!markdown(path)) continue;
       const content = await FS.readFile(file.filePath);
       if (content !== null && contentHash(content) !== base[path]) changed.push({ path, content });
+    }
+    if (options.sendDeletions) {
+      const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
+      for (const path of deletedHere(state, here)) changed.push({ path, content: null });
     }
     if (changed.length === 0) return result;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
@@ -610,6 +637,16 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     for (const { path, content } of changed) {
       try {
         const existing = files.get(path);
+        if (content === null) {
+          // Deleted here. Changed on the server since, it stays there, and pull brings it back.
+          if (!existing) forget(state, path);
+          else if (unchangedOnServer(state, path, existing.sha) || contentHash((await readRemoteFile(remote, token, ref, path)).content) === base[path]) {
+            await deleteRemoteFile(remote, token, ref, path, existing.sha);
+            forget(state, path);
+            result.pushed++;
+          }
+          continue;
+        }
         // Unless the server has the text of the last sync, see what it has: the same text needs no upload.
         if (existing && !unchangedOnServer(state, path, existing.sha)) {
           const remoteFile = await readRemoteFile(remote, token, ref, path);
@@ -640,11 +677,11 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
   return result;
 }
 
-export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
-  const pulled = await pull(vaultPath, token, remote, branch, hint, onProgress);
+export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress, options: SyncOptions = {}): Promise<SyncResult> {
+  const pulled = await pull(vaultPath, token, remote, branch, hint, onProgress, options);
   // A server that could not be reached would not take the changes either.
   if (pulled.unreachable) return pulled;
-  const pushed = await push(vaultPath, token, remote, branch, hint, onProgress);
+  const pushed = await push(vaultPath, token, remote, branch, hint, onProgress, options);
   return {
     pulled: pulled.pulled,
     pushed: pushed.pushed,

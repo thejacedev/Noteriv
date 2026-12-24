@@ -428,6 +428,69 @@ test('notes the phone lists nowhere, in a dot folder or with an upper-case exten
   assert.equal(await FS.readFile(uri('.trash/Old.md')), 'old');
 });
 
+test('with deletions sent, a note deleted on the phone is deleted on GitHub, unless GitHub changed it since', async () => {
+  const sendDeletions = () => GitHub.sync(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true });
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Three.md', 'three', '2025-01-01T00:00:00Z');
+  await sendDeletions();
+  FS.deleteFile(uri('Two.md'));
+  FS.deleteFile(uri('Three.md'));
+  github.commit(REPO, 'Three.md', 'three, from the laptop', '2025-02-01T00:00:00Z');
+  github.requests.length = 0;
+  assert.deepEqual(await sendDeletions(), { pulled: 1, pushed: 1, errors: [] });
+  assert.deepEqual(github.requests.filter((request) => request.startsWith('DELETE ')), ['DELETE /repos/me/notes/contents/Two.md']);
+  assert.equal(github.file(REPO, 'Two.md'), undefined);
+  assert.equal(await FS.readFile(uri('Two.md')), null);
+  assert.equal(await FS.readFile(uri('Three.md')), 'three, from the laptop');
+
+  // Without them, a note deleted on the phone comes back.
+  FS.deleteFile(uri('One.md'));
+  await sync();
+  assert.equal(await FS.readFile(uri('One.md')), 'one');
+  assert.equal(github.file(REPO, 'One.md'), 'one');
+});
+
+test('with deletions sent, notes the phone lists nowhere, in a dot folder or with an upper-case extension, are not deleted on GitHub', async () => {
+  const sendDeletions = () => GitHub.sync(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true });
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, '.trash/Old.md', 'old', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Plan.MD', 'plan', '2025-01-01T00:00:00Z');
+  await sendDeletions();
+  github.requests.length = 0;
+  assert.deepEqual(await sendDeletions(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(github.requests, ['GET /repos/me/notes/git/ref/heads/main']);
+  github.commit(REPO, 'One.md', 'one, from the laptop', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await sendDeletions(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(github.file(REPO, '.trash/Old.md'), 'old');
+  assert.equal(github.file(REPO, 'Plan.MD'), 'plan');
+  assert.equal(await FS.readFile(uri('.trash/Old.md')), 'old');
+});
+
+test('with deletions sent, a pull for a change elsewhere does not download the note deleted on the phone', async () => {
+  const sendDeletions = () => GitHub.sync(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true });
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  await sendDeletions();
+  FS.deleteFile(uri('Two.md'));
+  github.commit(REPO, 'One.md', 'one, from the laptop', '2025-02-01T00:00:00Z');
+  github.requests.length = 0;
+  assert.deepEqual(await sendDeletions(), { pulled: 1, pushed: 1, errors: [] });
+  assert.deepEqual(reads().map((request) => request.split('?')[0]), ['GET /repos/me/notes/contents/One.md']);
+  assert.equal(github.file(REPO, 'Two.md'), undefined);
+});
+
+test('with deletions sent, a note changed on GitHub after the pull is not deleted, and comes back', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  await sync();
+  FS.deleteFile(uri('Plan.md'));
+  github.commit(REPO, 'Plan.md', 'plan, from the laptop', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await GitHub.push(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true }), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(github.file(REPO, 'Plan.md'), 'plan, from the laptop');
+  await GitHub.sync(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true });
+  assert.equal(await FS.readFile(uri('Plan.md')), 'plan, from the laptop');
+});
+
 test('a note changed on GitHub after the pull is left for the next pull, not sent back as it was', async () => {
   github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
   await sync();

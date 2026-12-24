@@ -100,9 +100,15 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
       if (!project.files.has(path)) return json(404, { message: '404 File Not Found' });
       return new Response(project.files.get(path), { status: 200, headers: { 'X-Gitlab-Blob-Id': blobSha(project.files.get(path)) } });
     }
-    if (method !== 'POST' && method !== 'PUT') return json(405, { message: '405 Method Not Allowed' });
+    if (method !== 'POST' && method !== 'PUT' && method !== 'DELETE') return json(405, { message: '405 Method Not Allowed' });
     if (!canWrite) return insufficient();
     if (!mayPush) return json(403, { message: '403 Forbidden - You are not allowed to push into this branch' });
+    if (method === 'DELETE') {
+      if (!project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
+      project.files.delete(path);
+      project.commits++;
+      return new Response(null, { status: 204 });
+    }
     if (method === 'POST' && project.files.has(path)) return json(400, { message: 'A file with this name already exists' });
     if (method === 'PUT' && !project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
     project.files.set(path, JSON.parse(options.body).content);

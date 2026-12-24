@@ -267,6 +267,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (result.pulled > 0 || result.dated) refreshFiles();
   }, [takeOpenNoteFromDisk, refreshFiles]);
 
+  // Whether Git syncs send deletions, read by each as it starts: turning it
+  // on or off does not restart the timer. Settings are loaded before the
+  // vault opens, so the pull when it opens reads the saved choice.
+  const sendDeletions = useRef(settings.gitSyncDeletions);
+  useEffect(() => {
+    sendDeletions.current = settings.gitSyncDeletions;
+  }, [settings.gitSyncDeletions]);
+
   // Auto-pull from the configured forge when vault opens.
   useEffect(() => {
     if (!vault?.gitRemote || vault.selfHost || hasPulledOnOpen.current) return;
@@ -279,7 +287,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const token = await GitSync.getVaultToken(vault.id);
         if (!token) return;
         console.log('[Noteriv] Auto-pulling from remote...');
-        const result = await trackGitSync(vault.id, (onProgress) => GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress, { sendDeletions: sendDeletions.current }));
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
         await showGitChanges(result, vault.path);
       } catch (err) {
@@ -325,7 +333,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Sync compares what is on disk, so the open note's latest text goes
         // there first.
         flushFile();
-        const result = await trackGitSync(vault.id, (onProgress) => GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress, { sendDeletions: sendDeletions.current }));
         if (result.errors.length > 0) {
           console.warn('[Noteriv] Sync errors:', result.errors);
         }

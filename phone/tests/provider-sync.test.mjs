@@ -574,6 +574,112 @@ test('Gitea: a note changed on the server after the pull is left for the next pu
   assert.equal(notes()['Plan.md'], 'plan, from the laptop\n');
 });
 
+// With deletions sent (Settings, Sync deletions), a note deleted on the
+// phone is deleted on the server too, unless the server changed it since.
+
+const SEND_DELETIONS = { sendDeletions: true };
+
+test('Gitea: with deletions sent, a note deleted on the phone is deleted on the server, and stays deleted', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Ideas/Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Ideas/Two.md'));
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(server.requests.map((request) => request.split('?')[0]), [BRANCH, 'GET /api/v1/repos/me/notes/git/trees/main', 'DELETE /api/v1/repos/me/notes/contents/Ideas/Two.md']);
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+  assert.deepEqual(Object.keys((await state()).files), ['One.md']);
+
+  // The commit it made is read once, and then a sync is one request again.
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
+test('Gitea: with deletions sent, notes the phone lists nowhere, in a dot folder or with an upper-case extension, are not deleted on the server', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  await syncGitea();
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+  server.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one, from the laptop\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one, from the laptop\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+});
+
+test('Gitea: with deletions sent, a pull for a change elsewhere does not download the note deleted on the phone', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  server.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 1, errors: [] });
+  assert.deepEqual(downloads(server).map((request) => request.split('?')[0]), ['GET /api/v1/repos/me/notes/contents/One.md']);
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one, from the laptop\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one, from the laptop\n' });
+});
+
+test('Gitea: with deletions sent, a note deleted on the phone but changed on the server since comes back changed', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  server.commit(PROJECT, 'Two.md', 'two, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['Two.md'], 'two, from the laptop\n');
+  assert.equal(repo.files.get('Two.md'), 'two, from the laptop\n');
+});
+
+test('Gitea: with deletions sent, a note changed on the server after the pull is not deleted, and comes back', async () => {
+  const { server, token, url } = gitea();
+  const repo = server.repo(PROJECT, { 'Plan.md': 'plan\n' });
+  await GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  FS.deleteFile(vaultFileUri(VAULT, 'Plan.md'));
+  server.commit(PROJECT, 'Plan.md', 'plan, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await GitSync.push(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(repo.files.get('Plan.md'), 'plan, from the laptop\n');
+  await GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  assert.equal(notes()['Plan.md'], 'plan, from the laptop\n');
+});
+
+test('Gitea: with deletions sent, a state saved by an older version, which names nothing, still deletes the note on the server', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  const saved = await state();
+  delete saved.shas;
+  delete saved.head;
+  note('.noteriv/sync-state.json', JSON.stringify(saved));
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
+test('GitLab: with deletions sent, a note deleted on the phone is deleted on the server', async () => {
+  const project = gitlab.project(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const syncGitLab = () => GitSync.sync(VAULT, api, gitlab.url(PROJECT), 'main', 'gitlab', undefined, SEND_DELETIONS);
+  await syncGitLab();
+  // Edited here first: GitLab names nothing the phone uploads, so the deletion looks at the text the server has.
+  note('Two.md', 'two, edited\n');
+  await syncGitLab();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitLab(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(Object.fromEntries(project.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
 test('GitLab: a sync with nothing changed is one request, for the commit the branch is at', async () => {
   gitlab.project(PROJECT, { 'One.md': 'one\n' });
   await sync();

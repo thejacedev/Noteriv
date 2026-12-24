@@ -6,6 +6,7 @@ import {
   agree,
   conflictCopyPath,
   contentHash,
+  deletedHere,
   forget,
   loadSyncState,
   notesHere,
@@ -13,6 +14,7 @@ import {
   pullAction,
   saveSyncState,
   type PullAction,
+  type SyncOptions,
   type SyncState,
   shouldDeleteLocal,
   unchangedOnServer,
@@ -233,6 +235,23 @@ async function putFileContent(
   return { sha: data.content?.sha ?? '' };
 }
 
+/** Deletes a file in a commit of its own, naming the text deleted by its `sha`. */
+async function deleteFileContent(
+  owner: string,
+  repo: string,
+  path: string,
+  token: string,
+  sha: string,
+  branch: string
+): Promise<void> {
+  const res = await ghFetch(
+    `/repos/${owner}/${repo}/contents/${encodeRepoPath(path)}`,
+    token,
+    { method: 'DELETE', body: JSON.stringify({ message: 'Sync from Noteriv Mobile', sha, branch }) }
+  );
+  if (!res.ok) throw new Error(`Failed to delete file ${path}: ${res.status} ${await res.text()}`);
+}
+
 // --- Commit dates ---
 
 interface HistoryConnection {
@@ -346,8 +365,10 @@ export async function pull(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
+  const sendDeletions = options.sendDeletions === true;
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
   if (!parsed) {
@@ -366,7 +387,7 @@ export async function pull(
     const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
     const times = CommitTimes.of(vaultPath, state);
-    if (!times?.first && nothingToPull(state, head, here)) {
+    if (!times?.first && nothingToPull(state, head, here, sendDeletions)) {
       // Files still waiting for their dates get them all the same.
       const dated = await times?.give(
         (paths) => fileHistories(owner, repo, branchName, paths, token),
@@ -422,10 +443,13 @@ export async function pull(
         if (localContent !== null && unchangedOnServer(state, item.path, item.sha)) {
           // GitHub has the text of the last sync: the phone's copy decides, with nothing to download.
           action = contentHash(localContent) === known ? 'skip' : 'keep-local';
+        } else if (localContent === null && sendDeletions && unchangedOnServer(state, item.path, item.sha)) {
+          // Deleted here, and GitHub has the text of the last sync: push deletes it there.
+          action = 'keep-local';
         } else {
           const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
           const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
-          action = pullAction(localContent, remoteContent, known);
+          action = pullAction(localContent, remoteContent, known, sendDeletions);
 
           switch (action) {
             case 'skip':
@@ -495,7 +519,8 @@ export async function push(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -513,13 +538,19 @@ export async function push(
     // Only notes new or changed on the phone since they last agreed with
     // GitHub go up. A note still as it was then has nothing to send, even
     // where GitHub has moved on: pull takes that, and sending the old text
-    // would undo it.
-    const changed: { relPath: string; localContent: string }[] = [];
-    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+    // would undo it. With deletions sent, a note deleted here goes up as a
+    // deletion (null).
+    const changed: { relPath: string; localContent: string | null }[] = [];
+    const localFiles = await FS.listAllMarkdownFiles(vaultPath);
+    for (const file of localFiles) {
       const relPath = vaultRelativePath(vaultPath, file.filePath);
       if (shouldSkipPath(relPath)) continue;
       const localContent = await FS.readFile(file.filePath);
       if (localContent !== null && contentHash(localContent) !== base[relPath]) changed.push({ relPath, localContent });
+    }
+    if (options.sendDeletions) {
+      const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
+      for (const relPath of deletedHere(state, here)) changed.push({ relPath, localContent: null });
     }
     if (changed.length === 0) return result;
 
@@ -539,6 +570,21 @@ export async function push(
 
     for (const { relPath, localContent } of changed) {
       try {
+        if (localContent === null) {
+          // Deleted here. Changed on GitHub since, it stays there, and pull brings it back.
+          const listed = remoteFileMap.get(relPath);
+          if (!listed) forget(state, relPath);
+          else if (
+            unchangedOnServer(state, relPath, listed) ||
+            contentHash(base64Decode((await getFileContent(owner, repo, relPath, token, branchName)).content.replace(/\n/g, ''))) === base[relPath]
+          ) {
+            await deleteFileContent(owner, repo, relPath, token, listed, branchName);
+            shaCache.delete(shaCacheKey(owner, repo, relPath));
+            forget(state, relPath);
+            result.pushed++;
+          }
+          continue;
+        }
         const remoteSha = remoteFileMap.get(relPath) ??
           shaCache.get(shaCacheKey(owner, repo, relPath));
 
@@ -739,12 +785,13 @@ export async function sync(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
-  const pullResult = await pull(vaultPath, token, remote, branch, onProgress);
+  const pullResult = await pull(vaultPath, token, remote, branch, onProgress, options);
   // A server that could not be reached would not take the changes either.
   if (pullResult.unreachable) return pullResult;
-  const pushResult = await push(vaultPath, token, remote, branch, onProgress);
+  const pushResult = await push(vaultPath, token, remote, branch, onProgress, options);
 
   return {
     pulled: pullResult.pulled,

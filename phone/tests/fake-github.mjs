@@ -90,8 +90,15 @@ export function fakeGitHub() {
       const content = Buffer.from(repo.files.get(path), 'utf8').toString('base64');
       return json(200, { name: path.split('/').pop(), path, sha: blobSha(repo.files.get(path)), size: content.length, content, encoding: 'base64' });
     }
-    if (method !== 'PUT') return json(404, { message: 'Not Found' });
+    if (method !== 'PUT' && method !== 'DELETE') return json(404, { message: 'Not Found' });
     const body = JSON.parse(options.body);
+    if (method === 'DELETE') {
+      if (!repo.files.has(path)) return json(404, { message: 'Not Found' });
+      if (body.sha !== blobSha(repo.files.get(path))) return json(409, { message: `${path} does not match ${body.sha}` });
+      repo.files.delete(path);
+      repo.commits++;
+      return json(200, { content: null, commit: { sha: 'deleted' } });
+    }
     if (repo.files.has(path) && !body.sha) return json(422, { message: '"sha" wasn\'t supplied.' });
     if (repo.files.has(path) && body.sha !== blobSha(repo.files.get(path))) return json(409, { message: `${path} does not match ${body.sha}` });
     const text = Buffer.from(body.content, 'base64').toString('utf8');

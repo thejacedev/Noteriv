@@ -44,6 +44,11 @@ export interface AppSettings {
   gitSyncInterval: number;
   /** Seconds from the end of one Git sync of the open vault to the start of the next; 0 is off. See GIT_SYNC_OPTIONS. */
   gitSyncSeconds: number;
+  /**
+   * Whether a note deleted on the phone is deleted on the Git remote too.
+   * Off, it comes back from the remote on the next sync.
+   */
+  gitSyncDeletions: boolean;
   syncOnSave: boolean;
   pullOnOpen: boolean;
   commitMessageFormat: string;

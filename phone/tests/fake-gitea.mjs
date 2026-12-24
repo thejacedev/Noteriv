@@ -103,6 +103,13 @@ export function fakeGitea(origin = 'https://gitea.example') {
       return repo.files.has(path) ? json(200, { content: encode(repo.files.get(path)), sha: blobSha(repo.files.get(path)) }) : json(404, { message: 'not found' });
     }
     const body = JSON.parse(options.body);
+    if (method === 'DELETE') {
+      if (!repo.files.has(path)) return json(404, { message: 'file not found' });
+      if (body.sha !== blobSha(repo.files.get(path))) return json(422, { message: 'sha does not match' });
+      repo.files.delete(path);
+      repo.commits++;
+      return json(200, { content: null, commit: { sha: headOf(repo) } });
+    }
     if (method === 'POST' && repo.files.has(path)) return json(422, { message: 'repository file already exists' });
     if (method === 'PUT' && (!repo.files.has(path) || body.sha !== blobSha(repo.files.get(path)))) return json(422, { message: 'sha does not match' });
     const content = decode(body.content);
