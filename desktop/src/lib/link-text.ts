@@ -6,11 +6,15 @@
  */
 import { parseDestination } from "./link-resolve";
 
+/** A picture, `![text](address)`, whose brackets are its own. */
+const PICTURE = String.raw`!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)`;
+
 /**
  * A link's text, as a pattern: up to its `]`. A bracket behind a backslash is
- * part of the text, and is shown without the backslash.
+ * part of the text, and is shown without the backslash. A picture can be the
+ * text, or a part of it: a click on it then opens the link (issue 144).
  */
-export const LINK_TEXT = String.raw`(?:\\[[\]]|\\(?![[\]])|[^\]\\])+`;
+export const LINK_TEXT = String.raw`(?:${PICTURE}|\\[[\]]|\\(?![[\]])|[^\]\\])+`;
 
 /** The text between `](` and `)`: an address can hold one level of parentheses, such as `/article-(mcp)`. */
 const DESTINATION = String.raw`(?:[^()]|\([^()]*\))+?`;
@@ -38,12 +42,20 @@ export function linkAddress(typed: string): string {
     : encoded.replace(/[()]/g, (ch) => (ch === "(" ? "%28" : "%29"));
 }
 
+/** A link's text as it is written: its own brackets get a backslash, those of a picture in it do not. */
+function escapedLinkText(shown: string): string {
+  return shown
+    .split(new RegExp(`(${PICTURE})`))
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/[[\]]/g, "\\$&")))
+    .join("");
+}
+
 /** The link for what was typed, or null when there is no address. With no text, the address is the text. */
 export function markdownLink(text: string, address: string): string | null {
   const to = linkAddress(address);
   if (!to) return null;
   const shown = (text.trim() || address.trim()).replace(/\s*[\r\n]+\s*/g, " ");
-  return `[${shown.replace(/[[\]]/g, "\\$&")}](${to})`;
+  return `[${escapedLinkText(shown)}](${to})`;
 }
 
 export interface LinkDraft {

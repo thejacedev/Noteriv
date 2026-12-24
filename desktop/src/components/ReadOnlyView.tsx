@@ -18,6 +18,7 @@ import {
 import { folding } from "@/lib/editor-extensions";
 import { notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { textDirection } from "@/lib/direction-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { readingSelectionExtension } from "@/lib/reading-selection";
 import { followScrolledLine, type LinePosition } from "@/lib/line-position";
@@ -49,6 +50,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       noteSetting.extension,
       tabSizeSetting(),
       checkboxSync(),
+      textDirection(),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       folding(),
       syntaxHighlighting(mdHighlightStyle),

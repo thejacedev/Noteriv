@@ -1,5 +1,6 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
+import { noteDirection, type TextDirection } from "@/lib/text-direction";
 import {
   embedTitle,
   extractEmbedSection,
@@ -323,9 +324,11 @@ function renderEmbeddedMarkdown(markdown: string, vaultPath: string, notePath: s
  * `notePath` is the embedded note, when it was found. Its text is marked as
  * belonging to it, so that a click on a link in it is read from its folder.
  * The title above is a link in the note that holds the embed, and is not.
+ * `dir` is the direction that note runs in, which can be another one.
  */
-function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string): string {
-  const note = notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "";
+function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string, dir?: TextDirection): string {
+  const note =
+    (notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "") + (dir ? ` dir="${dir}"` : "");
   return (
     `<div class="embed-container">` +
     `<div class="embed-header embed-header-clickable">` +
@@ -471,7 +474,7 @@ export const embedRenderer: InlineRenderer = {
           results.push({
             from,
             to,
-            html: noteEmbedHtml(embed, body, note.filePath),
+            html: noteEmbedHtml(embed, body, note.filePath, noteDirection(content ?? "")),
             className: "md-embed-wrapper md-embed-block",
             // A note with a recording or a video in it: see `media` in types.ts.
             ...(/ data-local-media="|<(video|audio) /.test(body) ? { media: "inside" as const } : {}),

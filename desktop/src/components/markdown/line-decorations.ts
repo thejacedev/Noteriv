@@ -68,6 +68,8 @@ function withInnerDrawn(
     ...context,
     tagsWork: true,
     insideLink: context.insideLink || inner.isLink,
+    // A click on a picture in a link opens the link, so it is not selected and resized (issue 144).
+    fixedPictures: context.fixedPictures || inner.isLink,
   });
   return { ...r, html: inner.wrap(drawn.html), media: r.media ?? (drawn.media ? "inside" : undefined) };
 }

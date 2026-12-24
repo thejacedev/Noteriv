@@ -3,6 +3,8 @@
  */
 
 import { markdownToHTML, mediaForPrint, wikiLinksForExport } from "./markdown-to-html";
+import { withoutProperties } from "./properties";
+import { noteDirection } from "./text-direction";
 
 /**
  * Print stylesheet for PDF export.
@@ -99,8 +101,18 @@ const PRINT_STYLES = `
     line-height: 1.5;
   }
 
+  /* Code runs left to right in every note. */
+  pre, code, kbd {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  pre {
+    text-align: left;
+  }
+
   blockquote {
-    border-left: 3px solid #9ca3af;
+    border-inline-start: 3px solid #9ca3af;
     padding: 0.4em 1em;
     margin: 1em 0;
     color: #4b5563;
@@ -109,7 +121,7 @@ const PRINT_STYLES = `
   }
 
   ul, ol {
-    padding-left: 1.5em;
+    padding-inline-start: 1.5em;
     margin: 0.6em 0;
   }
 
@@ -141,7 +153,7 @@ const PRINT_STYLES = `
   th, td {
     border: 1px solid #d1d5db;
     padding: 0.4em 0.6em;
-    text-align: left;
+    text-align: start;
   }
 
   th {
@@ -155,7 +167,7 @@ const PRINT_STYLES = `
   }
 
   input[type="checkbox"] {
-    margin-right: 0.4em;
+    margin-inline-end: 0.4em;
   }
 
   del {
@@ -203,7 +215,7 @@ export async function exportToPDF(
   content: string,
   title: string
 ): Promise<void> {
-  const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(content)));
+  const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(withoutProperties(content))));
 
   const displayTitle = title.replace(/\.(md|markdown)$/i, "");
 
@@ -215,7 +227,7 @@ export async function exportToPDF(
   <title>${escapeHtml(displayTitle)}</title>
   <style>${PRINT_STYLES}</style>
 </head>
-<body>
+<body${noteDirection(content) === "rtl" ? ' dir="rtl"' : ""}>
   <div class="pdf-title">${escapeHtml(displayTitle)}</div>
   ${htmlContent}
 </body>

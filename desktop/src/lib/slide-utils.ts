@@ -12,6 +12,7 @@ import { sanitizeHtml, isSafeUrl } from "@/lib/sanitize-html";
 import { highlightsToHtml } from "@/lib/highlight-colors";
 import { linkPattern, shownLinkText } from "@/lib/link-text";
 import { splitCells } from "@/lib/table-row";
+import { withoutProperties } from "@/lib/properties";
 
 export interface Slide {
   content: string;   // markdown content
@@ -24,11 +25,13 @@ export interface Slide {
  * Parse a full markdown document into an array of slides.
  * Slides are separated by `---` on its own line.
  * Speaker notes are extracted from text after `Note:` or `???` at the bottom of a slide.
+ * The note's properties, which stand between two such lines, are no slide. A
+ * note that opens with `---` and a slide has none, and keeps that slide.
  */
 export function parseSlides(content: string): Slide[] {
   // Split by --- that appears on its own line (horizontal rule as slide separator).
   // We need to be careful: `---` inside fenced code blocks should NOT be treated as separators.
-  const rawSlides = splitByHorizontalRules(content);
+  const rawSlides = splitByHorizontalRules(withoutProperties(content));
 
   return rawSlides.map((raw, index) => {
     const { body, notes } = extractNotes(raw.trim());

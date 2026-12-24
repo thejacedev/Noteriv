@@ -63,6 +63,10 @@ function withoutHtml(line: string): string {
 /** Pictures and players that are not in the vault, as links to them. Runs over whole text: one can go on over a line's end. */
 function withoutPictures(text: string): string {
   return text
+    // A picture that is a link itself leaves that link, with the picture's words.
+    .replace(/\[!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))*)\)\]\(((?:[^()]|\([^()]*\))*)\)/g, (all, alt: string, url: string, to: string) =>
+      isVaultAddress(url) ? all : `[${alt.replace(/\|\d+(?:x\d+)?$/, "").trim() || to.trim()}](${to})`
+    )
     .replace(/!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))*)\)/g, (all, alt: string, url: string) => {
       if (isVaultAddress(url)) return all;
       return `[${alt.replace(/\|\d+(?:x\d+)?$/, "").trim() || url.trim()}](${url})`;

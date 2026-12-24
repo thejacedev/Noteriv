@@ -64,8 +64,8 @@ export interface InlineContext {
   /** The text is a link's own text: an address or a tag in it is no link of its own. */
   insideLink?: boolean;
   /**
-   * The text is drawn away from its place in the note, or where a changed
-   * size cannot be written: its pictures get no handles to resize them by.
+   * The text is drawn away from its place in the note, or in a link, or where a
+   * changed size cannot be written: its pictures get no handles to resize them by.
    */
   fixedPictures?: boolean;
   /**

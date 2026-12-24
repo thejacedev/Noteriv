@@ -125,6 +125,8 @@ export type HotkeyAction =
   | "collapseAllFolders"
   | "foldAll"
   | "unfoldAll"
+  | "toggleVimMode"
+  | "toggleTextDirection"
   // Knowledge
   | "knowledgeIngest";
 
@@ -259,6 +261,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "saveWorkspaceLayout", label: "Save Workspace Layout", keys: "", category: "View" },
   { action: "revealActiveFile", label: "Reveal the Open Note in the File List", keys: "", category: "Navigation" },
   { action: "collapseAllFolders", label: "Collapse All Folders", keys: "", category: "View" },
+  { action: "toggleVimMode", label: "Toggle Vim Mode", keys: "", category: "Edit" },
+  { action: "toggleTextDirection", label: "Toggle Text Direction", keys: "", category: "Edit" },
   { action: "foldAll", label: "Fold All Headings and Lists", keys: "", category: "View" },
   { action: "unfoldAll", label: "Unfold All Headings and Lists", keys: "", category: "View" },
   // Knowledge

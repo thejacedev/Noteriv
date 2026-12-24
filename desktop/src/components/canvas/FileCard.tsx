@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   fileCardKind,
   fileCardTitle,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/canvas-utils";
 import { extractEmbedSection, truncateEmbed } from "@/lib/embed-utils";
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
+import { defaultDirection, noteDirection, onDefaultDirectionChange } from "@/lib/text-direction";
 import { sizeInWords } from "@/lib/media-files";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { extractHeadings } from "@/lib/toc-utils";
@@ -112,6 +113,7 @@ function NoteBody({
   );
   const html = useMemo(() => (section ? noteHtml(section, vaultPath) : ""), [section, vaultPath]);
   const body = useRef<HTMLDivElement | null>(null);
+  const fallback = useSyncExternalStore(onDefaultDirectionChange, defaultDirection, () => "ltr" as const);
 
   // The card goes away: a player in its note lets go of its file first.
   useEffect(() => {
@@ -130,6 +132,7 @@ function NoteBody({
     <div
       ref={body}
       className="canvas-card-note embed-content"
+      dir={noteDirection(text, fallback)}
       // A press on a player in the note is for the player: its start button,
       // its line, its volume. It does not drag the card or open the note.
       onPointerDown={(e) => { if (onPlayer(e.target)) stopPointer(e); }}

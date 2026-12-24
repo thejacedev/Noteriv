@@ -2396,6 +2396,10 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   background: #fff;
   color-scheme: light;
 }
+/* In the theme's colors, the page's own background is drawn by the page. */
+.html-view iframe.html-view-themed {
+  background: var(--bg-primary);
+}
 .html-view-edge {
   position: absolute;
   top: 0;
@@ -3846,9 +3850,9 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 /* Line-level styling applied to all callout lines (header + body) */
 .cm-callout-line {
-  border-left: 4px solid var(--callout-color, var(--accent));
+  border-inline-start: 4px solid var(--callout-color, var(--accent));
   background: color-mix(in srgb, var(--callout-color, var(--accent)) 8%, transparent);
-  padding-left: 0.75em !important;
+  padding-inline-start: 0.75em !important;
 }
 
 /* Header line (first line of callout) */
@@ -3912,7 +3916,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   cursor: pointer;
   opacity: 0.6;
   transition: opacity 0.15s ease, transform 0.15s ease;
@@ -4640,7 +4644,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .embed-content ul,
 .embed-content ol {
   margin: 0.5em 0;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
 }
 
 .embed-content ul {
@@ -4653,8 +4657,8 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .embed-content blockquote {
   margin: 0.5em 0;
-  padding-left: 0.8em;
-  border-left: 3px solid var(--border);
+  padding-inline-start: 0.8em;
+  border-inline-start: 3px solid var(--border);
   color: var(--text-secondary);
 }
 
@@ -6853,6 +6857,18 @@ button.model-contents-row:hover {
   position: relative;
 }
 
+/* Code runs left to right in every note (issue 145). */
+.embed-content[dir="rtl"] :is(pre, code, kbd),
+.slide-content-wrapper[dir="rtl"] :is(pre, code, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.embed-content[dir="rtl"] pre,
+.slide-content-wrapper[dir="rtl"] pre {
+  text-align: left;
+}
+
 .slide-content-wrapper {
   width: 100%;
   animation: slideFadeIn 0.35s ease-out;
@@ -6948,9 +6964,9 @@ button.model-contents-row:hover {
   font-size: 1.4em;
   line-height: 1.7;
   margin: 0.5em auto;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
   max-width: 800px;
-  text-align: left;
+  text-align: start;
 }
 
 .slide-content-wrapper li {
@@ -6964,8 +6980,8 @@ button.model-contents-row:hover {
 
 .slide-content-wrapper .task-item {
   list-style: none;
-  margin-left: -1.2em;
-  padding-left: 0;
+  margin-inline-start: -1.2em;
+  padding-inline-start: 0;
 }
 
 .slide-content-wrapper .task-checkbox {
@@ -6976,7 +6992,7 @@ button.model-contents-row:hover {
   height: 1em;
   border: 2px solid var(--text-muted);
   border-radius: 3px;
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
   font-size: 0.75em;
   vertical-align: middle;
 }
@@ -7023,7 +7039,7 @@ button.model-contents-row:hover {
 /* ── Blockquotes ─────────────────────────────────────────────────────────── */
 
 .slide-content-wrapper blockquote {
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
   padding: 0.5em 1em;
   margin: 0.8em auto;
   max-width: 800px;
@@ -7272,7 +7288,7 @@ button.model-contents-row:hover {
 .slide-overview-card-content ul,
 .slide-overview-card-content ol {
   font-size: 11px;
-  padding-left: 1em;
+  padding-inline-start: 1em;
 }
 
 .slide-overview-card-content pre {
@@ -7289,8 +7305,8 @@ button.model-contents-row:hover {
 }
 
 .slide-overview-card-content blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 6px;
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 6px;
   font-size: 11px;
   margin: 3px 0;
 }

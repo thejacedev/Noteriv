@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap, drawSelection } from "@codemirror/view";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { syntaxHighlighting } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap } from "@codemirror/search";
-import { isAppHotkey } from "@/lib/hotkeys";
 import { replaceDocument } from "@/lib/replace-document";
 import {
   liveMarkdownPlugin,
@@ -22,6 +21,8 @@ import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { highlightSwatch } from "./markdown/highlight-swatch";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { textDirection } from "@/lib/direction-setting";
+import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
@@ -78,7 +79,9 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        vimSetting(),
         checkboxSync(),
+        textDirection(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         hideProperties ? hiddenProperties() : [],
@@ -95,9 +98,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         search({ top: true }),
         imagePaste(imageTarget),
         position ? followCursorLine(position) : [],
-        // App shortcuts win over the editor's own bindings for the same keys.
-        // The key press still reaches the app's handler on the window.
-        Prec.highest(EditorView.domEventHandlers({ keydown: (e) => isAppHotkey(e) })),
+        appShortcuts(),
         keymap.of([
           ...searchKeymap,
           ...defaultKeymap,

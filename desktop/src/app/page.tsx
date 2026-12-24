@@ -18,6 +18,9 @@ import CommandPalette from "@/components/CommandPalette";
 import { neighbourTab, tabsInShownOrder } from "@/lib/tab-order";
 import { rememberClosedTabs, reopenIndex, takeClosedTab, type ClosedTab } from "@/lib/closed-tabs";
 import OutlinePanel from "@/components/OutlinePanel";
+import VimMode from "@/components/VimMode";
+import TextDirectionButton from "@/components/TextDirectionButton";
+import { DIRECTION_PROPERTY, noteDirection, textDirectionOf } from "@/lib/text-direction";
 import PanelButton, { type PanelToggle, type PanelWithButton } from "@/components/PanelButton";
 import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
@@ -85,6 +88,8 @@ import TimeScrubber from "@/components/TimeScrubber";
 import LintPanel from "@/components/LintPanel";
 import ConfirmDialogHost, { choiceDialog, confirmDialog, type DialogChoice } from "@/components/ConfirmDialog";
 import { trashFile, cleanupOldTrash } from "@/lib/trash-utils";
+import { setVimCommands } from "@/lib/vim-store";
+import { isExternalPath, parseDestination } from "@/lib/link-resolve";
 import { insertTocPlaceholder, generateTocBlock, updateTocBlocks, hasTocBlock } from "@/lib/toc-utils";
 import { splitWikiTarget, findAnchorLine, findLinkedFile, findLinkedNote, linkKey, type WikiAnchor } from "@/lib/wiki-link-utils";
 import { pdfPage } from "@/lib/embed-utils";
@@ -426,6 +431,8 @@ function Home() {
   // Modals / overlays
   const [showSettings, setShowSettings] = useState(false);
   const [showQuickOpen, setShowQuickOpen] = useState(false);
+  /** What Quick Open starts with: the name typed after Vim's `:e`. */
+  const [quickOpenQuery, setQuickOpenQuery] = useState("");
   /** The files last opened, while their list is shown. */
   const [recentNotes, setRecentNotes] = useState<string[] | null>(null);
   const [showVaultSearch, setShowVaultSearch] = useState(false);
@@ -943,6 +950,7 @@ function Home() {
         content={tab.content}
         filePath={tab.filePath}
         vaultPath={activeVault?.path ?? ""}
+        matchTheme={settings.htmlMatchTheme}
         onOpenFile={(filePath) => { void openPageLink(filePath); }}
         onOpenWeb={(url) => {
           if (openLinksInReaderRef.current && /^https?:/i.test(url)) setWebReaderUrl(url);
@@ -2462,6 +2470,27 @@ function Home() {
     applyTextEditRef.current = applyTextEdit;
   }, [applyTextEdit]);
 
+  // Turn the open note's text around: its `direction` property says which way it runs (issue 145).
+  const toggleTextDirection = useCallback(() => {
+    const path = currentTab && !currentTab.kind && !isBoardContent(content) ? currentTab.filePath : "";
+    if (!canHoldFavorite(path)) {
+      showStatusNote("Open a note to change its text direction.");
+      return;
+    }
+    if (hasInvalidProperties(content)) {
+      showStatusNote(`The properties of ${fileNameOf(path)} could not be read, so its direction was not set.`);
+      return;
+    }
+    const written = readProperties(content).find((p) => p.key === DIRECTION_PROPERTY)?.value;
+    if (written !== undefined && written !== null && written !== "" && !/^\s*(ltr|rtl)\s*$/i.test(String(written))) {
+      showStatusNote(`This note's direction property says something else (${String(written)}), so it was left as it is.`);
+      return;
+    }
+    const next = noteDirection(content) === "rtl" ? "ltr" : "rtl";
+    applyTextEdit(setProperty(content, DIRECTION_PROPERTY, next));
+    showStatusNote(next === "rtl" ? "This note runs right to left" : "This note runs left to right");
+  }, [currentTab, content, applyTextEdit, showStatusNote]);
+
   const handleSplitContentChange = useCallback((newContent: string) => {
     if (!splitTab) return;
     setTabs((prev) =>
@@ -3260,6 +3289,88 @@ function Home() {
     if (pendingJumpRef.current) setJumpTick((t) => t + 1);
   }, []);
 
+  /** Opens a web or mail address. A web page can be read in the app when the user has chosen that. */
+  const openWebAddress = useCallback((href: string) => {
+    if (openLinksInReaderRef.current && /^https?:/i.test(href)) setWebReaderUrl(href);
+    else void window.electronAPI?.openExternal(href);
+  }, [setWebReaderUrl]);
+
+  /**
+   * Opens what a link inside the vault leads to. `markdownDest` is the
+   * destination of a markdown link as it is written, and null for a wiki
+   * link; `linkNote` is the note the link is written in.
+   */
+  const followVaultLink = useCallback((linkTarget: string, markdownDest: string | null, linkNote: string | null) => {
+    if (!window.electronAPI) return;
+    // A note opened by itself brings no access to the files beside it (issue 130).
+    const outOfReach = "Noteriv can only read the file you opened. Open the linked one from your file manager.";
+    if (!activeVault) {
+      showStatusNote(outOfReach);
+      return;
+    }
+    const vaultPath = activeVault.path;
+    window.electronAPI.listAllFiles(vaultPath).then(async (files) => {
+      // A markdown link, and a wiki link written as a path from its own
+      // note ("./", "../"), lead somewhere that depends on that note.
+      const placed = await linkPlace(vaultPath, files, linkNote, markdownDest, linkTarget);
+      if (placed && !inVault(activeVault, placed.filePath) && await window.electronAPI.readFile(placed.filePath) === null) {
+        showStatusNote(outOfReach);
+        return;
+      }
+      if (placed) {
+        if (placed.page) setPdfPageRequest({ filePath: placed.filePath, page: placed.page, tick: Date.now() });
+        pendingJumpRef.current = placed.anchor
+          ? { filePath: placed.filePath, anchor: placed.anchor, expires: Date.now() + 3000 }
+          : null;
+        openFile(placed.filePath);
+        if (placed.anchor) setJumpTick((t) => t + 1);
+      }
+      if (placed || markdownDest !== null) return;
+
+      // By name or by path inside the vault. Renaming a note rewrites the
+      // links to it by the same rule, so the two stay in one place.
+      const byName = (name: string) =>
+        findLinkedNote(files, name) ??
+        // Dataview results link by the note's full path.
+        files.find((f) => linkKey(f.filePath) === linkKey(name));
+      // A link may use one of a note's aliases. The index is only read
+      // when the name itself matches nothing, so most clicks do not wait for it.
+      const needsAliases =
+        !byName(linkTarget) && !(linkTarget.includes("#") && byName(splitWikiTarget(linkTarget).file));
+      const index = needsAliases ? await loadVaultIndex(vaultPath) : [];
+      const findNote = (name: string) => byName(name) ?? findNoteByAlias(index, name);
+
+      // The whole target first, so a note whose name contains "#" still opens.
+      let filePath = findNote(linkTarget)?.filePath ?? null;
+      let anchor: WikiAnchor | null = null;
+      if (!filePath && linkTarget.includes("#")) {
+        // [[Note#Heading]], [[Note#^block]] or, within one note, [[#Heading]].
+        const split = splitWikiTarget(linkTarget);
+        anchor = split.anchor;
+        filePath = split.file ? findNote(split.file)?.filePath ?? null : activeTab;
+      }
+      if (!filePath) {
+        // Not a note: a link to a file such as [[paper.pdf#page=3]].
+        const filePart = (linkTarget.split("#")[0] || linkTarget).trim();
+        if (!/\.[a-z0-9]{1,8}$/i.test(filePart) || /\.(md|markdown)$/i.test(filePart)) return;
+        const rel = findLinkedFile(await window.electronAPI.listVaultFiles(vaultPath), filePart);
+        if (!rel) return;
+        const target = `${vaultPath}/${rel}`;
+        const page = pdfPage(linkTarget);
+        if (page) setPdfPageRequest({ filePath: target, page, tick: Date.now() });
+        openFile(target);
+        return;
+      }
+
+      pendingJumpRef.current = anchor
+        ? { filePath, anchor, expires: Date.now() + 3000 }
+        : null;
+      openFile(filePath);
+      // The note may already be on screen, in which case nothing else re-renders.
+      if (anchor) setJumpTick((t) => t + 1);
+    });
+  }, [activeVault, activeTab, openFile, showStatusNote]);
+
   // Wiki link click handler — global mousedown capture
   useEffect(() => {
     const handleWikiClick = (e: MouseEvent) => {
@@ -3281,85 +3392,59 @@ function Home() {
 
       e.stopImmediatePropagation();
       e.preventDefault();
-
-      // A note opened by itself brings no access to the files beside it (issue 130).
-      const outOfReach = "Noteriv can only read the file you opened. Open the linked one from your file manager.";
-      if (!activeVault) {
-        showStatusNote(outOfReach);
-        return;
-      }
-      const vaultPath = activeVault.path;
       // A markdown link to a note or file, [text](path.md), carries its
-      // destination here; a wiki link does not.
-      const markdownDest = link.getAttribute("data-vault-link");
-      // The note the link is written in: the split pane and an embedded note
-      // are not the active tab.
-      const linkNote = noteContaining(link) ?? activeTab;
-      window.electronAPI.listAllFiles(vaultPath).then(async (files) => {
-        // A markdown link, and a wiki link written as a path from its own
-        // note ("./", "../"), lead somewhere that depends on that note.
-        const placed = await linkPlace(vaultPath, files, linkNote, markdownDest, linkTarget);
-        if (placed && !inVault(activeVault, placed.filePath) && await window.electronAPI.readFile(placed.filePath) === null) {
-          showStatusNote(outOfReach);
-          return;
-        }
-        if (placed) {
-          if (placed.page) setPdfPageRequest({ filePath: placed.filePath, page: placed.page, tick: Date.now() });
-          pendingJumpRef.current = placed.anchor
-            ? { filePath: placed.filePath, anchor: placed.anchor, expires: Date.now() + 3000 }
-            : null;
-          openFile(placed.filePath);
-          if (placed.anchor) setJumpTick((t) => t + 1);
-        }
-        if (placed || markdownDest !== null) return;
-
-        // By name or by path inside the vault. Renaming a note rewrites the
-        // links to it by the same rule, so the two stay in one place.
-        const byName = (name: string) =>
-          findLinkedNote(files, name) ??
-          // Dataview results link by the note's full path.
-          files.find((f) => linkKey(f.filePath) === linkKey(name));
-        // A link may use one of a note's aliases. The index is only read
-        // when the name itself matches nothing, so most clicks do not wait for it.
-        const needsAliases =
-          !byName(linkTarget) && !(linkTarget.includes("#") && byName(splitWikiTarget(linkTarget).file));
-        const index = needsAliases ? await loadVaultIndex(vaultPath) : [];
-        const findNote = (name: string) => byName(name) ?? findNoteByAlias(index, name);
-
-        // The whole target first, so a note whose name contains "#" still opens.
-        let filePath = findNote(linkTarget)?.filePath ?? null;
-        let anchor: WikiAnchor | null = null;
-        if (!filePath && linkTarget.includes("#")) {
-          // [[Note#Heading]], [[Note#^block]] or, within one note, [[#Heading]].
-          const split = splitWikiTarget(linkTarget);
-          anchor = split.anchor;
-          filePath = split.file ? findNote(split.file)?.filePath ?? null : activeTab;
-        }
-        if (!filePath) {
-          // Not a note: a link to a file such as [[paper.pdf#page=3]].
-          const filePart = (linkTarget.split("#")[0] || linkTarget).trim();
-          if (!/\.[a-z0-9]{1,8}$/i.test(filePart) || /\.(md|markdown)$/i.test(filePart)) return;
-          const rel = findLinkedFile(await window.electronAPI.listVaultFiles(vaultPath), filePart);
-          if (!rel) return;
-          const target = `${vaultPath}/${rel}`;
-          const page = pdfPage(linkTarget);
-          if (page) setPdfPageRequest({ filePath: target, page, tick: Date.now() });
-          openFile(target);
-          return;
-        }
-
-        pendingJumpRef.current = anchor
-          ? { filePath, anchor, expires: Date.now() + 3000 }
-          : null;
-        openFile(filePath);
-        // The note may already be on screen, in which case nothing else re-renders.
-        if (anchor) setJumpTick((t) => t + 1);
-      });
+      // destination here; a wiki link does not. The note the link is written
+      // in: the split pane and an embedded note are not the active tab.
+      followVaultLink(linkTarget, link.getAttribute("data-vault-link"), noteContaining(link) ?? activeTab);
     };
 
     document.addEventListener("mousedown", handleWikiClick, true);
     return () => document.removeEventListener("mousedown", handleWikiClick, true);
-  }, [activeVault, activeTab, openFile, showStatusNote]);
+  }, [activeTab, followVaultLink]);
+
+  // What the commands of Vim mode that are about the app do (issue 146). In
+  // the split pane they are about the note that is open there.
+  useEffect(() => {
+    const splitPath = () => (splitTabState && splitPaneRef.current?.contains(document.activeElement) ? splitTabState.filePath : null);
+    const leaveSplit = () => {
+      handleCloseSplit();
+      editorViewRef.current?.focus();
+    };
+    setVimCommands({
+      save: () => { void handleSave(); },
+      close: () => {
+        if (splitPath()) leaveSplit();
+        else if (activeTab) void closeTab(activeTab);
+      },
+      saveAndClose: async () => {
+        const split = splitPath();
+        const path = split ?? activeTab;
+        if (!path || !(await saveTabsBeforeClose([path]))) return;
+        if (split) {
+          leaveSplit();
+        } else if (!pinnedTabs.has(path)) {
+          rememberClosing([path]);
+          removeTab(path);
+        }
+      },
+      open: (query) => {
+        setRecentNotes(null);
+        setQuickOpenQuery(query.replace(/\.(md|markdown)$/i, ""));
+        setShowQuickOpen(true);
+      },
+      followLink: (link) => {
+        const note = splitPath() ?? activeTab;
+        if (link.kind === "wiki") {
+          followVaultLink(link.target, null, note);
+          return;
+        }
+        const { path, fragment } = parseDestination(link.destination);
+        if (!isExternalPath(path)) followVaultLink(link.destination, link.destination, note);
+        else if (/^(https?:|mailto:)/i.test(path)) openWebAddress(path + fragment);
+      },
+    });
+    return () => setVimCommands({});
+  }, [activeTab, splitTabState, pinnedTabs, handleSave, handleCloseSplit, closeTab, saveTabsBeforeClose, rememberClosing, removeTab, followVaultLink, openWebAddress]);
 
   // Scroll to the heading or block a wiki link pointed at, once its note is
   // the one on screen. Runs again when the tab, its content, the view mode or
@@ -3416,9 +3501,7 @@ function Home() {
 
       e.preventDefault();
       e.stopImmediatePropagation();
-      // A web page can be read in the app when the user has chosen that.
-      if (openLinksInReaderRef.current && /^https?:/i.test(href)) setWebReaderUrl(href);
-      else window.electronAPI?.openExternal(href);
+      openWebAddress(href);
     };
 
     // In the editor a press of the button on a link would first move the
@@ -3440,7 +3523,7 @@ function Home() {
       document.removeEventListener("mousedown", holdLinkPress, true);
       document.removeEventListener("click", handleLinkClick, true);
     };
-  }, [setWebReaderUrl]);
+  }, [openWebAddress]);
 
   // Open the daily note for `dateStr` (YYYY-MM-DD), making it first if there is none.
   const openDailyNote = useCallback(async (dateStr: string) => {
@@ -3938,9 +4021,17 @@ function Home() {
       collapseAllFolders: () => setExpandedFolders([]),
       foldAll: () => { const v = shownView(); if (v) foldAllHeadingsAndLists(v); },
       unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
+      toggleTextDirection,
+      toggleVimMode: () => {
+        const vimMode = !settingsRef.current.vimMode;
+        void handleSettingsChange({ ...settingsRef.current, vimMode });
+        showStatusNote(vimMode ? "Vim mode is on" : "Vim mode is off");
+        // The palette had the keyboard, and the next key is meant for the note.
+        if (shownMode !== "view") typedIn?.focus();
+      },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane, settings.hideProperties, openLinkDialog]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane, settings.hideProperties, openLinkDialog, toggleTextDirection]);
 
   // ============================================================
   // Recent commands handler
@@ -4261,7 +4352,7 @@ function Home() {
                 </svg>
               </button>
               {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
-              {!settings.panelButtonsInTitleBar && (["outline", "tags", "bookmarks", "note properties"] as const).map((panel) => (
+              {!settings.panelButtonsInTitleBar && (["outline", "note properties", "tags", "bookmarks"] as const).map((panel) => (
                 <PanelButton key={panel} panel={panel} place="ribbon" {...panelToggles[panel]} />
               ))}
               {!settings.panelButtonsInTitleBar && panelToggles["ai chat"] && (
@@ -4356,6 +4447,7 @@ function Home() {
                       onRename={handleRenameCurrentFile}
                       icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
                       color={noteColors?.get(titleKey(currentTab.filePath)) ?? null}
+                      dir={canHoldFavorite(currentTab.filePath) ? noteDirection(content, textDirectionOf(settings.textDirection)) : undefined}
                     />
                   )}
                   {!zenMode &&
@@ -4639,6 +4731,7 @@ function Home() {
                 {activeVault ? activeTab.replace(activeVault.path, "~") : activeTab}
               </span>
             )}
+            <VimMode />
             {statusNote && (
               <span className="text-[var(--text-secondary)]" role="status" aria-live="polite">
                 {statusNote}
@@ -4666,6 +4759,9 @@ function Home() {
                 </svg>
                 {syncStatus === "syncing" ? "syncing" : syncStatus === "error" ? "sync failed" : !usingSelfHost && gitChanges > 0 ? `${gitChanges} changes` : lastSyncTime ? `synced ${lastSyncTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "sync"}
               </button>
+            )}
+            {currentTab && !currentTab.kind && canHoldFavorite(currentTab.filePath) && !isBoardContent(content) && (
+              <TextDirectionButton content={content} onToggle={toggleTextDirection} />
             )}
             {currentTab && !currentTab.kind && (
               <>
@@ -4729,7 +4825,8 @@ function Home() {
         <QuickOpen
           vaultPath={activeVault.path}
           onSelect={openFile}
-          onClose={() => setShowQuickOpen(false)}
+          onClose={() => { setShowQuickOpen(false); setQuickOpenQuery(""); }}
+          initialQuery={quickOpenQuery}
           onSearchText={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
         />
       )}

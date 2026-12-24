@@ -1,6 +1,8 @@
 import { setTabSize } from "./tab-size";
 import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
+import { setVimMode } from "./vim-store";
+import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
 
 export interface AppSettings {
@@ -14,6 +16,10 @@ export interface AppSettings {
   /** The font for note text in Live and View: one of TEXT_FONTS. */
   textFont: string;
   tabSize: number;
+  /** The direction of a note that has no `direction` property (issue 145). */
+  textDirection: TextDirection;
+  /** Vim's keys in Live and Source (issue 146). */
+  vimMode: boolean;
   gitSyncInterval: number; // minutes, 0 = disabled
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
@@ -95,6 +101,8 @@ export interface AppSettings {
   titleFromProperty: boolean;
   /** Show an HTML file's `<title>` in the file list in place of its file name (issue 128). */
   titleFromHtml: boolean;
+  /** Show HTML files in the colors of the app's theme instead of their own (issue 142). */
+  htmlMatchTheme: boolean;
   /** The AI provider the chat asks (issue 132), or "" while the chat is not set up. The keys are not among the settings. */
   aiProvider: "" | AiProviderId;
   /** The model picked for each AI provider. */
@@ -132,6 +140,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFont: "JetBrains Mono",
   textFont: "Inter",
   tabSize: 4,
+  textDirection: "ltr",
+  vimMode: false,
   gitSyncInterval: 5,
   syncOnSave: false,
   pullOnOpen: true,
@@ -171,6 +181,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoRevealFile: false,
   titleFromProperty: false,
   titleFromHtml: false,
+  htmlMatchTheme: false,
   aiProvider: "",
   aiModels: {},
   aiCloudflareAccount: "",
@@ -270,6 +281,8 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
+  setVimMode(s.vimMode);
+  setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);
 }
@@ -280,6 +293,7 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     ...saved,
     // A choice saved before a kind was added keeps the default for that kind.
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...(saved.syncFilter ?? {}) },
+    textDirection: textDirectionOf(saved.textDirection),
     // A value this version does not know is as good as none.
     hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };

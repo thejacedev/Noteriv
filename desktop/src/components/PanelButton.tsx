@@ -10,8 +10,8 @@ export interface PanelToggle {
   onToggle: () => void;
 }
 
-/** The order of the buttons in the title bar. */
-export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["outline", "calendar", "tags", "bookmarks", "note properties", "ai chat"];
+/** The order of the buttons in the title bar: that of the panels themselves, from left to right (issue 143). */
+export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["outline", "note properties", "tags", "bookmarks", "calendar", "ai chat"];
 
 const TITLES: Record<PanelWithButton, string> = {
   outline: "Outline",

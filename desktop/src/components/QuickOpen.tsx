@@ -6,6 +6,7 @@ import { isExcludedPath } from "@/lib/file-list";
 import { excludedPatterns } from "@/lib/vault-prefs";
 import { noteTitleOf } from "@/lib/file-path";
 import { fromVaultRelative } from "@/lib/vault-paths";
+import { useReturnFocus } from "@/lib/return-focus";
 
 interface QuickOpenFile {
   filePath: string;
@@ -21,16 +22,23 @@ interface QuickOpenProps {
   onSearchText?: (query: string) => void;
   /** Lists these files only, in this order: the ones last opened (issue 138), as paths inside the vault. */
   recent?: string[];
+  /** What the search box starts with. */
+  initialQuery?: string;
 }
 
-export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, recent }: QuickOpenProps) {
-  const [query, setQuery] = useState("");
+export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, recent, initialQuery = "" }: QuickOpenProps) {
+  const [query, setQuery] = useState(initialQuery);
   const [files, setFiles] = useState<QuickOpenFile[]>([]);
   const [filtered, setFiltered] = useState<QuickOpenFile[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
+  const returnFocus = useReturnFocus();
+  const close = useCallback(() => {
+    onClose();
+    returnFocus();
+  }, [onClose, returnFocus]);
 
   // Aliases by file path, so a note can be found by its other names.
   const [aliases, setAliases] = useState<Map<string, string[]>>(new Map());
@@ -121,7 +129,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        close();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(i + 1, lastRow));
@@ -134,15 +142,15 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
           searchText();
         } else if (filtered[selectedIdx]) {
           onSelect(filtered[selectedIdx].filePath);
-          onClose();
+          close();
         }
       }
     },
-    [filtered, selectedIdx, onSelect, onClose, lastRow, searchRow, searchText]
+    [filtered, selectedIdx, onSelect, close, lastRow, searchRow, searchText]
   );
 
   return (
-    <div className="palette-overlay" onClick={onClose}>
+    <div className="palette-overlay" onClick={close}>
       <div className="palette" onClick={(e) => e.stopPropagation()}>
         <div className="palette-input-wrap">
           <svg width="14" height="14" viewBox="0 0 14 14" className="palette-icon">
@@ -165,7 +173,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
             <button
               key={f.filePath}
               className={`palette-item ${i === selectedIdx ? "palette-item-active" : ""}`}
-              onClick={() => { onSelect(f.filePath); onClose(); }}
+              onClick={() => { onSelect(f.filePath); close(); }}
               onMouseMove={(e) => pointAt(e, i)}
             >
               <span className="palette-item-name">{f.fileName}</span>

@@ -4,6 +4,8 @@
  */
 
 import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
+import { withoutProperties } from "./properties";
+import { noteDirection } from "./text-direction";
 
 /** Read the current theme's CSS variables from the document */
 function getCurrentThemeColors(): Record<string, string> {
@@ -23,7 +25,8 @@ function getCurrentThemeColors(): Record<string, string> {
 
 /** Generate a complete standalone HTML page from markdown content using current theme */
 export function generatePublishHTML(markdown: string, title: string): string {
-  const body = wikiLinksForExport(markdownToHTML(markdown));
+  const body = wikiLinksForExport(markdownToHTML(withoutProperties(markdown)));
+  const dir = noteDirection(markdown);
   const c = getCurrentThemeColors();
 
   const bg = c["bg-primary"] || "#1e1e2e";
@@ -109,22 +112,24 @@ export function generatePublishHTML(markdown: string, title: string): string {
     margin: 12px 0;
   }
   pre code { background: none; padding: 0; font-size: 13px; }
+  pre, code, kbd { direction: ltr; unicode-bidi: isolate; }
+  pre { text-align: left; }
   blockquote {
-    border-left: 3px solid var(--blue);
+    border-inline-start: 3px solid var(--blue);
     padding: 4px 16px;
     margin: 12px 0;
     color: var(--subtext);
     background: var(--surface);
     border-radius: 0 6px 6px 0;
   }
-  ul, ol { padding-left: 24px; margin: 8px 0; }
+  ul, ol { padding-inline-start: 24px; margin: 8px 0; }
   li { margin: 4px 0; }
   li > ul, li > ol { margin: 4px 0 0; }
   li > h1, li > h2, li > h3, li > h4, li > h5, li > h6 { margin: 0; }
-  li input[type="checkbox"] { margin-right: 6px; accent-color: var(--blue); }
+  li input[type="checkbox"] { margin-inline-end: 6px; accent-color: var(--blue); }
   hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
   table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
-  th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
+  th { text-align: start; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
   td { padding: 8px 12px; border-bottom: 1px solid var(--surface); }
   img { max-width: 100%; border-radius: 8px; margin: 8px 0; }
   video { max-width: 100%; border-radius: 8px; margin: 8px 0; }
@@ -139,9 +144,9 @@ export function generatePublishHTML(markdown: string, title: string): string {
   }
 </style>
 </head>
-<body>
+<body${dir === "rtl" ? ' dir="rtl"' : ""}>
 ${body}
-<div class="footer">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
+<div class="footer" dir="ltr">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
 </body>
 </html>`;
 }

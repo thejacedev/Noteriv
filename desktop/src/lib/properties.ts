@@ -62,6 +62,15 @@ export function readProperties(content: string): Property[] {
   });
 }
 
+/**
+ * The note as it is read: without its properties, for slides, a PDF and a
+ * published page. A note that only opens with a line of `---` has none, and
+ * is given back whole.
+ */
+export function withoutProperties(content: string): string {
+  return readProperties(content).length > 0 ? split(content)?.body ?? content : content;
+}
+
 /** Whether the note has frontmatter that cannot be read, so it must not be rewritten. */
 export function hasInvalidProperties(content: string): boolean {
   const parts = split(content);

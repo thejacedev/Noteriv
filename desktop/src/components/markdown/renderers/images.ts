@@ -154,7 +154,7 @@ function attachResizeListeners() {
     }
 
     // Click on image — toggle selected state
-    if (target.tagName === "IMG" && target.classList.contains("md-inline-img")) {
+    if (target.tagName === "IMG" && target.classList.contains("md-inline-img") && !target.closest("a")) {
       const wrapper = target.closest(".md-img-wrapper");
       if (wrapper) {
         // Deselect others

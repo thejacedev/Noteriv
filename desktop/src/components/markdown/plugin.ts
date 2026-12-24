@@ -20,6 +20,7 @@ import { onEmbedDataChange } from "./renderers/embeds";
 import { isCommentFence } from "@/lib/comments";
 import { frontmatterLineCount } from "@/lib/frontmatter-block";
 import { notePathFacet } from "@/lib/note-path";
+import { onDefaultDirectionChange } from "@/lib/text-direction";
 import type { InlineContext } from "./types";
 
 /** Dispatched when a plugin registers or removes a code-block processor. */
@@ -221,10 +222,13 @@ export const liveMarkdownPlugin = ViewPlugin.fromClass(
         });
       });
       // Embeds load their note or image in the background; render them once
-      // it is there. The notification is already deferred and coalesced.
-      this.unsubscribeEmbeds = onEmbedDataChange(() => {
+      // it is there. The notification is already deferred and coalesced. An
+      // embedded note without a direction of its own follows the setting.
+      const redrawEmbeds = () => {
         if (!this.destroyed) view.dispatch({ effects: embedDataChanged.of(null) });
-      });
+      };
+      const stopFollowing = [onEmbedDataChange(redrawEmbeds), onDefaultDirectionChange(redrawEmbeds)];
+      this.unsubscribeEmbeds = () => stopFollowing.forEach((stop) => stop());
     }
 
     destroy() {

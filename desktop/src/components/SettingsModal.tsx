@@ -18,6 +18,7 @@ import {
   AUTO_SAVE_OPTIONS,
   SYNC_OPTIONS,
 } from "@/lib/settings";
+import { textDirectionOf } from "@/lib/text-direction";
 import {
   SYNC_PROVIDERS,
   FOLDER_DIRECTIONS,
@@ -583,7 +584,7 @@ export default function SettingsModal({
       </Row>
       <Row
         label="Panel buttons in the title bar"
-        desc="The buttons for Outline, Calendar, Tags, Bookmarks and Note properties move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+        desc="The buttons for Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
       >
         <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
@@ -613,6 +614,12 @@ export default function SettingsModal({
           </Row>
         </>
       )}
+      <Row
+        label="Match HTML files to the theme"
+        desc="Web pages from the vault (.html) are shown in the theme's colors instead of their own. The files stay as they are."
+      >
+        <Toggle checked={settings.htmlMatchTheme} onChange={(v) => update({ htmlMatchTheme: v })} />
+      </Row>
       <div className="st-divider" />
       <ThemePicker
         currentThemeId={themeToShow(settings, scheme)}
@@ -683,6 +690,25 @@ export default function SettingsModal({
             <option key={n} value={n}>{n} spaces</option>
           ))}
         </select>
+      </Row>
+      <Row
+        label="Text direction"
+        desc="For notes that do not have their own. A note with direction: rtl or direction: ltr in its properties keeps that one. Code runs left to right in both."
+      >
+        <select
+          className="st-select"
+          value={settings.textDirection}
+          onChange={(e) => update({ textDirection: textDirectionOf(e.target.value) })}
+        >
+          <option value="ltr">Left to right (default)</option>
+          <option value="rtl">Right to left</option>
+        </select>
+      </Row>
+      <Row
+        label="Vim mode"
+        desc="Vim's keys in Live and Source: Normal, Insert and Visual modes, motions, operators and commands such as :w. The mode is shown in the status bar."
+      >
+        <Toggle checked={settings.vimMode} onChange={(v) => update({ vimMode: v })} />
       </Row>
       <Row
         label="Tick a task when its subtasks are done"
