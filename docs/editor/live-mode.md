@@ -76,6 +76,8 @@ Inline math (`$...$`) and display math (`$$...$$`) are rendered using KaTeX. Inl
 
 Image syntax (`![alt](url)`) is replaced with the actual image, rendered inline in the document. The image is sized to fit the editor width with a maximum height constraint so that a single large image does not push the rest of your content out of view. When you place your cursor on the image line, the raw syntax is revealed for editing the alt text or URL.
 
+A picture can also be a link: `[![alt](picture.png)](https://example.com)` shows the picture, and a click on it opens the address (since 4.8.0). Up to 4.7.0 the brackets and the address showed around the picture.
+
 #### Pasting and Dropping Images
 
 You can put a picture into a note without writing the link yourself (after 3.0.3):

@@ -38,7 +38,7 @@ There are several ways to change the active view mode:
 - **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and View.
 - **Command palette**: Open the command palette (`Ctrl+P`) and search for "Toggle Live Mode", "Toggle Source Mode", or "Toggle View Mode".
 - **Context menu**: Right-click inside the editor and select the desired mode from the context menu. You can also set a per-file default mode that persists across restarts.
-- **Keyboard shortcut**: Use `Ctrl+Shift+L` to cycle between modes.
+- **Keyboard shortcut**: Use `Ctrl+E` to cycle between modes.
 
 ## Split Editor
 
@@ -56,7 +56,7 @@ See [Focus Mode](./focus-mode.md) for details.
 
 ## Vim Mode
 
-If you prefer modal editing, Noteriv includes full Vim keybinding support powered by `@replit/codemirror-vim`. Enable it in Settings and you get Normal, Insert, and Visual modes with the standard Vim command vocabulary.
+If you prefer modal editing, switch on **Vim mode** in Settings > Editor (since 4.8.0). You get Normal, Insert and Visual modes with Vim's motions, operators and commands.
 
 See [Vim Mode](./vim-mode.md) for details.
 
@@ -117,19 +117,18 @@ The editor communicates with the rest of the application through a thin adapter 
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+Shift+L` | Cycle view mode (Live / Source / View) |
+| `Ctrl+E` | Cycle view mode (Live / View / Source) |
 | `Ctrl+\` | Open current note in split editor |
 | `Ctrl+Shift+\` | Close split editor |
 | `Ctrl+Shift+D` | Toggle focus mode |
 | `Ctrl+Shift+E` | Toggle Zen mode |
-| `Ctrl+B` | Bold |
 | `Ctrl+I` | Italic |
 | `Ctrl+K` | Add a link, or change the one at the cursor |
-| `Ctrl+Shift+K` | Insert code block |
-| `Ctrl+Shift+M` | Insert math block |
-| `Ctrl+P` | Open command palette |
+| ``Ctrl+` `` | Inline code |
+| `Ctrl+P` | Quick open |
+| `Ctrl+Shift+P` | Open command palette |
 | `Ctrl+S` | Save note |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |
 
-These shortcuts apply to the default keymap. When Vim mode is active, many of these are overridden by Vim-style equivalents.
+These shortcuts apply to the default keymap. In [Vim mode](./vim-mode.md), some of them are Vim's while you are not typing.

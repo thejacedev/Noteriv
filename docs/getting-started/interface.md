@@ -108,7 +108,7 @@ The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click
 
 ### Panel buttons in the title bar
 
-The buttons for the Outline, Calendar, Tags, Bookmarks, Note properties and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
+The buttons for the Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 
@@ -175,7 +175,8 @@ To leave it out, switch off **Show inline title** in Settings > Appearance (on b
 - **Formatting toolbar** at the top of the editor with buttons for bold, italic, headings, links, lists, code, tables, and horizontal rules.
 - **Auto-save** at configurable intervals (10 seconds, 30 seconds, 1 minute, or 5 minutes). Manual save with `Ctrl+S`.
 - **Spell check** toggled on or off in settings.
-- **Vim mode** for users who prefer vim keybindings. Enable it in settings.
+- **[Vim mode](../editor/vim-mode.md)** for users who prefer Vim's keys (since 4.8.0). Switch it on in Settings > Editor.
+- **[Text direction](../editor/text-direction.md)** from right to left, for one note or for all of them (since 4.8.0).
 - **Focus mode** (`Ctrl+Shift+D`) dims all lines except the one you are currently editing, helping you concentrate on the active sentence or paragraph.
 - **Slash commands** -- Type `/` at the start of a line to open a menu of quick insertions: headings, lists, code blocks, callouts, tables, and more.
 
@@ -218,6 +219,8 @@ The status bar runs along the bottom of the window and shows contextual informat
 - **Short messages**, such as how many links a rename updated.
 - **Save state** -- Whether the current note is saved, has unsaved changes, or changed on disk.
 - **Sync status** -- Shows whether the vault is synced, syncing, or has pending changes. Shown when sync is set up.
+- **Vim mode** -- The mode Vim's keys are in, while [Vim mode](../editor/vim-mode.md) is on (since 4.8.0).
+- **Text direction** -- **LTR** or **RTL**, for a note with right-to-left text. Click it to turn the note around (since 4.8.0). See [Text Direction](../editor/text-direction.md).
 - **Word count, line count and character count** for the current note. See [Word Count](../editor/index.md#word-count).
 
 ## Overlays and modals

@@ -24,11 +24,20 @@ View is for reading a page, not for running one:
 - **Pictures and style sheets from the vault are shown** when the page names them by a path from its own folder (`page_files/logo.png`), or from the top of the vault (`/images/logo.png`). Fonts, and pictures named inside a style sheet, are not.
 - **Pictures and style sheets from the web are loaded**, as pictures in a note are.
 - **Sound and video** show as a link to the file.
-- **The page has its own colors**, not the theme's. A page that sets none is black on white.
+- **The page has its own colors**, not the theme's, unless you switch on [theme colors](#theme-colors). A page that sets none is black on white.
 
 A link to a web page opens in your browser, or in the [web reader](../features/web-reader.md) if you have it set to open links. A link to a file in the vault opens that file in Noteriv, and a link to a place in the same page goes there. If the vault has no such file, the status bar says so.
 
 Select text with the mouse and press `Ctrl+C` to copy it. The arrow keys, `Page Up`, `Page Down`, `Home`, `End` and the space bar scroll.
+
+## Theme Colors
+
+Switch on **Match HTML files to the theme** in Settings > Appearance to see every HTML file in the colors of your theme (off by default, since 4.8.0). A white page is then no longer bright in a dark theme. The page changes with the theme, also when the theme [follows the system](../themes/index.md#following-the-system).
+
+- The background and the text take the theme's colors. Boxes, tables, lines and code blocks keep their contrast to the page in the theme's shades, and links without a color of their own take the accent color.
+- Colors that stand out, such as a blue button or red words, stay that color. They are made lighter or darker where the text would be hard to read.
+- Pictures stay as they are.
+- Only what View shows is changed. The file keeps its own colors, for your browser and for anyone you send it to.
 
 ## Title and Meta Tags
 

@@ -220,6 +220,14 @@ Specify width and height in pixels using the `|WxH` syntax after the alt text. Y
 
 Reference images stored in your vault using relative paths.
 
+### Images That Are Links
+
+```markdown
+[![Alt text](attachments/photo.jpg)](https://example.com)
+```
+
+Click the picture to open the address. In the desktop app, since 4.8.0.
+
 ---
 
 ## Lists

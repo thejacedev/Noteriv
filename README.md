@@ -84,6 +84,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Auto-save**: configurable intervals (10s, 30s, 1m, 5m) or manual
 - **Spell check**: toggle on or off
 - **Vim mode**: optional vim keybindings (desktop)
+- **Text direction**: right to left or left to right, per note or for all notes (desktop)
 - **Focus mode**: dims every line except the active one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>
 - **Split editor**: two notes side by side. Right-click a note → "Open to the Side", a tab → "Open in Split", or <kbd>Ctrl</kbd>+<kbd>\\</kbd>
 - **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/View) per file, kept across restarts

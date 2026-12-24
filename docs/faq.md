@@ -53,7 +53,7 @@ Yes. Noteriv ships with 16 built-in themes on the desktop (8 dark, 8 light) and 
 
 ## 11. Does Noteriv have Vim mode?
 
-Yes. The desktop editor includes full Vim keybinding support powered by `@replit/codemirror-vim`. Enable it in Settings to get Normal, Insert, and Visual modes with the standard Vim command vocabulary. Vim mode is desktop-only because touch keyboards do not support modal editing.
+Yes, in the desktop app since 4.8.0. Switch on **Vim mode** in Settings > Editor to get Normal, Insert and Visual modes with Vim's motions, operators and commands. See [Vim Mode](./editor/vim-mode.md). The phone app does not have it, because touch keyboards do not suit modal editing.
 
 ## 12. Does Noteriv work offline?
 
@@ -85,12 +85,13 @@ Noteriv has 70+ keyboard shortcuts covering file operations, navigation, editing
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+P` | Command palette / Quick open |
+| `Ctrl+P` | Quick open |
+| `Ctrl+Shift+P` | Command palette |
 | `Ctrl+S` | Save |
-| `Ctrl+B` | Bold |
+| `Ctrl+B` | Toggle the sidebar |
 | `Ctrl+I` | Italic |
 | `Ctrl+K` | Add a link, or change the one at the cursor |
-| `Ctrl+Shift+L` | Cycle view mode |
+| `Ctrl+E` | Cycle view mode |
 | `Ctrl+Shift+D` | Focus mode |
 | `Ctrl+Shift+E` | Zen mode |
 | `Ctrl+\` | Split editor |

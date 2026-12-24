@@ -327,6 +327,8 @@ How it behaves:
 - **Bases.** A base lists notes together with their properties. See [Bases](../views/bases.md).
 - **Dataview.** A `dataview` block can show and filter by simple `name: value` properties. See [Dataview](./dataview.md).
 - **Links and tags.** `aliases` gives a note other names for links, and `tags` adds tags. See [Note Aliases](./wiki-links.md#note-aliases) and [Tags](./tags.md).
+- **Slides, PDF and published pages.** The properties are left out there (since 4.8.0). Up to 4.7.0 they stood at the top as text, and a presentation showed them as slides.
+- **Text direction.** `direction: rtl` shows a note from right to left. See [Text Direction](../editor/text-direction.md).
 - **The file list.** With **Show titles in the file list** on, a note with a `title` property is listed under its title. See [Titles in the File List](./file-list.md#titles-in-the-file-list).
 
 ## Tips
