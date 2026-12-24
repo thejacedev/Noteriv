@@ -114,6 +114,10 @@ The buttons for the Outline, Calendar, Tags, Bookmarks, Note properties and AI c
 
 On the far right of the title bar, you find the settings gear icon and the standard window controls (minimize, maximize/restore, close). On macOS, window controls appear on the left side following platform conventions.
 
+### Window size and position
+
+Since 4.8.0, the window opens with the size and place it had when you closed it, and maximized if it was. If the screen it was on is no longer connected, the window opens on one that is. Pop-out windows and full screen are not remembered. On Linux with Wayland, apps cannot choose their place, so there only the size and whether it was maximized come back. The AppImage runs through X11 and does get its place back.
+
 ## Sidebar
 
 The sidebar occupies the left side of the window. Toggle it with `Ctrl+B`. When collapsed, the full width is given to the editor area.
@@ -181,6 +185,17 @@ The split editor shows two notes side by side, so you can read one while you wri
 
 Press `Ctrl+Shift+\` to close the split and return to a single pane.
 
+### With no file open
+
+When no file is open, the editor area lists where you can go next, each with its shortcut (since 4.8.0; up to 4.7.0 it only offered a new note):
+
+- **New note** (`Ctrl+N`)
+- **Search** (`Ctrl+P`), which opens [Quick Open](../features/search.md#quick-open)
+- **Recent notes** (`Ctrl+J`), the files you last opened in this vault
+- **Daily note** (`Ctrl+D`)
+
+If you change one of these shortcuts in Settings > Shortcuts, the new one is shown. With no vault open, the list offers to open a file or a folder instead.
+
 ### Special views
 
 Some file types and features open specialized views in the editor area instead of the standard markdown editor:
@@ -210,6 +225,7 @@ The status bar runs along the bottom of the window and shows contextual informat
 Several UI elements appear as overlays on top of the main interface:
 
 - **Quick open** (`Ctrl+P`) -- A search dialog for fuzzy-finding files by name across the vault.
+- **Recent notes** (`Ctrl+J`) -- The files you last opened in the vault, the newest first (since 4.8.0).
 - **Command palette** (`Ctrl+Shift+P`) -- A searchable list of all available commands, grouped by category, with their keyboard shortcuts shown. Recently used commands appear at the top.
 - **Settings modal** (`Ctrl+,`) -- A multi-section settings panel covering editor preferences, appearance, sync configuration, hotkey customization, and more.
 - **Template picker** (`Ctrl+T`) -- Browse and insert note templates.

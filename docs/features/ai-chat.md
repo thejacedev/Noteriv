@@ -32,6 +32,7 @@ Open the panel with the chat button in the ribbon, which is there once you have 
 - `Enter` sends the question and `Shift+Enter` starts a new line.
 - The square button stops an answer. What had come of it is kept.
 - **Copy** under an answer copies its Markdown.
+- **Save as note** under an answer makes a new note of it and opens it (since 4.8.0). The note goes where your new notes go. It is named after the heading the answer begins with, or else after your question.
 - To ask about the open note, tick **Send “…” with the question** above the question. The note goes along with each question for as long as the box is ticked. In a new chat, **Explain this note** and **Summarize this note** send it once.
 - The clock button lists your earlier chats, to go on with one or delete it. The **+** starts a new one.
 
@@ -39,11 +40,13 @@ Of a note longer than 100,000 characters only the beginning is sent, and of a lo
 
 ## What the AI Can and Cannot Do
 
-It gets text and gives text. It cannot open, search, change or create notes, and nothing in an answer is carried out. To put an answer in a note, copy it.
+It gets text and gives text. It cannot open, search, change or create notes, and nothing in an answer is carried out. An answer becomes a note only when you click **Save as note**, and that never changes a note you already have.
 
 An assistant that does work in your vault is another thing: see [MCP Server](../mcp/index.md).
 
 Pictures in an answer are shown as links. A picture is loaded from its address as soon as it is drawn, and that address could carry text from your note.
+
+For the same reason, an answer you save as a note has links in place of pictures from the web. Raw HTML that could load something is kept as text, with a space after its `<`, and a diagram that loads a picture or holds a web link is kept as text too. Code blocks and pictures from your vault stay as they are.
 
 An answer can be wrong. Check what matters.
 

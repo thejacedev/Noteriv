@@ -47,12 +47,15 @@ A highlight can have a color, written as Obsidian writes it: a color emoji right
 | `==🟢text==` | Green |
 | `==🔵text==` | Blue |
 | `==🟣text==` | Purple |
+| `==🟤text==` | Brown (since 4.8.0) |
+| `==⚫text==` | Black (since 4.8.0) |
+| `==⚪text==` | White (since 4.8.0) |
 
-The emoji stays in the note, so the color carries over to Obsidian and back, but it is not shown where the highlight is drawn. A highlight without one keeps the theme's color. The six colors are your theme's own red, orange, yellow, green, blue and purple.
+The emoji stays in the note, so the color carries over to Obsidian and back, but it is not shown where the highlight is drawn. A highlight without one keeps the theme's color. The first six colors are your theme's own red, orange, yellow, green, blue and purple. Brown, black and white look the same in every theme. Black and white have a thin outline, so that they also show on a page of nearly the same color. Obsidian does not know those three and shows a plain highlight with the emoji in it.
 
 There are four ways to pick a color without typing an emoji:
 
-- Typing `==` that starts a highlight lists the six colors. Pick one with the arrow keys and `Enter`, or keep typing to skip it.
+- Typing `==` that starts a highlight lists the colors. Pick one with the arrow keys and `Enter`, or keep typing to skip it.
 - With the cursor in a highlight, a round swatch in its color appears before it. Click the swatch to change the color, go back to the theme's color, or remove the highlight.
 - The **Highlight** button on the [formatting toolbar](./formatting-toolbar) and **Highlight…** in the editor's right-click menu open the same colors for the selection, or for the highlight the cursor is in.
 - The **Highlight Color** command opens them at the cursor. The **Highlight** command turns a highlight on or off. Neither has a shortcut until you set one in **Settings > Shortcuts**.

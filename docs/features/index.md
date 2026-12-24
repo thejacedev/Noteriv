@@ -142,6 +142,7 @@ A markdown linting panel checks for broken wiki-links, empty headings, duplicate
 | Action | Shortcut |
 |---|---|
 | Quick Open | `Ctrl+P` |
+| Recent Notes | `Ctrl+J` |
 | Command Palette | `Ctrl+Shift+P` |
 | Vault Search | `Ctrl+Shift+F` |
 | Daily Note | `Ctrl+D` |

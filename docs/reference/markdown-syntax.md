@@ -68,7 +68,10 @@ A color emoji right after the opening `==` gives the highlight that color, as in
 
 ```markdown
 ==🔴red== ==🟠orange== ==🟡yellow== ==🟢green== ==🔵blue== ==🟣purple==
+==🟤brown== ==⚫black== ==⚪white==
 ```
+
+Brown, black and white are Noteriv's own (since 4.8.0). Obsidian draws those three as a plain highlight with the emoji in it.
 
 The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
 

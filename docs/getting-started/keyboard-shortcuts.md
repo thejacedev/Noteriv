@@ -49,6 +49,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | Shortcut | Action |
 |---|---|
 | `Ctrl+P` | Quick open (fuzzy file search) |
+| `Ctrl+J` | Recent notes (since 4.8.0) |
 | `Ctrl+Shift+P` | Open the command palette |
 | `Ctrl+Tab` | Switch to the next tab |
 | `Ctrl+Shift+Tab` | Switch to the previous tab |
@@ -60,6 +61,8 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 ### Navigation details
 
 **Quick open** is a fuzzy file finder that searches across all notes in your vault. Start typing any part of a filename to filter results. It matches against the full file path, so you can type folder names to narrow results. Press Enter to open the selected file.
+
+**Recent notes** lists the last 50 files you opened in this vault, the newest first, without the one that is open now. Type to filter the list. It is kept on this computer and is not synced. If you had already given `Ctrl+J` to another action, it stays with that action, and you can give Recent Notes a key of its own in Settings > Shortcuts.
 
 **Command palette** lists every available action in Noteriv, organized by category (File, Navigation, Search, View, Edit, Formatting, Sync). Each entry shows its keyboard shortcut if one is assigned. Start typing to filter commands. Recently used commands appear at the top of the list when the search field is empty, putting your most frequent actions within easy reach. Commands you pin are listed above them.
 

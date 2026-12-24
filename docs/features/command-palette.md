@@ -100,6 +100,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Command | Shortcut |
 |---|---|
 | Quick Open | `Ctrl+P` |
+| Recent Notes | `Ctrl+J` |
 | Command Palette | `Ctrl+Shift+P` |
 | Next Tab | `Ctrl+Tab` |
 | Previous Tab | `Ctrl+Shift+Tab` |
