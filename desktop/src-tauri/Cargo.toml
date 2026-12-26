@@ -1,6 +1,6 @@
 [package]
 name = "noteriv"
-version = "4.7.0"
+version = "4.8.0"
 description = "Noteriv — markdown editor with plugins, themes, sync"
 authors = ["Jace Sleeman <jace@noteriv.com>"]
 edition = "2021"
