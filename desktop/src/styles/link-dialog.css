@@ -1,0 +1,40 @@
+/* The dialog for a link's text and address (issue 133). Its frame and buttons
+   are the confirm dialog's. */
+
+.ld-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 16px;
+}
+
+.ld-fields label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ld-fields input {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.ld-fields input::placeholder {
+  color: var(--text-muted);
+}
+
+.ld-fields input:focus {
+  border-color: var(--accent);
+}
+
+.ld-submit:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

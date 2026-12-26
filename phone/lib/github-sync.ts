@@ -1,6 +1,6 @@
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
-import { fetchInTime } from '@/lib/in-time';
+import { fetchInTime, type Answer } from '@/lib/in-time';
 import {
   agree,
   conflictCopyPath,
@@ -43,13 +43,6 @@ interface GitHubFileContent {
   size: number;
   content: string;
   encoding: string;
-}
-
-// Cache of remote file shas keyed by "owner/repo:path"
-const shaCache = new Map<string, string>();
-
-function shaCacheKey(owner: string, repo: string, path: string): string {
-  return `${owner}/${repo}:${path}`;
 }
 
 // --- Base64 helpers for React Native ---
@@ -129,7 +122,7 @@ async function ghFetch(
   path: string,
   token: string,
   options: RequestInit = {}
-): Promise<Response> {
+): Promise<Answer> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github.v3+json',
@@ -351,11 +344,6 @@ export async function pull(
         !shouldSkipPath(item.path)
     );
 
-    // Update sha cache
-    for (const item of remoteFiles) {
-      shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
-    }
-
     // Apply deletions made on the remote, but never delete a note that is new
     // or edited on this device: push uploads those.
     const remotePathSet = new Set(remoteFiles.map((f) => f.path));
@@ -458,10 +446,7 @@ export async function push(
     const tree = await getTree(owner, repo, branchName, token);
     const remoteFileMap = new Map<string, string>(); // path -> sha
     for (const item of tree) {
-      if (item.type === 'blob') {
-        remoteFileMap.set(item.path, item.sha);
-        shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
-      }
+      if (item.type === 'blob') remoteFileMap.set(item.path, item.sha);
     }
 
     // List all local markdown files
@@ -476,14 +461,13 @@ export async function push(
         const localContent = await FS.readFile(file.filePath);
         if (localContent === null) continue;
 
-        const remoteSha = remoteFileMap.get(relPath) ??
-          shaCache.get(shaCacheKey(owner, repo, relPath));
+        const remoteSha = remoteFileMap.get(relPath);
 
         if (remoteSha) {
           // File exists on remote - check if content differs
           try {
             let currentSha = remoteSha;
-            if (unchangedOnServer(state, relPath, remoteFileMap.get(relPath))) {
+            if (unchangedOnServer(state, relPath, remoteSha)) {
               // GitHub has the text of the last sync, so the phone's copy differs from it only if it changed here.
               if (contentHash(localContent) === base[relPath]) continue;
             } else {
@@ -513,7 +497,6 @@ export async function push(
               currentSha,
               'Sync from Noteriv Mobile'
             );
-            shaCache.set(shaCacheKey(owner, repo, relPath), sha);
             agree(state, relPath, localContent, sha);
             result.pushed++;
           } catch (err) {
@@ -533,7 +516,6 @@ export async function push(
               undefined,
               'Sync from Noteriv Mobile'
             );
-            shaCache.set(shaCacheKey(owner, repo, relPath), sha);
             agree(state, relPath, localContent, sha);
             result.pushed++;
           } catch (err) {
@@ -621,7 +603,6 @@ export async function freshClone(
         const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
         const ok = FS.writeFile(localPath, remoteContent);
         console.log('[FreshClone] Write result:', ok);
-        shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
         if (ok) times?.wrote(item.path);
         if (ok && isMarkdownFile(item.path)) agree(state, item.path, remoteContent, remoteFile.sha);
         result.pulled++;

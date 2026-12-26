@@ -1,6 +1,6 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { folderOf, joinPath, parseDestination, percentDecode } from "@/lib/link-resolve";
-import { peekLinkIndex, vaultRelative } from "@/lib/vault-links";
+import { looseFilePath, peekLinkIndex, vaultRelative } from "@/lib/vault-links";
 import { playerKind } from "@/lib/media-files";
 import { armMediaPlayers, listenForMediaStarts, localMediaTag, remoteMediaTag } from "./media-player";
 
@@ -25,12 +25,17 @@ const loadingPaths = new Map<string, Promise<string | null>>();
  * background; until it is there, and for a file the list does not hold
  * (one just saved, or one in a hidden folder such as `.imgs`), the source is
  * read the way it always was, as a path from the top of the vault.
+ *
+ * A note opened from outside the vault (issue 130) has its pictures beside
+ * it, never in the vault that happens to be open.
  */
 export function vaultImagePath(vaultPath: string, notePath: string | null | undefined, src: string): string | null {
   if (src.startsWith("http://") || src.startsWith("https://") || src.startsWith("data:") || src.startsWith("file://")) {
     return null;
   }
   const { path } = parseDestination(src);
+  const loose = looseFilePath(vaultPath, notePath, percentDecode(path) ?? path);
+  if (loose !== null) return loose;
   const from = (notePath ? vaultRelative(vaultPath, notePath) : null) ?? "";
   const found = peekLinkIndex(vaultPath)?.markdown(from, path);
   if (found) return `${vaultPath}/${found}`;
@@ -45,8 +50,9 @@ export function vaultImagePath(vaultPath: string, notePath: string | null | unde
 
 function resolveToAbsPath(src: string, notePath: string | undefined): string | null {
   const vaultPath = document.querySelector("[data-vault-path]")?.getAttribute("data-vault-path");
-  if (!vaultPath) return null;
-  return vaultImagePath(vaultPath, notePath, src);
+  // With no vault open, a note opened by itself still has its own folder.
+  if (!vaultPath && !notePath) return null;
+  return vaultImagePath(vaultPath || "", notePath, src);
 }
 
 function getMime(name: string): string {
@@ -148,7 +154,7 @@ function attachResizeListeners() {
     }
 
     // Click on image — toggle selected state
-    if (target.tagName === "IMG" && target.classList.contains("md-inline-img")) {
+    if (target.tagName === "IMG" && target.classList.contains("md-inline-img") && !target.closest("a")) {
       const wrapper = target.closest(".md-img-wrapper");
       if (wrapper) {
         // Deselect others
@@ -210,7 +216,8 @@ function attachResizeListeners() {
         const src = mdMatch[3];
         const newMd = `![${alt}|${width}x${height}](${src})`;
 
-        if (_editorView) {
+        // Only where the picture still is: the note may have changed since it was drawn.
+        if (_editorView && _editorView.state.sliceDoc(from, to) === originalMd) {
           _editorView.dispatch({ changes: { from, to, insert: newMd } });
         }
       }
@@ -299,6 +306,11 @@ export const imageRenderer: InlineRenderer = {
         }
       } else {
         imgTag = `<img src="${escapeAttr(rawSrc)}" alt="${escapeAttr(alt)}" class="md-inline-img"${sizeStyle}/>`;
+      }
+
+      if (context?.fixedPictures) {
+        results.push({ from, to, html: `<span class="md-img-wrapper">${imgTag}</span>`, className: "md-image" });
+        continue;
       }
 
       const handles = `<span class="md-img-resize-handle nw" data-dir="nw"></span><span class="md-img-resize-handle n" data-dir="n"></span><span class="md-img-resize-handle ne" data-dir="ne"></span><span class="md-img-resize-handle e" data-dir="e"></span><span class="md-img-resize-handle se" data-dir="se"></span><span class="md-img-resize-handle s" data-dir="s"></span><span class="md-img-resize-handle sw" data-dir="sw"></span><span class="md-img-resize-handle w" data-dir="w"></span>`;

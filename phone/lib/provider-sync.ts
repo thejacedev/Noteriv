@@ -2,7 +2,7 @@ import { GitProvider } from '@/types';
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
-import { fetchInTime } from '@/lib/in-time';
+import { fetchInTime, type Answer } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
 import {
   agree,
@@ -104,7 +104,7 @@ function decodeBase64(value: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Response> {
+function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Answer> {
   const headers = remote.provider === 'gitlab'
     ? { 'PRIVATE-TOKEN': token, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) }
     : { Authorization: `token ${token}`, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
@@ -142,7 +142,7 @@ export function explainStatus(provider: SyncProvider, status: number, body = '')
   return `the server answered ${status}${said ? `: ${said}` : ''}.`;
 }
 
-async function refusal(remote: Remote, response: Response): Promise<string> {
+async function refusal(remote: Remote, response: Answer): Promise<string> {
   return explainStatus(remote.provider, response.status, await response.text().catch(() => ''));
 }
 

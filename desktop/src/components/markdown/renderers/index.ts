@@ -13,6 +13,7 @@ export { autolinkRenderer } from "./autolinks";
 export { wikilinkRenderer } from "./wikilinks";
 export { embedRenderer } from "./embeds";
 export { highlightRenderer, superscriptRenderer, subscriptRenderer } from "./highlight";
+export { underlineRenderer, spoilerRenderer } from "./extra-marks";
 export { inlineMathRenderer, MathBlockTracker } from "./math";
 export { tagRenderer } from "./tags";
 export { inlineRenderers } from "./inline";
@@ -35,6 +36,7 @@ import { autolinkRenderer } from "./autolinks";
 import { wikilinkRenderer } from "./wikilinks";
 import { embedRenderer } from "./embeds";
 import { highlightRenderer, superscriptRenderer, subscriptRenderer } from "./highlight";
+import { underlineRenderer, spoilerRenderer } from "./extra-marks";
 import { inlineMathRenderer } from "./math";
 import { tagRenderer } from "./tags";
 import { inlineHtmlRenderer } from "./html";
@@ -79,6 +81,8 @@ export function registerBuiltinRenderers() {
   registerInlineRenderer(autolinkRenderer);       // 55 (registered here; sorted by priority)
   registerInlineRenderer(superscriptRenderer);    // 46
   registerInlineRenderer(subscriptRenderer);      // 47
+  registerInlineRenderer(underlineRenderer);      // 48
+  registerInlineRenderer(spoilerRenderer);        // 49
   for (const r of inlineRenderers) {              // 50
     registerInlineRenderer(r);
   }

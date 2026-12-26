@@ -106,6 +106,10 @@ export function fakeGitHub() {
       repo.files.set(path, content);
       repo.history.set(path, [authoredDate, ...(repo.history.get(path) ?? [])]);
     },
+    /** A commit that deletes a file. */
+    remove(name, path) {
+      repoOf(name).files.delete(path);
+    },
     /** Give trees cut short from now on. */
     truncateTrees() {
       truncated = true;

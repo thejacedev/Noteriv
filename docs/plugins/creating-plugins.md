@@ -44,7 +44,7 @@ The `manifest.json` file describes your plugin to Noteriv:
 | `version` | string | Yes | Semantic version of your plugin (e.g., `1.0.0`). |
 | `description` | string | Yes | Short description of what the plugin does. |
 | `author` | string | Yes | Your name or handle. |
-| `minAppVersion` | string | No | Minimum Noteriv version required. If set, the plugin will not load on older versions. |
+| `minAppVersion` | string | No | Minimum Noteriv version required. If set, the plugin is not started on an older version, and the Plugin Manager says why (since 4.8.0; ignored before). |
 | `main` | string | Yes | Path to the entry JavaScript file, relative to the plugin folder. |
 
 ## Entry File
@@ -58,7 +58,7 @@ module.exports.onLoad = function(api) {
 };
 
 module.exports.onUnload = function() {
-  // Called when the plugin is disabled.
+  // Called when the plugin is disabled, and when another vault is opened.
   // Clean up any resources, intervals, or event listeners.
 };
 ```
@@ -66,6 +66,8 @@ module.exports.onUnload = function() {
 The `onLoad` function receives the Plugin API object as its only argument. The `onUnload` function receives no arguments and should clean up anything the plugin created.
 
 Both functions can be synchronous or return a Promise (async).
+
+A plugin belongs to one vault. When the user opens another vault, `onUnload` is called, and the plugin is started again if the other vault has it too, with an `api` for that vault. Once a plugin is stopped its old `api` does nothing any more, so a timer it forgot cannot change a file or a note of either vault. File calls work until the Promise of `onUnload` is done, so that is the place to save something. (Since 4.8.0; up to 4.7.0 plugins were not stopped on a switch.)
 
 ## Plugin API Reference
 
@@ -105,7 +107,7 @@ Register UI elements and show notifications.
 | `removeSidebarPanel` | `(id: string) => void` | Remove a sidebar panel. |
 | `addSettingsTab` | `(tab: SettingsTab) => void` | Add a tab to the settings modal. |
 | `removeSettingsTab` | `(id: string) => void` | Remove a settings tab. |
-| `showNotice` | `(message: string, duration?: number) => void` | Show a toast notification. Duration is in milliseconds (default: 4000). |
+| `showNotice` | `(message: string, duration?: number) => void` | Show a message in the status bar; line breaks in it become spaces. Duration is in milliseconds (default: 4000). Since 4.8.0; up to 4.7.0 nothing was shown. |
 
 **PluginCommand object**:
 ```javascript
@@ -163,7 +165,18 @@ Subscribe to application events.
 | `off` | `(event: string, handler: Function) => void` | Remove an event listener. |
 | `emit` | `(event: string, ...args: any[]) => void` | Emit an event (for inter-plugin communication). |
 
-**Available events**: `file-open`, `file-save`, `file-create`, `file-delete`, `editor-change`, `vault-change`, `layout-change`, `plugin-loaded`, `plugin-unloaded`.
+**Available events**:
+
+| Event | The handler is given |
+|---|---|
+| `file-open` | The file's path, or `null` when the last tab was closed |
+| `file-save` | The file's path |
+| `editor-change` | Nothing; ask `api.editor.getContent()`. It comes with every key pressed, so wait a moment before doing anything slow |
+| `plugin-loaded`, `plugin-unloaded` | The plugin's ID |
+
+A plugin that has just started is not sent `file-open` for a note that is open already: read `api.app.currentFile` in `onLoad` for that one.
+
+A path is given as `api.vault` takes it: from the vault's folder, with `/`. A file from outside the vault has its full path. [Plugin Events](./index.md#plugin-events) lists the versions and the events that are not sent yet.
 
 **Example**:
 ```javascript
@@ -181,10 +194,10 @@ Interact with the active editor.
 |---|---|---|
 | `getContent` | `() => string \| null` | Get the full content of the active editor. Returns `null` if no file is open. |
 | `setContent` | `(content: string) => void` | Replace the entire editor content. |
-| `insertAtCursor` | `(text: string) => void` | Insert text at the current cursor position. |
+| `insertAtCursor` | `(text: string) => void` | Insert text at the current cursor position. Since 4.8.0 `insertText` is the same. |
 | `getSelection` | `() => string` | Get the currently selected text. Returns empty string if nothing is selected. |
 | `replaceSelection` | `(text: string) => void` | Replace the current selection with new text. |
-| `getCursorPosition` | `() => {line: number, ch: number}` | Get the cursor position (0-indexed line and character). |
+| `getCursorPosition` | `() => {line: number, ch: number}` | Get the cursor position. Lines are counted from 1, characters from 0. |
 
 **Example -- insert a timestamp**:
 ```javascript
@@ -243,9 +256,9 @@ Read-only application state.
 
 | Property | Type | Description |
 |---|---|---|
-| `version` | string | The current Noteriv app version. |
+| `version` | string | The current Noteriv app version. (Up to 4.7.0 it was always `1.3.0`.) |
 | `vaultPath` | string \| null | Absolute path to the active vault. |
-| `currentFile` | string \| null | Relative path to the currently open file. |
+| `currentFile` | string \| null | Path of the open file, given as in the events. Read it from `api.app` each time you need it. (Up to 4.7.0 it was the full path of the file that was open when the plugin started.) |
 
 ## Complete Example: Word Count Plugin
 

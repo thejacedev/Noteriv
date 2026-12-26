@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { parseSlides, Slide } from "@/lib/slide-utils";
+import { noteDirection } from "@/lib/text-direction";
 import "@/styles/slides.css";
 
 // ── Types ──
@@ -25,6 +26,7 @@ export default function SlidePresentation({
 
   const slides = useMemo(() => parseSlides(content), [content]);
   const totalSlides = slides.length;
+  const direction = useMemo(() => noteDirection(content), [content]);
 
   // Navigation helpers
   const goToSlide = useCallback(
@@ -180,6 +182,7 @@ export default function SlidePresentation({
         <div className="slide-viewport">
           <div
             className="slide-content-wrapper"
+            dir={direction}
             key={slideKey}
             dangerouslySetInnerHTML={{ __html: currentSlide.html }}
           />
@@ -240,6 +243,7 @@ export default function SlidePresentation({
                 </div>
                 <div
                   className="slide-overview-card-content"
+                  dir={direction}
                   dangerouslySetInnerHTML={{ __html: slide.html }}
                 />
               </div>
@@ -254,6 +258,7 @@ export default function SlidePresentation({
           <div key={slide.index} className="slide-print-page">
             <div
               className="slide-content-wrapper"
+              dir={direction}
               dangerouslySetInnerHTML={{ __html: slide.html }}
             />
           </div>

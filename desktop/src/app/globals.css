@@ -516,10 +516,11 @@ body {
 .formatting-toolbar-strike { text-decoration: line-through; }
 .formatting-toolbar-highlight mark { background: none; color: inherit; border-bottom: 2px solid var(--yellow); padding: 0 1px; }
 
-/* ─── Highlights: ==text==, and ==🔴text== in a color (issue 87) ─── */
+/* ─── Highlights: ==text==, and ==🔴text== in a color (issues 87 and 140) ─── */
 
 /* One color per highlight, shared by the highlight, its swatch, the palette
-   and the suggestions after "==". --blue and --peach are set by the theme. */
+   and the suggestions after "==". --blue and --peach are set by the theme.
+   No theme has a brown, a black or a white: those three are the same in all. */
 .md-highlight, .hl-dot, .md-hl-swatch { --hl: var(--yellow); }
 .md-highlight-red, .hl-red { --hl: var(--red); }
 .md-highlight-orange, .hl-orange { --hl: var(--peach, #fab387); }
@@ -527,6 +528,9 @@ body {
 .md-highlight-green, .hl-green { --hl: var(--green); }
 .md-highlight-blue, .hl-blue { --hl: var(--blue, #89b4fa); }
 .md-highlight-purple, .hl-purple { --hl: var(--mauve); }
+.md-highlight-brown, .hl-brown { --hl: #a9704a; }
+.md-highlight-black, .hl-black { --hl: #000; }
+.md-highlight-white, .hl-white { --hl: #fff; }
 
 mark.md-highlight {
   background: color-mix(in srgb, var(--hl) 34%, transparent);
@@ -535,6 +539,50 @@ mark.md-highlight {
   border-radius: 3px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+/* Black on a dark theme and white on a light one are nearly the page's own
+   color, so these two have an outline. Less of each is mixed in, or the text
+   could not be read where they are the opposite of the page. */
+mark:is(.md-highlight-black, .md-highlight-white) {
+  background: color-mix(in srgb, var(--hl) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 40%, transparent);
+}
+
+/* A link on a highlight has the text's color, which can be read on every one
+   of them, and an underline instead (issue 135). */
+mark.md-highlight :is(.md-link, .md-wikilink, a) {
+  color: inherit !important;
+  border-bottom-color: currentColor !important;
+}
+
+/* A spoiler, ||text||: covered until it is clicked (issue 158). The text keeps
+   its place under the cover, so nothing moves when it is shown. */
+.md-spoiler {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  padding: 0.05em 0.2em;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background 0.15s;
+}
+
+.md-spoiler:not(.md-spoiler-shown) {
+  background: color-mix(in srgb, var(--text-primary) 34%, var(--bg-primary));
+  cursor: pointer;
+}
+
+.md-spoiler:not(.md-spoiler-shown):hover {
+  background: color-mix(in srgb, var(--text-primary) 42%, var(--bg-primary));
+}
+
+.md-spoiler:not(.md-spoiler-shown) > .md-spoiler-text {
+  opacity: 0;
+}
+
+.md-underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .hl-dot {
@@ -575,6 +623,7 @@ mark.md-highlight {
   height: 10px;
   border-radius: 50%;
   background: var(--hl);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 .cm-completionIcon-hl-red { --hl: var(--red); }
 .cm-completionIcon-hl-orange { --hl: var(--peach, #fab387); }
@@ -582,6 +631,9 @@ mark.md-highlight {
 .cm-completionIcon-hl-green { --hl: var(--green); }
 .cm-completionIcon-hl-blue { --hl: var(--blue, #89b4fa); }
 .cm-completionIcon-hl-purple { --hl: var(--mauve); }
+.cm-completionIcon-hl-brown { --hl: #a9704a; }
+.cm-completionIcon-hl-black { --hl: #000; }
+.cm-completionIcon-hl-white { --hl: #fff; }
 
 .tab {
   position: relative;
@@ -1973,7 +2025,8 @@ mark.md-highlight {
   cursor: pointer;
   transition: background 0.08s ease;
 }
-.palette-item:hover,
+/* The mouse picks a row by moving over it, so no second row is tinted for
+   lying under a mouse that rests. */
 .palette-item-active {
   background: var(--bg-hover);
   color: var(--text-primary);
@@ -2371,6 +2424,10 @@ mark.md-highlight {
   border: 0;
   background: #fff;
   color-scheme: light;
+}
+/* In the theme's colors, the page's own background is drawn by the page. */
+.html-view iframe.html-view-themed {
+  background: var(--bg-primary);
 }
 .html-view-edge {
   position: absolute;
@@ -3822,9 +3879,9 @@ mark.md-highlight {
 
 /* Line-level styling applied to all callout lines (header + body) */
 .cm-callout-line {
-  border-left: 4px solid var(--callout-color, var(--accent));
+  border-inline-start: 4px solid var(--callout-color, var(--accent));
   background: color-mix(in srgb, var(--callout-color, var(--accent)) 8%, transparent);
-  padding-left: 0.75em !important;
+  padding-inline-start: 0.75em !important;
 }
 
 /* Header line (first line of callout) */
@@ -3888,7 +3945,7 @@ mark.md-highlight {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   cursor: pointer;
   opacity: 0.6;
   transition: opacity 0.15s ease, transform 0.15s ease;
@@ -4616,7 +4673,7 @@ mark.md-highlight {
 .embed-content ul,
 .embed-content ol {
   margin: 0.5em 0;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
 }
 
 .embed-content ul {
@@ -4629,8 +4686,8 @@ mark.md-highlight {
 
 .embed-content blockquote {
   margin: 0.5em 0;
-  padding-left: 0.8em;
-  border-left: 3px solid var(--border);
+  padding-inline-start: 0.8em;
+  border-inline-start: 3px solid var(--border);
   color: var(--text-secondary);
 }
 
@@ -6829,6 +6886,18 @@ button.model-contents-row:hover {
   position: relative;
 }
 
+/* Code runs left to right in every note (issue 145). */
+.embed-content[dir="rtl"] :is(pre, code, kbd),
+.slide-content-wrapper[dir="rtl"] :is(pre, code, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.embed-content[dir="rtl"] pre,
+.slide-content-wrapper[dir="rtl"] pre {
+  text-align: left;
+}
+
 .slide-content-wrapper {
   width: 100%;
   animation: slideFadeIn 0.35s ease-out;
@@ -6924,9 +6993,9 @@ button.model-contents-row:hover {
   font-size: 1.4em;
   line-height: 1.7;
   margin: 0.5em auto;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
   max-width: 800px;
-  text-align: left;
+  text-align: start;
 }
 
 .slide-content-wrapper li {
@@ -6940,8 +7009,8 @@ button.model-contents-row:hover {
 
 .slide-content-wrapper .task-item {
   list-style: none;
-  margin-left: -1.2em;
-  padding-left: 0;
+  margin-inline-start: -1.2em;
+  padding-inline-start: 0;
 }
 
 .slide-content-wrapper .task-checkbox {
@@ -6952,7 +7021,7 @@ button.model-contents-row:hover {
   height: 1em;
   border: 2px solid var(--text-muted);
   border-radius: 3px;
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
   font-size: 0.75em;
   vertical-align: middle;
 }
@@ -6999,7 +7068,7 @@ button.model-contents-row:hover {
 /* ── Blockquotes ─────────────────────────────────────────────────────────── */
 
 .slide-content-wrapper blockquote {
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
   padding: 0.5em 1em;
   margin: 0.8em auto;
   max-width: 800px;
@@ -7248,7 +7317,7 @@ button.model-contents-row:hover {
 .slide-overview-card-content ul,
 .slide-overview-card-content ol {
   font-size: 11px;
-  padding-left: 1em;
+  padding-inline-start: 1em;
 }
 
 .slide-overview-card-content pre {
@@ -7265,8 +7334,8 @@ button.model-contents-row:hover {
 }
 
 .slide-overview-card-content blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 6px;
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 6px;
   font-size: 11px;
   margin: 3px 0;
 }
@@ -9916,6 +9985,59 @@ button.model-contents-row:hover {
 .nh-diff-text {
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* While blocks of a note are dragged (issue 156), whatever is under the pointer. */
+html.dragging-block,
+html.dragging-block * {
+  cursor: grabbing !important;
+}
+
+/* Version history: the side panel (issue 154) */
+.vh-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vh-row:hover {
+  background: var(--bg-hover);
+}
+
+.vh-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vh-time {
+  font-size: 12px;
+}
+
+.vh-what {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vh-current {
+  color: var(--accent);
+}
+
+.vh-more {
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 /* ============================================================

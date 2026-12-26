@@ -555,6 +555,21 @@ test('Gitea: a request that never gets an answer is given up, and the next sync 
   assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
 });
 
+test('Gitea: an answer whose text stops coming halfway is given up too, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n' });
+  let stop = true;
+  globalThis.fetch = (input, options) => {
+    if (!stop || !String(input).includes('/git/trees/')) return server.fetch(input, options);
+    stop = false;
+    // Expo's fetch hands over the answer once its headers are in; the text comes after, and here never ends.
+    return Promise.resolve(new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"tree":[')) }), { status: 200 }));
+  };
+  assert.deepEqual((await syncGitea()).errors[0], 'Pull failed: The server did not answer in time.');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+});
+
 test('GitLab: a sync with nothing changed downloads no note; one the phone uploaded is read once more, as GitLab does not name it', async () => {
   const project = gitlab.project(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
   const reads = () => gitlab.requests.filter((request) => request.startsWith('GET ') && request.includes('/raw'));

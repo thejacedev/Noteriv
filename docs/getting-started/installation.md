@@ -127,6 +127,21 @@ Auto-updates are disabled in the portable build. Download a new zip to upgrade.
 
 To uninstall, drag Noteriv from Applications to the Trash.
 
+## Open With
+
+Since 4.7.0, Noteriv is in your file manager's **Open With** menu for Markdown files (`.md` and `.markdown`). The app you open them with now stays the default, and you can choose Noteriv in your system's own settings. If no app is set for Markdown files yet, your system may open them with Noteriv. [Command Line](../reference/command-line.md#a-file) describes how a file inside and outside your vaults opens.
+
+A folder can be opened as a vault from there too:
+
+| System | Files | Folders |
+|---|---|---|
+| Linux, `.deb` and `.rpm` | **Open With** | **Open With** |
+| Linux, AppImage added to the menu by an AppImage manager (since 4.8.0) | **Open With** | **Open With** |
+| Windows, `.exe` and `.msi` | **Open with** | Right-click the folder and choose **Open with Noteriv**. On Windows 11 it is under **Show more options** |
+| macOS | **Open With** | Drag the folder onto the Noteriv icon |
+
+The AppImage and the portable Windows build are not installed, so no menu lists them by itself. For the AppImage, a program that manages AppImages, such as [AppManager](https://github.com/kem-a/AppManager) or [Gear Lever](https://github.com/mijorus/gearlever), adds Noteriv to your applications, and with that to the **Open With** menu. If it added a version older than 4.8.0, remove Noteriv there and add it again, because it may keep the old entry through an update. Such a program puts the entry in your own list of applications, which your system reads first. If you have never chosen an app for Markdown files, Noteriv may become the one that opens them. On KDE and GNOME, folders still open in the file manager. On a desktop that sets no app for folders, Noteriv may open those too. In both cases you can choose another app in the **Open With** menu or your system's settings. The Flatpak is not in the menu yet. All of them take a file or folder on the [command line](../reference/command-line.md#opening-a-file-or-folder-by-path).
+
 ## Auto-updater
 
 Noteriv can look for a new version on GitHub Releases: press **Check for Updates** in **Settings > General > Updates**. What it does when it finds one depends on how your copy was installed.

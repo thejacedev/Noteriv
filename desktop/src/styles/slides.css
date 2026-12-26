@@ -147,6 +147,16 @@
   position: relative;
 }
 
+/* Code runs left to right in every note (issue 145). */
+.slide-content-wrapper[dir="rtl"] :is(pre, code, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.slide-content-wrapper[dir="rtl"] pre {
+  text-align: left;
+}
+
 .slide-content-wrapper {
   width: 100%;
   animation: slideFadeIn 0.35s ease-out;
@@ -242,9 +252,9 @@
   font-size: 1.4em;
   line-height: 1.7;
   margin: 0.5em auto;
-  padding-left: 1.2em;
+  padding-inline-start: 1.2em;
   max-width: 800px;
-  text-align: left;
+  text-align: start;
 }
 
 .slide-content-wrapper li {
@@ -258,8 +268,8 @@
 
 .slide-content-wrapper .task-item {
   list-style: none;
-  margin-left: -1.2em;
-  padding-left: 0;
+  margin-inline-start: -1.2em;
+  padding-inline-start: 0;
 }
 
 .slide-content-wrapper .task-checkbox {
@@ -270,7 +280,7 @@
   height: 1em;
   border: 2px solid var(--text-muted);
   border-radius: 3px;
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
   font-size: 0.75em;
   vertical-align: middle;
 }
@@ -317,14 +327,14 @@
 /* ── Blockquotes ─────────────────────────────────────────────────────────── */
 
 .slide-content-wrapper blockquote {
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
   padding: 0.5em 1em;
   margin: 0.8em auto;
   max-width: 800px;
   font-size: 1.3em;
   font-style: italic;
   color: var(--text-secondary);
-  text-align: left;
+  text-align: start;
 }
 
 /* ── Images ──────────────────────────────────────────────────────────────── */
@@ -566,7 +576,7 @@
 .slide-overview-card-content ul,
 .slide-overview-card-content ol {
   font-size: 11px;
-  padding-left: 1em;
+  padding-inline-start: 1em;
 }
 
 .slide-overview-card-content pre {
@@ -583,8 +593,8 @@
 }
 
 .slide-overview-card-content blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 6px;
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 6px;
   font-size: 11px;
   margin: 3px 0;
 }

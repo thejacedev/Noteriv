@@ -6,7 +6,7 @@ import { isExcludedPath } from "@/lib/file-list";
 import { findNoteByAlias, invalidateVaultIndex, loadVaultIndex, type NoteMeta } from "@/lib/vault-index";
 import { findMentions, linkMention, markdownFileLinks, outgoingLinks, possibleLinks, type TextRange } from "@/lib/mentions";
 import { excludedPatterns } from "@/lib/vault-prefs";
-import { loadLinkIndex, peekLinkIndex, writeLink } from "@/lib/vault-links";
+import { loadLinkIndex, peekLinkIndex, writeLink, vaultRelative } from "@/lib/vault-links";
 
 interface BacklinksPanelProps {
   /** Full path of the current file being viewed. */
@@ -200,7 +200,9 @@ export default function BacklinksPanel({
       outgoingLinks(content).map((link) => {
         if (link.markdown) {
           // A markdown link's path starts from this note's folder; the list of every file reads it.
-          const found = peekLinkIndex(vaultPath, Infinity)?.markdown(self?.relativePath ?? "", link.target) ?? null;
+          // In a note from outside the vault it names no file of the vault.
+          const loose = vaultRelative(vaultPath, filePath) === null;
+          const found = loose ? null : (peekLinkIndex(vaultPath, Infinity)?.markdown(self?.relativePath ?? "", link.target) ?? null);
           return { ...link, opens: found ? `${vaultPath}/${found}` : null, where: found };
         }
         const note = resolve(index, self?.relativePath ?? "", link.target);
@@ -208,7 +210,7 @@ export default function BacklinksPanel({
         const opens = note ? note.filePath : file ? `${vaultPath}/${file}` : null;
         return { ...link, opens, where: note ? note.relativePath : file };
       }),
-    [content, index, self, vaultFiles, vaultPath]
+    [content, index, self, vaultFiles, vaultPath, filePath]
   );
 
   // Other notes' names in this note's text that are not links yet.

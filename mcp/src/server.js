@@ -30,6 +30,7 @@ import { installNodeApi } from "./node-api.js";
 
 // The app's own code. Paths are relative so the bundle needs no aliases.
 import { mergeSettings } from "../../desktop/src/lib/settings";
+import { vaultUniqueNotesFrom } from "../../desktop/src/lib/vault-unique-notes";
 import { readProperties, setProperty, deleteProperty, hasInvalidProperties } from "../../desktop/src/lib/properties";
 import {
   parseBookmarks,
@@ -62,6 +63,7 @@ import { fillTemplate } from "../../desktop/src/lib/template-utils";
 import { sameText, withLineEndingsOf } from "../../desktop/src/lib/line-endings";
 import { LinkIndex, isNotePath } from "../../desktop/src/lib/link-resolve";
 import { outgoingLinks } from "../../desktop/src/lib/mentions";
+import { nameKey } from "../../desktop/src/lib/name-key";
 
 installNodeApi();
 
@@ -102,13 +104,23 @@ function loadNoterivConfig() {
  * app's defaults apply.
  */
 function appSettings() {
+  return mergeSettings(storedSettings());
+}
+
+/** What the settings file holds, or nothing without one. */
+function storedSettings() {
   try {
-    const text = fs.readFileSync(path.join(findConfigDir(), "settings.json"), "utf-8");
-    const saved = JSON.parse(text);
-    return mergeSettings(saved && typeof saved === "object" ? saved : {});
+    const saved = JSON.parse(fs.readFileSync(path.join(findConfigDir(), "settings.json"), "utf-8"));
+    return saved && typeof saved === "object" ? saved : {};
   } catch {
-    return mergeSettings({});
+    return {};
   }
+}
+
+/** The folder and template for unique notes: each vault has its own. */
+function uniqueNotesOf(vaultPath) {
+  const vault = loadNoterivConfig().vaults.find((v) => path.resolve(String(v.path)) === path.resolve(vaultPath));
+  return vaultUniqueNotesFrom(storedSettings(), vault?.id);
 }
 
 // --- Vault resolution ---
@@ -493,15 +505,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case "create_unique_note": {
         const vp = requireVault();
         const settings = appSettings();
-        const folder = path.resolve(uniqueNoteFolder(vp, settings.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
+        const own = uniqueNotesOf(vp);
+        const folder = path.resolve(uniqueNoteFolder(vp, own.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
         inVault(vp, folder, { allowRoot: true });
         fs.mkdirSync(folder, { recursive: true });
-        const taken = new Set(fs.readdirSync(folder).map((n) => n.toLowerCase()));
-        const title = nextUniqueName(new Date(), settings.uniqueNoteFormat, (c) => taken.has(`${c}.md`.toLowerCase()));
+        const taken = new Set(fs.readdirSync(folder).map(nameKey));
+        const title = nextUniqueName(new Date(), settings.uniqueNoteFormat, (c) => taken.has(nameKey(`${c}.md`)));
         const full = path.join(folder, `${title}.md`);
         let text = "";
         let note = "";
-        const from = templatePath(vp, settings.uniqueNoteTemplate);
+        const from = templatePath(vp, own.uniqueNoteTemplate);
         if (from) {
           const template = readText(from);
           if (template === null) note = `\n(The unique note template was not found: ${rel(vp, from)})`;
@@ -613,8 +626,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (!item) return err(`Not in the trash: ${args.id}`);
         const folder = path.dirname(item.originalPath);
         let there = new Set();
-        try { there = new Set(fs.readdirSync(folder).filter((n) => !n.startsWith(".")).map((n) => n.toLowerCase())); } catch {}
-        const name = freeName(path.basename(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+        try { there = new Set(fs.readdirSync(folder).filter((n) => !n.startsWith(".")).map(nameKey)); } catch {}
+        const name = freeName(path.basename(item.originalPath), (c) => there.has(nameKey(c)), item.isDirectory);
         if (!(await restoreFile(vp, item.id))) return err(`Could not restore: ${args.id}`);
         const back = path.join(folder, name);
         return ok(`Restored: ${back.startsWith(vp + path.sep) ? rel(vp, back) : back}`);

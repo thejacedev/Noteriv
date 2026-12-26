@@ -10,9 +10,11 @@ interface DocumentTitleProps {
   icon?: string | null;
   /** The colour in the note's `color` property, which its name has (issue 116). */
   color?: string | null;
+  /** The direction the note's text runs in: its name starts on the same side. */
+  dir?: "ltr" | "rtl";
 }
 
-export default function DocumentTitle({ filePath, onRename, icon = null, color = null }: DocumentTitleProps) {
+export default function DocumentTitle({ filePath, onRename, icon = null, color = null, dir }: DocumentTitleProps) {
   const displayName = noteTitleOf(filePath);
 
   const [editing, setEditing] = useState(false);
@@ -44,7 +46,7 @@ export default function DocumentTitle({ filePath, onRename, icon = null, color =
 
   if (editing) {
     return (
-      <div className="doc-title-bar">
+      <div className="doc-title-bar" dir={dir}>
         {icon && <span className="doc-title-icon" aria-hidden="true">{icon}</span>}
         <input
           ref={inputRef}
@@ -65,7 +67,7 @@ export default function DocumentTitle({ filePath, onRename, icon = null, color =
   }
 
   return (
-    <div className="doc-title-bar">
+    <div className="doc-title-bar" dir={dir}>
       {icon && <span className="doc-title-icon" aria-hidden="true">{icon}</span>}
       <span
         onClick={() => setEditing(true)}
