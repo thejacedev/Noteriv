@@ -1,0 +1,70 @@
+/* ─── What is shown while no file is open (issue 138) ─── */
+
+.home-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 18px;
+  height: 100%;
+  padding: 24px;
+  overflow-y: auto;
+  user-select: none;
+}
+
+.home-title {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.home-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-width: 300px;
+}
+
+.home-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.home-entry:hover,
+.home-entry:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.home-entry svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.home-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-keys {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}

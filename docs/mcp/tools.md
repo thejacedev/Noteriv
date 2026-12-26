@@ -164,7 +164,7 @@ A template's `{{date}}`, `{{time}}`, `{{datetime}}`, `{{title}}`, `{{weekday}}`,
 
 ### create_unique_note
 
-Make a note named from the date and time, as the app's **New unique note** does: the name follows the unique note name format (`YYYYMMDDHHmm` unless you changed it), the note goes in the unique notes folder (or where new notes go, when that is not set), and the unique note template is used when one is set. If the name is taken, `-2`, `-3` and so on are added.
+Make a note named from the date and time, as the app's **New unique note** does: the name follows the unique note name format (`YYYYMMDDHHmm` unless you changed it), the note goes in the unique notes folder (or where new notes go, when that is not set), and the unique note template is used when one is set. The folder and the template are the vault's own, as in the app since 4.8.0. If the name is taken, `-2`, `-3` and so on are added.
 
 **Parameters**:
 

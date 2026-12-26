@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 
 import {
   HIGHLIGHT_COLORS,
@@ -24,12 +25,27 @@ function applied(text: string, edit: HighlightEdit) {
 }
 
 describe("leadingColor", () => {
-  it("knows Obsidian's six colors", () => {
+  it("knows Obsidian's six colors, and brown, black and white", () => {
     expect(HIGHLIGHT_COLORS.map((c) => `${c.emoji}${c.label}`).join(" ")).toBe(
-      "🔴Red 🟠Orange 🟡Yellow 🟢Green 🔵Blue 🟣Purple",
+      "🔴Red 🟠Orange 🟡Yellow 🟢Green 🔵Blue 🟣Purple 🟤Brown ⚫Black ⚪White",
     );
     for (const color of HIGHLIGHT_COLORS) {
-      expect(leadingColor(`${color.emoji}text`)).toEqual({ color, length: 2 });
+      expect(leadingColor(`${color.emoji}text`)).toEqual({ color, length: color.emoji.length });
+      expect(leadingColor(`${color.emoji}\uFE0Ftext`)).toEqual({ color, length: color.emoji.length + 1 });
+    }
+  });
+
+  it("has a style for every color in the app, on a published page and in a PDF", () => {
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
+    const publish = readFileSync(new URL("../publish.ts", import.meta.url), "utf8");
+    const pdf = readFileSync(new URL("../pdf-export.ts", import.meta.url), "utf8");
+    for (const { id } of HIGHLIGHT_COLORS) {
+      expect(css).toContain(`.md-highlight-${id}, .hl-${id} { --hl:`);
+      expect(css).toContain(`.cm-completionIcon-hl-${id} { --hl:`);
+      // Yellow is a plain highlight's color there.
+      if (id === "yellow") continue;
+      expect(publish).toContain(`mark.md-highlight-${id} {`);
+      expect(pdf).toContain(`mark.md-highlight-${id} {`);
     }
   });
 

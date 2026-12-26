@@ -39,7 +39,7 @@ pub async fn dialog_open_file(app: tauri::AppHandle) -> Option<OpenedFile> {
         .blocking_pick_file();
     let fp = picked?;
     let path_str = fp_to_string(fp)?;
-    grant(&app, std::slice::from_ref(&path_str));
+    app.state::<AppState>().scope.grant_loose_note(&path_str);
     let content = fs::read_to_string(&path_str).ok()?;
     Some(OpenedFile { file_path: path_str, content })
 }

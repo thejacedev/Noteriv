@@ -19,6 +19,7 @@
 
 import { DEFAULT_SETTINGS, type AppSettings } from "./settings";
 import { isVaultThemeKey, pickVaultTheme } from "./vault-theme-settings";
+import { isVaultUniqueNoteKey, pickVaultUniqueNotes } from "./vault-unique-notes";
 
 export const VAULT_SYNC_KEYS = ["extraSyncProvider", "folderSync", "webdavSync", "syncFilter"] as const;
 
@@ -82,12 +83,13 @@ export function withVaultSync(settings: AppSettings, sync: VaultSyncSettings | n
 
 /**
  * What to write to the settings file. Every setting but the four sync
- * settings and the four theme settings goes to the top level, as it always
- * has. Those go under the vault they were shown for (`vaultSync`,
- * `vaultTheme`). With `vaultId` null they are not written at all: they were
- * not a vault's, so they must not replace one's. The theme is written at the
- * top level only with no vault open at all (`noVaultOpen`): that one is the
- * theme of every vault that has none of its own.
+ * settings, the four theme settings and the two for unique notes goes to the
+ * top level, as it always has. Those go under the vault they were shown for
+ * (`vaultSync`, `vaultTheme`, `vaultUniqueNotes`). With `vaultId` null they
+ * are not written at all: they were not a vault's, so they must not replace
+ * one's. The theme and the unique note settings are written at the top level
+ * only with no vault open at all (`noVaultOpen`): those are for every vault
+ * that has none of its own.
  *
  * Only the app's own settings are taken from `settings`. It is made from the
  * whole file as it was when the app started, so it also carries that old
@@ -104,13 +106,17 @@ export function settingsToStore(
   const rest: StoredSettings = {};
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if ((VAULT_SYNC_KEYS as readonly string[]).includes(key) || !(key in from)) continue;
-    if (isVaultThemeKey(key) && !noVaultOpen) continue;
+    if ((isVaultThemeKey(key) || isVaultUniqueNoteKey(key)) && !noVaultOpen) continue;
     rest[key] = from[key];
   }
   const next: StoredSettings = { ...stored, ...rest };
   if (vaultId) {
     next.vaultSync = { ...(isObject(stored.vaultSync) ? stored.vaultSync : {}), [vaultId]: pickVaultSync(settings) };
     next.vaultTheme = { ...(isObject(stored.vaultTheme) ? stored.vaultTheme : {}), [vaultId]: pickVaultTheme(settings) };
+    next.vaultUniqueNotes = {
+      ...(isObject(stored.vaultUniqueNotes) ? stored.vaultUniqueNotes : {}),
+      [vaultId]: pickVaultUniqueNotes(settings),
+    };
   }
   return next;
 }

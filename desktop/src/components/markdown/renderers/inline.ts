@@ -4,7 +4,9 @@ interface InlinePattern {
   name: string;
   regex: RegExp;
   className: string;
-  render: (captured: string) => string;
+  /** The text between the marks is formatted too. Not in code, which is shown as written. */
+  wrap?: (html: string) => string;
+  render?: (captured: string) => string;
 }
 
 const patterns: InlinePattern[] = [
@@ -12,31 +14,32 @@ const patterns: InlinePattern[] = [
     name: "bold-italic",
     regex: /(?<!\*)\*\*\*(.+?)\*\*\*(?!\*)/g,
     className: "md-bold-italic",
-    render: (m) => `<strong><em>${m}</em></strong>`,
+    wrap: (html) => `<strong><em>${html}</em></strong>`,
   },
   {
     name: "bold",
     regex: /(?<!\*)\*\*(.+?)\*\*(?!\*)/g,
     className: "md-bold",
-    render: (m) => `<strong>${m}</strong>`,
+    wrap: (html) => `<strong>${html}</strong>`,
   },
   {
     name: "italic",
     regex: /(?<!\*)\*(.+?)\*(?!\*)/g,
     className: "md-italic",
-    render: (m) => `<em>${m}</em>`,
+    wrap: (html) => `<em>${html}</em>`,
   },
   {
     name: "strikethrough",
     regex: /~~(.+?)~~/g,
     className: "md-strikethrough",
-    render: (m) => `<del>${m}</del>`,
+    wrap: (html) => `<del>${html}</del>`,
   },
   {
     name: "inline-code",
     regex: /(?<!`)`([^`]+)`(?!`)/g,
     className: "md-inline-code",
-    render: (m) => `<code>${m}</code>`,
+    // As written, so a tag in it is text: `<br>` is shown, not obeyed.
+    render: (m) => `<code>${m.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</code>`,
   },
 ];
 
@@ -57,19 +60,19 @@ const underscorePatterns: InlinePattern[] = [
     name: "bold-italic-underscore",
     regex: underscores(3),
     className: "md-bold-italic",
-    render: (m) => `<strong><em>${m}</em></strong>`,
+    wrap: (html) => `<strong><em>${html}</em></strong>`,
   },
   {
     name: "bold-underscore",
     regex: underscores(2),
     className: "md-bold",
-    render: (m) => `<strong>${m}</strong>`,
+    wrap: (html) => `<strong>${html}</strong>`,
   },
   {
     name: "italic-underscore",
     regex: underscores(1),
     className: "md-italic",
-    render: (m) => `<em>${m}</em>`,
+    wrap: (html) => `<em>${html}</em>`,
   },
 ];
 
@@ -84,10 +87,15 @@ function makeInlineRenderer(pattern: InlinePattern, priority = 50): InlineRender
       let match;
 
       while ((match = re.exec(text)) !== null) {
+        const from = offset + match.index;
+        const to = from + match[0].length;
+        // The marks are the same on both sides of the text.
+        const mark = (match[0].length - match[1].length) / 2;
         results.push({
-          from: offset + match.index,
-          to: offset + match.index + match[0].length,
-          html: pattern.render(match[1]),
+          from,
+          to,
+          html: pattern.render?.(match[1]) ?? "",
+          inner: pattern.wrap && { from: from + mark, to: to - mark, wrap: pattern.wrap },
           className: pattern.className,
         });
       }

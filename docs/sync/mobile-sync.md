@@ -189,8 +189,6 @@ The SHA kept is the one the server gave with the text the phone downloaded or up
 
 Before the app kept them, every sync downloaded every note twice, once to pull it and once to see whether push had anything to send. With a few hundred notes a sync took minutes on a phone, and as the next one starts 5 seconds after, the app seemed to be syncing all the time.
 
-On GitHub, push also keeps the SHAs of the last tree in memory until the app restarts, to tell an update from a new file.
-
 ## Base64 Encoding
 
 The GitHub Contents API transmits file content as base64-encoded strings. The mobile sync includes custom base64 encode and decode functions that work in the React Native JavaScript runtime (Hermes). These functions handle UTF-8 content correctly, using `encodeURIComponent` / `decodeURIComponent` for the encoding bridge.

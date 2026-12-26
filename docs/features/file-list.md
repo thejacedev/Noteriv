@@ -52,6 +52,10 @@ How it works:
 
 To fill in `title` for a note, use the properties editor. See [Properties](./properties.md).
 
+### Titles of HTML files
+
+An HTML file has a title of its own, in its `<title>` tag. To list HTML files under it, switch on **Show HTML titles in the file list** in Settings > General (off by default, since 4.7.0). A file without a title shows its file name. The two settings do not depend on each other, and only the list changes here too.
+
 ## Note Icons
 
 A note can have an emoji as its icon. Go to Settings > General and switch on **Show note icons**, and put the emoji in the note's `icon` property:
@@ -101,7 +105,7 @@ With the setting on:
 - **A folder with a note has its name underlined.** While its note is open, the folder is marked as the open one.
 - **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
 - **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
-- **Right-click a folder** to open its note, delete it, or make one when it has none.
+- **Right-click a folder** to open its note, delete it, or make one when it has none. **Open Note** at the top of the menu is the same as for a file: in a new tab, in the current tab, to the side, or its place in the file manager (since 4.8.0; up to 4.7.0 it could only be opened one way).
 - **A middle click on the folder** opens its note in a new tab, whatever **Open notes in** says (since 4.4.0).
 
 Two more settings appear once it is on:
@@ -121,7 +125,7 @@ Double-click the empty part of the file list, below the last row, to make a new 
 
 ## Opening and Copying a Note
 
-Right-click a note in the file list for these (since 4.4.0). Since 4.6.0 the first three are together under **Open Note**, or **Open File** for a file that is not a note. Point at it, click it, or press the right arrow key to open the menu beside it:
+Right-click a note in the file list for these (since 4.4.0). Since 4.6.0 the first three are together under **Open Note**, or **Open File** for a file that is not a note, and since 4.7.0 [**Open File Location**](#open-file-location) is there too. Point at it, click it, or press the right arrow key to open the menu beside it:
 
 - **Open in New Tab** opens it in a tab of its own, whatever **Open notes in** (Settings > General) says. A middle click on the note does the same.
 - **Open in Current Tab** opens it in place of the note in front, as **Open notes in: The current tab** would. The note you leave is closed as closing its tab would close it, so you are asked about unsaved changes when auto-save is off. A pinned tab is never replaced: the note opens beside it.
@@ -136,7 +140,9 @@ Right-click a note or a folder and choose **Export as .zip**, or right-click the
 
 ## Open File Location
 
-Right-click a note and choose **Open File Location**, or a folder and choose **Open Folder Location**, to see it in your computer's file manager with the note or folder selected. On Linux Noteriv asks the file manager to show it; if none answers, it opens the folder the note is in with your default program for folders. If nothing can be opened, the status bar says so.
+Right-click a note and choose **Open Note > Open File Location** (**Open File > Open File Location** for a file that is not a note), or right-click a folder and choose **Open Folder Location**, to see it in your computer's file manager with the note or folder selected. On Linux Noteriv asks the file manager to show it; if none answers, it opens the folder the note is in with your default program for folders. If nothing can be opened, the status bar says so.
+
+Up to 4.6.0 **Open File Location** was in the menu itself, not under **Open Note**. With several files selected it still is.
 
 Up to 4.0.0 this did nothing for a note or folder that you had not picked in a file dialog in the same session, which was nearly always.
 

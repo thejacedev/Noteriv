@@ -2,9 +2,9 @@
 
 /* Line-level styling applied to all callout lines (header + body) */
 .cm-callout-line {
-  border-left: 4px solid var(--callout-color, var(--accent));
+  border-inline-start: 4px solid var(--callout-color, var(--accent));
   background: color-mix(in srgb, var(--callout-color, var(--accent)) 8%, transparent);
-  padding-left: 0.75em !important;
+  padding-inline-start: 0.75em !important;
 }
 
 /* Header line (first line of callout) */
@@ -68,7 +68,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin-inline-start: auto;
   cursor: pointer;
   opacity: 0.6;
   transition: opacity 0.15s ease, transform 0.15s ease;

@@ -24,6 +24,12 @@ fn allowed(app: &tauri::AppHandle, path: &str) -> bool {
     ok
 }
 
+/// The same for a file that is only read to be shown: the pictures of a note
+/// opened from outside every vault count too.
+fn shown(app: &tauri::AppHandle, path: &str) -> bool {
+    app.state::<AppState>().scope.is_shown(Path::new(path)) || allowed(app, path)
+}
+
 const MAX_KNOWLEDGE_READ_BYTES: u64 = 1_000_000;
 const MAX_KNOWLEDGE_FILES: usize = 5_001;
 static FILE_MUTATION_LOCK: Mutex<()> = Mutex::new(());
@@ -84,7 +90,7 @@ pub async fn fs_read_text_file(app: tauri::AppHandle, file_path: String) -> Resu
 
 #[tauri::command]
 pub async fn fs_read_binary_file(app: tauri::AppHandle, file_path: String) -> Option<String> {
-    if !allowed(&app, &file_path) {
+    if !shown(&app, &file_path) {
         return None;
     }
     let bytes = fs::read(&file_path).ok()?;
@@ -130,7 +136,7 @@ pub async fn fs_read_binary_chunk(
     offset: u64,
     length: u64,
 ) -> Option<BinaryChunk> {
-    if !allowed(&app, &file_path) {
+    if !shown(&app, &file_path) {
         return None;
     }
     let (bytes, size) = read_chunk(Path::new(&file_path), offset, length).ok()?;
@@ -1212,6 +1218,14 @@ pub async fn fs_vault_index(
         return Vec::new();
     }
     crate::vault_index::index_vault(Path::new(&dir))
+}
+
+#[tauri::command]
+pub async fn fs_html_heads(app: tauri::AppHandle, dir: String) -> Vec<crate::vault_index::HtmlHead> {
+    if dir.is_empty() || !allowed(&app, &dir) {
+        return Vec::new();
+    }
+    crate::vault_index::html_heads(Path::new(&dir))
 }
 
 #[tauri::command]

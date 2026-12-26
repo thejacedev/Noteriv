@@ -57,7 +57,7 @@ export default function NoteHistory({
       setLoadingContent(true);
       const entry = history[selectedIdx];
       if (!entry) return;
-      const content = await getFileAtCommit(vaultPath, filePath, entry.hash);
+      const content = await getFileAtCommit(vaultPath, filePath, entry);
       if (!cancelled) {
         setSelectedContent(content);
         setLoadingContent(false);

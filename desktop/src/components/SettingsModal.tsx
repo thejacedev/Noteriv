@@ -18,6 +18,7 @@ import {
   AUTO_SAVE_OPTIONS,
   SYNC_OPTIONS,
 } from "@/lib/settings";
+import { textDirectionOf } from "@/lib/text-direction";
 import {
   SYNC_PROVIDERS,
   FOLDER_DIRECTIONS,
@@ -25,6 +26,7 @@ import {
   providerConfig,
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
+import AiSettings from "@/components/AiSettings";
 import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
@@ -34,7 +36,7 @@ import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
 
-type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
+export type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ai" | "ecosystem";
 
 /** Where a copy that cannot replace itself sends you for the new version. */
 const DOWNLOAD_PAGE = "https://github.com/thejacedev/Noteriv/releases/latest";
@@ -45,6 +47,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "editor", label: "Editor" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "sync", label: "Sync" },
+  { id: "ai", label: "AI" },
   { id: "ecosystem", label: "Ecosystem" },
 ];
 
@@ -100,6 +103,8 @@ interface SettingsModalProps extends SelfHostControls {
   onOpenSnippets: () => void;
   /** Settings tabs registered by plugins, listed under their own heading. */
   pluginTabs?: SettingsTab[];
+  /** The page to begin on. */
+  initialSection?: Section;
   onClose: () => void;
 }
 
@@ -119,9 +124,10 @@ export default function SettingsModal({
   onOpenPlugins,
   onOpenSnippets,
   pluginTabs = [],
+  initialSection = "general",
   onClose,
 }: SettingsModalProps) {
-  const [active, setActive] = useState<Section>("general");
+  const [active, setActive] = useState<Section>(initialSection);
   const [activePluginTab, setActivePluginTab] = useState<string | null>(null);
   // Falls back to the built-in section if the plugin's tab goes away
   const pluginTab = pluginTabs.find((t) => t.id === activePluginTab) ?? null;
@@ -283,7 +289,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFormat: e.target.value })}
         />
       </Row>
-      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes.">
+      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -292,7 +298,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFolder: e.target.value })}
         />
       </Row>
-      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note.">
+      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -366,6 +372,12 @@ export default function SettingsModal({
         desc="A note with a title property is listed under its title instead of its file name. The file itself keeps its name."
       >
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
+      </Row>
+      <Row
+        label="Show HTML titles in the file list"
+        desc="An HTML file is listed under the title of its page instead of its file name. The file itself keeps its name."
+      >
+        <Toggle checked={settings.titleFromHtml} onChange={(v) => update({ titleFromHtml: v })} />
       </Row>
       <Row
         label="Show note icons"
@@ -557,8 +569,22 @@ export default function SettingsModal({
         <Toggle checked={settings.inlineTitle} onChange={(v) => update({ inlineTitle: v })} />
       </Row>
       <Row
+        label="Hide properties in notes"
+        desc="The properties above a note's text. Automatic hides them while the Note properties panel shows them. Hidden properties stay in the file: the panel and Source mode still show them."
+      >
+        <select
+          className="st-select"
+          value={settings.hideProperties}
+          onChange={(e) => update({ hideProperties: e.target.value as AppSettings["hideProperties"] })}
+        >
+          <option value="auto">Automatic</option>
+          <option value="always">Always hide</option>
+          <option value="never">Never hide</option>
+        </select>
+      </Row>
+      <Row
         label="Panel buttons in the title bar"
-        desc="The buttons for Outline, Calendar, Tags, Bookmarks and Note properties move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+        desc="The buttons for Version history, Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
       >
         <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
@@ -588,6 +614,12 @@ export default function SettingsModal({
           </Row>
         </>
       )}
+      <Row
+        label="Match HTML files to the theme"
+        desc="Web pages from the vault (.html) are shown in the theme's colors instead of their own. The files stay as they are."
+      >
+        <Toggle checked={settings.htmlMatchTheme} onChange={(v) => update({ htmlMatchTheme: v })} />
+      </Row>
       <div className="st-divider" />
       <ThemePicker
         currentThemeId={themeToShow(settings, scheme)}
@@ -658,6 +690,43 @@ export default function SettingsModal({
             <option key={n} value={n}>{n} spaces</option>
           ))}
         </select>
+      </Row>
+      <Row
+        label="Text direction"
+        desc="For notes that do not have their own. A note with direction: rtl or direction: ltr in its properties keeps that one. Code runs left to right in both."
+      >
+        <select
+          className="st-select"
+          value={settings.textDirection}
+          onChange={(e) => update({ textDirection: textDirectionOf(e.target.value) })}
+        >
+          <option value="ltr">Left to right (default)</option>
+          <option value="rtl">Right to left</option>
+        </select>
+      </Row>
+      <Row
+        label="Drag handles beside blocks"
+        desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected."
+      >
+        <Toggle checked={settings.blockHandles} onChange={(v) => update({ blockHandles: v })} />
+      </Row>
+      <Row
+        label="Spoilers"
+        desc="Text between two bars on each side, ||like this||, is covered until you click it. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.spoilers} onChange={(v) => update({ spoilers: v })} />
+      </Row>
+      <Row
+        label="Underline"
+        desc="Text between two plus signs on each side, ++like this++, is underlined. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.underlineMarks} onChange={(v) => update({ underlineMarks: v })} />
+      </Row>
+      <Row
+        label="Vim mode"
+        desc="Vim's keys in Live and Source: Normal, Insert and Visual modes, motions, operators and commands such as :w. The mode is shown in the status bar."
+      >
+        <Toggle checked={settings.vimMode} onChange={(v) => update({ vimMode: v })} />
       </Row>
       <Row
         label="Tick a task when its subtasks are done"
@@ -1399,6 +1468,7 @@ export default function SettingsModal({
     editor: renderEditor,
     shortcuts: renderShortcuts,
     sync: renderSync,
+    ai: () => <AiSettings settings={settings} update={update} />,
     ecosystem: renderEcosystem,
   };
 
@@ -1560,6 +1630,12 @@ function SectionIcon({ section }: { section: Section }) {
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
         <path d="M2 8a6 6 0 0110.5-4M14 8a6 6 0 01-10.5 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
         <path d="M12 2v3h-3M4 14v-3h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    ai: (
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+        <path d="M3.5 2.5h9A1.5 1.5 0 0114 4v6a1.5 1.5 0 01-1.5 1.5H8L4.8 14v-2.5H3.5A1.5 1.5 0 012 10V4a1.5 1.5 0 011.5-1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M8 4.4l.7 1.9 1.9.7-1.9.7L8 9.6l-.7-1.9L5.4 7l1.9-.7L8 4.4z" fill="currentColor" />
       </svg>
     ),
     ecosystem: (
