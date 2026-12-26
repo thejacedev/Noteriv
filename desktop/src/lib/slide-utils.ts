@@ -10,8 +10,9 @@
 
 import { sanitizeHtml, isSafeUrl } from "@/lib/sanitize-html";
 import { highlightsToHtml } from "@/lib/highlight-colors";
+import { extraMarksToHtml } from "@/lib/extra-marks";
 import { linkPattern, shownLinkText } from "@/lib/link-text";
-import { splitCells } from "@/lib/table-row";
+import { opensTable, splitCells } from "@/lib/table-row";
 import { withoutProperties } from "@/lib/properties";
 
 export interface Slide {
@@ -228,7 +229,7 @@ export function slideToHTML(md: string): string {
     }
 
     // Table
-    if (line.includes("|") && i + 1 < lines.length && lines[i + 1]?.match(/^\|?\s*[-:]+[-|:\s]*$/)) {
+    if (opensTable(line, lines[i + 1])) {
       const tableResult = parseTable(lines, i);
       if (tableResult) {
         html.push(tableResult.html);
@@ -316,6 +317,9 @@ function inlineFormat(text: string): string {
 
   // Highlights: ==text==, ==🔴text== in a color
   result = highlightsToHtml(result);
+
+  // Underline and spoilers, ++text++ and ||text||, when they are turned on
+  result = extraMarksToHtml(result);
 
   // Line breaks
   result = result.replace(/\n/g, "<br>");

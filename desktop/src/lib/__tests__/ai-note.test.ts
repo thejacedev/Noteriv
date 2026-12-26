@@ -69,6 +69,12 @@ describe("the text of a saved answer", () => {
     expect(answerAsNote("![a][ref]\n\n[ref]: https://a.example/x.png")).toContain("[a][ref]");
   });
 
+  it("ends code that was cut off, so that it stays as it was written", () => {
+    expect(answerAsNote('Like so:\n```jsx\n<div class="a">\n\n')).toBe('Like so:\n```jsx\n<div class="a">\n```\n');
+    expect(answerAsNote("```\na\n```\n- b\n  ````html\n  <p>")).toBe("```\na\n```\n- b\n  ````html\n  <p>\n  ````\n");
+    expect(answerAsNote("text\n```")).toBe("text\n```\n```\n");
+  });
+
   it("shows raw HTML that could load something, and draws none of it", () => {
     expect(answerAsNote(`<img src="${EVIL}">`)).toBe(`< img src="${EVIL}">\n`);
     expect(answerAsNote("<div>\n<p>x</p>\n</div>")).toBe("< div>\n< p>x< /p>\n< /div>\n");
@@ -104,6 +110,8 @@ describe("a saved answer, drawn", () => {
   const answers: Record<string, string> = {
     "a picture": picture,
     "a picture over two lines": `![x\ny](${EVIL})`,
+    "a picture begun in another": `![![[x](${EVIL})`,
+    "pictures in pictures": `${"![".repeat(30)}[x${`](${EVIL})`.repeat(30)}`,
     "a picture in a link": `[${picture}](https://a.example)`,
     "a picture in inline code": `\`${picture}\``,
     "a picture in a ~~~ fence": `~~~\n${picture}\n~~~`,
@@ -126,6 +134,11 @@ describe("a saved answer, drawn", () => {
   };
   const loads = (html: string) => /<[a-z][^<>]*(?:src|style|poster|srcset)\s*=\s*["'][^"']*(?:evil|&#104;)/i.test(html);
 
+  /** The addresses on another computer that a page would ask for as it is drawn. */
+  const asks = (html: string) =>
+    Array.from(html.matchAll(/<[a-z][^<>]*?\s(?:src|poster|srcset|style)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi), (m) => (m[1] ?? m[2]).replace(/&#?\w+;/g, "/"))
+      .filter((value) => /^[\s\u0000-\u001f]*(?:https?\s*:|[\\/]{2})|url\s*\(/i.test(value));
+
   it.each(Object.entries(answers))("loads nothing for %s", (_name, answer) => {
     const text = answerAsNote(answer);
     expect(loads(markdownToHTML(text)), "on a page or in a PDF").toBe(false);
@@ -147,10 +160,27 @@ describe("a saved answer, drawn", () => {
     });
   });
 
+  it("loads nothing for anything made of the same pieces", () => {
+    const pieces = ["!", "![", "[", "]", "](", ")", `(${EVIL})`, `](${EVIL})`, "x", " ", "[[", "]]", "![[", "|", "`", "<b>", "</b>", "\n", "[r]", `![a](${EVIL})`, "(", "\\", "(a.png)", "||", "=="];
+    // The same answers every time.
+    let seed = 11;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return Math.floor((seed / 0x80000000) * n);
+    };
+    for (let n = 0; n < 12_000; n++) {
+      const answer = Array.from({ length: 2 + random(9) }, () => pieces[random(pieces.length)]).join("");
+      const text = answerAsNote(answer);
+      expect(asks(markdownToHTML(text)), JSON.stringify([answer, text])).toEqual([]);
+      for (const line of text.split("\n")) expect(asks(inlineHtml(line, NOTE)), JSON.stringify([answer, line])).toEqual([]);
+    }
+  });
+
   it("is a test that finds what it looks for", () => {
     expect(loads(markdownToHTML(picture))).toBe(true);
     expect(loads(inlineHtml(picture, NOTE))).toBe(true);
     expect(loads(inlineHtml(`<b>\`${img}\`</b>`, NOTE))).toBe(true);
     expect(loads(cellHtml(img, NOTE))).toBe(true);
+    expect([asks(markdownToHTML(picture)), asks(inlineHtml(`a ${picture}`, NOTE)), asks(inlineHtml(`[${picture}](b.md)`, NOTE))].map((found) => found.length)).toEqual([1, 1, 1]);
   });
 });

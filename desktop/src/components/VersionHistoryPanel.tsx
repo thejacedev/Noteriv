@@ -195,7 +195,7 @@ function VersionWindow({ version, note, onRestore, onClose }: VersionWindowProps
               className="nh-restore-btn"
               onClick={() => text !== null && onRestore(text)}
               disabled={text === null || same}
-              title="Put this version in the place of the note's text. Undo takes it back."
+              title="Put this version in the place of the note's text. What is there now stays in the list."
             >
               Restore this version
             </button>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applySettings, DEFAULT_SETTINGS } from "../settings";
-import { linkInLine, vimModeName } from "../vim-mode";
+import { Vim } from "@replit/codemirror-vim";
+import { linkInLine, typedWithAltGr, vimModeName } from "../vim-mode";
 import { currentVimMode, onVimModeChange, onVimSettingChange, setVimMode, showVimMode, vimModeEditor, vimWanted } from "../vim-store";
 
 describe("the Vim mode setting", () => {
@@ -56,6 +57,24 @@ describe("the mode that is shown", () => {
     expect([["normal"], ["insert"], ["replace"], ["visual", ""], ["visual", "linewise"], ["visual", "blockwise"]].map(([m, s]) => vimModeName(m, s))).toEqual([
       "NORMAL", "INSERT", "REPLACE", "VISUAL", "V-LINE", "V-BLOCK",
     ]);
+  });
+});
+
+describe("a key typed with AltGr", () => {
+  const press = (key: string, held: string[]) =>
+    ({ key, code: "Digit7", ctrlKey: held.includes("Control"), altKey: held.includes("Alt"), shiftKey: false, metaKey: false, getModifierState: (name: string) => held.includes(name) }) as unknown as KeyboardEvent;
+  const name = (event: KeyboardEvent) => Vim.vimKeyFromEvent(typedWithAltGr(event));
+
+  it("is the character it types, also where Windows says Ctrl and Alt are held", () => {
+    expect(Vim.vimKeyFromEvent(press("{", ["Control", "Alt", "AltGraph"]))).toBe("<C-A-{>");
+    expect(name(press("{", ["Control", "Alt", "AltGraph"]))).toBe("{");
+    expect(name(press("{", ["AltGraph"]))).toBe("{");
+  });
+
+  it("is not a real Ctrl+Alt, or a key that types nothing", () => {
+    expect(name(press("k", ["Control", "Alt"]))).toBe("<C-A-k>");
+    expect(name(press("ArrowLeft", ["Control", "Alt", "AltGraph"]))).toBe("<C-A-Left>");
+    expect(name(press("d", ["Control"]))).toBe("<C-d>");
   });
 });
 

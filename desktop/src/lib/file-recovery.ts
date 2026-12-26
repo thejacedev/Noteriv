@@ -5,6 +5,15 @@
 
 const SNAPSHOT_DIR = ".noteriv/snapshots";
 const MAX_SNAPSHOTS_PER_FILE = 50;
+/** How far apart the versions are that autosave keeps of a note which is being written in. */
+const AUTOSAVE_KEEPS_EVERY = 10 * 60_000;
+
+/** When the last snapshot of a file was taken since the app started, and the text in it. */
+const lastKept = new Map<string, number>();
+const lastText = new Map<string, string>();
+/** The text autosave last wrote to a file, and the text of a file that a restore has kept already. */
+const autosaved = new Map<string, string>();
+const restoreKept = new Map<string, string>();
 
 /**
  * Sanitize a file path into a safe snapshot prefix.
@@ -72,15 +81,21 @@ export async function saveSnapshot(
 ): Promise<void> {
   if (!window.electronAPI) return;
   if (!content.trim()) return;
+  // Put aside a moment ago, when an older version took the note's place.
+  const already = restoreKept.get(filePath) === content;
+  restoreKept.delete(filePath);
+  if (already) return;
 
   const snapshotDir = `${vaultPath}/${SNAPSHOT_DIR}`;
   await window.electronAPI.createDir(snapshotDir);
 
   const prefix = snapshotPrefix(filePath, vaultPath);
-  const timestamp = Date.now();
+  // Two in the same millisecond would be one file.
+  const timestamp = Math.max(Date.now(), (lastKept.get(filePath) ?? 0) + 1);
+  lastKept.set(filePath, timestamp);
   const snapshotPath = `${snapshotDir}/${prefix}-${timestamp}.md`;
 
-  await window.electronAPI.writeFile(snapshotPath, content);
+  if (await window.electronAPI.writeFile(snapshotPath, content)) lastText.set(filePath, content);
 
   // Enforce max snapshots per file
   const snapshots = await listSnapshots(vaultPath, filePath, false);
@@ -90,6 +105,39 @@ export async function saveSnapshot(
       await window.electronAPI.deleteFile(snap.path);
     }
   }
+}
+
+/**
+ * Before autosave writes over a file: `replaced` is what the file holds. A
+ * text that was saved by hand, came with the file or was restored is always
+ * kept. One that autosave wrote is kept every ten minutes, so that a day of
+ * writing does not push everything older out of the list.
+ */
+export async function snapshotBeforeAutosave(vaultPath: string, filePath: string, replaced: string, now = Date.now()): Promise<void> {
+  // Kept already, and the file could not be written then: it is tried again every few seconds.
+  if (lastText.get(filePath) === replaced) return;
+  const age = now - (lastKept.get(filePath) ?? 0);
+  if (autosaved.get(filePath) === replaced && age >= 0 && age < AUTOSAVE_KEEPS_EVERY) return;
+  await saveSnapshot(vaultPath, filePath, replaced);
+}
+
+/** Autosave wrote this text to the file. */
+export function noteAutosaved(filePath: string, written: string): void {
+  autosaved.set(filePath, written);
+}
+
+/**
+ * Before an older version takes the place of a note's text: `shown` is that
+ * text, `saved` what the file holds. The next save writes the older version,
+ * and what was there must be in the list by then.
+ */
+export async function snapshotBeforeRestore(vaultPath: string, filePath: string, saved: string, shown: string): Promise<void> {
+  autosaved.delete(filePath);
+  // The next save keeps what is in the file. Only what is not in it is at stake.
+  if (shown === saved) return;
+  await saveSnapshot(vaultPath, filePath, saved);
+  await saveSnapshot(vaultPath, filePath, shown);
+  restoreKept.set(filePath, saved);
 }
 
 export interface Snapshot {

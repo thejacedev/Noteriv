@@ -1201,7 +1201,7 @@ pub async fn git_file_log(args: GitFileLogInput) -> Vec<GitLogEntry> {
             "--follow",
             "--raw",
             "--no-abbrev",
-            "--pretty=format:%x1e%H%x1f%an%x1f%aI%x1f%s",
+            "--pretty=format:%x00%H%x00%an%x00%aI%x00%s",
             "--",
             &rel,
         ],
@@ -1214,20 +1214,30 @@ pub async fn git_file_log(args: GitFileLogInput) -> Vec<GitLogEntry> {
     parse_file_log(&r.stdout)
 }
 
-/// Reads the log of one file. Each commit starts with a record separator, and
-/// under it is a line with the file before and after, which a merge lacks:
+/// Whether a text names a commit or a file in Git, and nothing else: not a
+/// branch, and not an option such as `--output=`, which `git show` would take.
+fn is_object_id(id: &str) -> bool {
+    (4..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Reads the log of one file. A NUL stands before each of a commit's four
+/// fields: it is the one character that no name and no message can hold, so a
+/// message cannot pass for another commit. Under the message is a line with
+/// the file before and after, which a merge lacks:
 /// `:<mode> <mode> <blob before> <blob after> <what happened>\t<path>`. A
 /// commit that took the file away holds no version of it and is left out.
 fn parse_file_log(log: &str) -> Vec<GitLogEntry> {
-    log.split('\u{1e}')
-        .filter_map(|record| {
-            let mut lines = record.lines();
-            let mut parts = lines.next()?.splitn(4, '\u{1f}');
+    let fields: Vec<&str> = log.split('\0').skip(1).collect();
+    fields
+        .chunks_exact(4)
+        .filter(|commit| is_object_id(commit[0]))
+        .filter_map(|commit| {
+            let mut lines = commit[3].lines();
             let entry = GitLogEntry {
-                hash: parts.next()?.into(),
-                author: parts.next()?.into(),
-                date: parts.next()?.into(),
-                message: parts.next()?.into(),
+                hash: commit[0].into(),
+                author: commit[1].into(),
+                date: commit[2].into(),
+                message: lines.next().unwrap_or_default().into(),
                 blob: lines
                     .find(|line| line.starts_with(':'))
                     .and_then(|line| line.split(' ').nth(3))
@@ -1259,8 +1269,9 @@ pub async fn git_show_file(args: GitShowFileInput) -> Option<String> {
     let rel = relative_unix(p, Path::new(&args.file_path));
     // The blob is the file itself, whatever it was called in that commit.
     let object = match args.blob.as_deref() {
-        Some(blob) if !blob.is_empty() && blob.bytes().all(|b| b.is_ascii_hexdigit()) => blob.into(),
-        _ => format!("{}:{}", args.hash, rel),
+        Some(blob) if is_object_id(blob) => blob.into(),
+        _ if is_object_id(&args.hash) => format!("{}:{}", args.hash, rel),
+        _ => return None,
     };
     let r = run_git_verbatim(&["show", &object], p, None);
     if r.success {
@@ -1346,13 +1357,46 @@ mod tests {
         let zero = "0".repeat(40);
         let blob = "a".repeat(40);
         let log = format!(
-            "\u{1e}h3\u{1f}Me\u{1f}2026-12-25T07:33:50-05:00\u{1f}Merge\n\u{1e}h2\u{1f}Me\u{1f}d\u{1f}gone\n:100644 000000 {blob} {zero} D\tnote.md\n\u{1e}h1\u{1f}Me\u{1f}d\u{1f}\n:000000 100644 {zero} {blob} A\tnote.md\n"
+            "\0{0}\0Me\02026-12-25T07:33:50-05:00\0Merge\n\0{1}\0Me\0d\0gone\n:100644 000000 {blob} {zero} D\tnote.md\n\0{2}\0Me\0d\0\n:000000 100644 {zero} {blob} A\tnote.md\n",
+            "3".repeat(40),
+            "2".repeat(40),
+            "1".repeat(40),
         );
         let found = parse_file_log(&log);
-        assert_eq!(found.iter().map(|e| e.hash.as_str()).collect::<Vec<_>>(), ["h3", "h1"]);
+        assert_eq!(found.iter().map(|e| &e.hash[..1]).collect::<Vec<_>>(), ["3", "1"]);
         assert_eq!(found[0].blob, None);
         assert_eq!(found[1].blob.as_deref(), Some(blob.as_str()));
         assert!(parse_file_log("").is_empty());
+    }
+
+    /// A vault can come from somewhere else. A commit's message once passed for
+    /// a commit of its own, with an option for `git show` in place of its hash.
+    #[test]
+    fn a_commit_message_is_no_commit_and_no_option() {
+        let dir = vault("crafted-message");
+        let planted = dir.join("planted");
+        let option = format!("--output={}", planted.display());
+        fs::write(dir.join("note.md"), "more").unwrap();
+        let message = format!("x\u{1e}{option}\u{1f}name\u{1f}date\u{1f}msg\u{1e}");
+        assert!(git(&dir, &["commit", "-am", &message]).success);
+        let root = dir.to_string_lossy().into_owned();
+        let file = dir.join("note.md").to_string_lossy().into_owned();
+        let log = tauri::async_runtime::block_on(git_file_log(GitFileLogInput {
+            dir: root.clone(),
+            file_path: file.clone(),
+        }));
+        assert_eq!(log.len(), 2);
+        assert!(log.iter().all(|e| is_object_id(&e.hash)));
+        assert_eq!(log[1].message, "init");
+        let shown = tauri::async_runtime::block_on(git_show_file(GitShowFileInput {
+            dir: root,
+            file_path: file,
+            hash: option,
+            blob: None,
+        }));
+        assert_eq!(shown, None);
+        let files: Vec<_> = fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(files.iter().all(|name| name == "note.md" || name == ".git"), "{files:?}");
     }
 
     /// A vault repo on `main` with one committed note and a local identity.

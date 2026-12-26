@@ -33,6 +33,18 @@ export interface NoteBlocks {
   body: number;
   /** The outermost blocks, each item of a list being one of them. */
   roots: NoteBlock[];
+  /** The line where code, math or a comment starts that is never closed, so that it runs to the end of the note. */
+  open: number | null;
+}
+
+/** A note while it is read. */
+interface Reading {
+  lines: readonly string[];
+  open: number | null;
+  /** For an element's name, the line that each one of them ends on, by the line it starts. Read when first asked for. */
+  elements: Map<string, Map<number, number>>;
+  /** The last line with the end of a comment on it, or -1. */
+  commentEnd: number | null;
 }
 
 interface Marker {
@@ -61,6 +73,9 @@ const HTML_OPEN =
   /^\s*<(div|section|article|aside|nav|header|footer|main|figure|figcaption|details|summary|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|dl|dt|dd|blockquote|pre|p|form|fieldset|iframe|video|audio|canvas|svg)[\s>]/i;
 
 const isBlank = (line: string) => line.trim() === "";
+const indentOf = (line: string) => line.slice(0, line.length - line.trimStart().length);
+/** What closes code that starts with these marks. */
+const fenceEnd = (fence: string) => new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`);
 
 /** How many columns a line's indent spans, a tab reaching the next multiple of four. */
 function columnsOf(line: string): number {
@@ -90,49 +105,75 @@ function markerOf(line: string): Marker | null {
   };
 }
 
-/** The line the element that opens at line `at` is closed on, others of the same name in it counted, or null. */
-function elementEnd(lines: readonly string[], at: number, tag: string): number | null {
+/**
+ * The line each element of this name is closed on, others of the same name in
+ * it counted, by the line that starts with it. One that is never closed itself
+ * ends where the next one is, and is left out when there is none.
+ *
+ * Read once for the whole note: old HTML can have thousands of `<p>` and
+ * `<li>` without an end, and the note is read again after every edit.
+ */
+function elementEnds(lines: readonly string[], tag: string): Map<number, number> {
   const mark = new RegExp(`<(/?)${tag}(?=[\\s/>]|$)`, "gi");
-  let depth = 0;
-  let firstClose: number | null = null;
-  for (let i = at; i < lines.length; i++) {
-    for (const [, slash] of lines[i].matchAll(mark)) {
-      depth += slash ? -1 : 1;
-      if (slash) firstClose ??= i;
-      if (depth === 0) return i;
+  const ends = new Map<number, number>();
+  const open: { line: number; leads: boolean }[] = [];
+  const closes: number[] = [];
+  const never: number[] = [];
+  lines.forEach((line, i) => {
+    let leads = true;
+    for (const [, slash] of line.matchAll(mark)) {
+      if (slash) {
+        closes.push(i);
+        const own = open.pop();
+        if (own?.leads) ends.set(own.line, i);
+      } else {
+        open.push({ line: i, leads });
+      }
+      leads = false;
     }
+  });
+  for (const { line, leads } of open) if (leads) never.push(line);
+  // Both go from the top down, and an end on the element's own line would have been its own.
+  let next = 0;
+  for (const line of never) {
+    while (next < closes.length && closes[next] < line) next++;
+    if (next < closes.length) ends.set(line, closes[next]);
   }
-  return firstClose;
+  return ends;
 }
 
 /**
  * The last line of a stretch that only ends at its own closing mark, when one
  * starts at line `at`: code, math, a comment or an HTML element.
  */
-function fencedBlock(lines: readonly string[], at: number): { kind: BlockKind; last: number } | null {
+function fencedBlock(reading: Reading, at: number): { kind: BlockKind; last: number } | null {
+  const { lines } = reading;
   const line = lines[at];
   const until = (closes: (line: string) => boolean): number => {
     for (let i = at + 1; i < lines.length; i++) if (closes(lines[i])) return i;
+    reading.open = at;
     return lines.length - 1;
   };
   const fence = FENCE.exec(line)?.[1];
   if (fence) {
-    const close = new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`);
+    const close = fenceEnd(fence);
     return { kind: "code", last: until((l) => close.test(l)) };
   }
   if (isCommentFence(line)) return { kind: "comment", last: until(isCommentFence) };
   const trimmed = line.trim();
   if (trimmed === "$$") return { kind: "math", last: until((l) => l.trim() === "$$") };
   if (/^\$\$.+\$\$$/.test(trimmed)) return { kind: "math", last: at };
-  const tag = HTML_OPEN.exec(line)?.[1];
+  const tag = HTML_OPEN.exec(line)?.[1].toLowerCase();
   if (tag) {
+    let ends = reading.elements.get(tag);
+    if (!ends) reading.elements.set(tag, (ends = elementEnds(lines, tag)));
     // Never closed: then it is no more than the lines written together.
-    const last = elementEnd(lines, at, tag);
-    return last === null ? null : { kind: "html", last };
+    const last = ends.get(at);
+    return last === undefined ? null : { kind: "html", last };
   }
   if (trimmed.startsWith("<!--") && !trimmed.includes("-->")) {
-    const last = until((l) => l.includes("-->"));
-    return lines[last].includes("-->") ? { kind: "html", last } : null;
+    reading.commentEnd ??= lines.findLastIndex((l) => l.includes("-->"));
+    return reading.commentEnd > at ? { kind: "html", last: until((l) => l.includes("-->")) } : null;
   }
   return null;
 }
@@ -141,16 +182,17 @@ const startsTable = (lines: readonly string[], at: number) =>
   lines[at].includes("|") && at + 1 < lines.length && lines[at + 1].includes("-") && lines[at + 1].includes("|") && TABLE_RULE.test(lines[at + 1]);
 
 /** Whether a line begins a block of its own, right under other text too. */
-const startsBlock = (lines: readonly string[], at: number) =>
+const startsBlock = (reading: Reading, at: number, { lines } = reading) =>
   HEADING.test(lines[at]) ||
   QUOTE.test(lines[at]) ||
   RULE.test(lines[at]) ||
   markerOf(lines[at]) !== null ||
   startsTable(lines, at) ||
-  fencedBlock(lines, at) !== null;
+  fencedBlock(reading, at) !== null;
 
 /** The items of the list that starts at line `at`, and the line reading goes on at. */
-function readList(lines: readonly string[], at: number): { items: NoteBlock[]; next: number } {
+function readList(reading: Reading, at: number): { items: NoteBlock[]; next: number } {
+  const { lines } = reading;
   const items: NoteBlock[] = [];
   const open: { block: NoteBlock; columns: number }[] = [];
   let next = at;
@@ -171,7 +213,7 @@ function readList(lines: readonly string[], at: number): { items: NoteBlock[]; n
       open.push({ block, columns });
     } else {
       if (open.length === 0) break;
-      last = fencedBlock(lines, i)?.last ?? i;
+      last = fencedBlock(reading, i)?.last ?? i;
     }
     for (const { block } of open) block.last = last;
     next = i = last + 1;
@@ -182,6 +224,7 @@ function readList(lines: readonly string[], at: number): { items: NoteBlock[]; n
 /** Reads a note as blocks. */
 export function readBlocks(text: string): NoteBlocks {
   const lines = text.split("\n");
+  const reading: Reading = { lines, open: null, elements: new Map(), commentEnd: null };
   const front = splitFrontmatter(text);
   const body = front ? lines.length - front.body.split("\n").length : 0;
   const roots: NoteBlock[] = [];
@@ -198,7 +241,7 @@ export function readBlocks(text: string): NoteBlocks {
       i++;
       continue;
     }
-    const fenced = fencedBlock(lines, i);
+    const fenced = fencedBlock(reading, i);
     if (fenced) {
       i = add(fenced.kind, i, fenced.last);
     } else if (HEADING.test(line)) {
@@ -206,7 +249,7 @@ export function readBlocks(text: string): NoteBlocks {
     } else if (RULE.test(line)) {
       i = add("rule", i, i);
     } else if (markerOf(line)) {
-      const { items, next } = readList(lines, i);
+      const { items, next } = readList(reading, i);
       roots.push(...items);
       i = next;
     } else if (QUOTE.test(line)) {
@@ -233,14 +276,14 @@ export function readBlocks(text: string): NoteBlocks {
           last++;
           break;
         }
-        if (FOOTNOTE.test(lines[last + 1]) || startsBlock(lines, last + 1)) break;
+        if (FOOTNOTE.test(lines[last + 1]) || startsBlock(reading, last + 1)) break;
         last++;
       }
       i = add("text", i, last);
     }
   }
   numberLists(lines, roots);
-  return { lines, body, roots };
+  return { lines, body, roots, open: reading.open };
 }
 
 /**
@@ -329,13 +372,16 @@ export interface DropSpot {
  * Every place the blocks can go, from the top down. Where a list ends there
  * are several with the same line above, one for each level. Only list items
  * can go between nested ones; anything else goes between the outermost
- * blocks. Nothing goes inside what is folded away.
+ * blocks. Nothing goes inside what is folded away, and nothing goes below code
+ * that is never closed, as it would become part of the code. That code stays
+ * where it is for the same reason.
  */
 export function dropSpots(note: NoteBlocks, run: readonly NoteBlock[], hidden: readonly HiddenLines[] = []): DropSpot[] {
   if (run.length === 0) return [];
-  const { lines, body } = note;
+  const { lines, body, open } = note;
   const first = run[0].first;
   const last = run[run.length - 1].last;
+  if (open !== null && last >= open) return [];
   const stays = (line: number) => (line < first || line > last) && !isBlank(lines[line]);
   const textAbove = (line: number) => {
     while (line >= body && !stays(line)) line--;
@@ -349,6 +395,7 @@ export function dropSpots(note: NoteBlocks, run: readonly NoteBlock[], hidden: r
   const moved = new Set(run);
   const spots: DropSpot[] = [];
   const add = (above: number, level: number, parent: NoteBlock | null, before: NoteBlock | null, after: NoteBlock | null) => {
+    if (open !== null && above >= open) return;
     for (const fold of hidden) {
       if (above >= fold.first - 1 && above < fold.last) return;
       if (above === fold.last && level > 0) {
@@ -420,22 +467,35 @@ function relocateItem(lines: readonly string[], indent: string, markerText: stri
   const inside = body.filter((columns): columns is number => columns !== null && columns >= marker.content);
   // A wider marker (`9.` that became `10.`) must not leave behind what is under it.
   const push = inside.length > 0 ? Math.max(0, content - Math.min(...inside)) : 0;
-  return [
-    indent + markerText + lines[0].slice(marker.indent.length + marker.text.length),
-    ...lines.slice(1).map((line, i) => {
-      const columns = body[i];
-      if (columns === null || (push === 0 && indent === marker.indent)) return line;
-      const text = line.trimStart();
-      const relative = Math.max(0, columns) + (columns >= marker.content ? push : 0);
-      const was = line.slice(0, line.length - text.length);
-      // The indent as it was written, tabs included, where that still comes out right.
-      if (push === 0 && was.startsWith(marker.indent)) {
-        const kept = indent + was.slice(marker.indent.length);
-        if (columnsOf(kept) === width + relative) return kept + text;
-      }
-      return indent + " ".repeat(relative) + text;
-    }),
-  ];
+  const place = (line: string, columns: number | null): string => {
+    if (columns === null || (push === 0 && indent === marker.indent)) return line;
+    const text = line.trimStart();
+    const relative = Math.max(0, columns) + (columns >= marker.content ? push : 0);
+    const was = indentOf(line);
+    // The indent as it was written, tabs included, where that still comes out right.
+    if (push === 0 && was.startsWith(marker.indent)) {
+      const kept = indent + was.slice(marker.indent.length);
+      if (columnsOf(kept) === width + relative) return kept + text;
+    }
+    return indent + " ".repeat(relative) + text;
+  };
+
+  const moved = [indent + markerText + lines[0].slice(marker.indent.length + marker.text.length)];
+  /** The code the line is in: how it closes, and the indent it had and has. */
+  let code: { closes: RegExp; was: string; is: string } | null = null;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    // Code keeps its own indent as it is written: a tab may mean something there.
+    const next: string = code && line.startsWith(code.was) ? code.is + line.slice(code.was.length) : place(line, body[i - 1]);
+    if (code) {
+      if (code.closes.test(line)) code = null;
+    } else {
+      const fence = FENCE.exec(line)?.[1];
+      if (fence) code = { closes: fenceEnd(fence), was: indentOf(line), is: indentOf(next) };
+    }
+    moved.push(next);
+  }
+  return moved;
 }
 
 type Numbering = { kind: "counted" | "same"; start: number } | null;

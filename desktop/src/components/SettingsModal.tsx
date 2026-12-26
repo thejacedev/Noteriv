@@ -289,7 +289,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFormat: e.target.value })}
         />
       </Row>
-      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes.">
+      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -298,7 +298,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFolder: e.target.value })}
         />
       </Row>
-      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note.">
+      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -709,6 +709,18 @@ export default function SettingsModal({
         desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected."
       >
         <Toggle checked={settings.blockHandles} onChange={(v) => update({ blockHandles: v })} />
+      </Row>
+      <Row
+        label="Spoilers"
+        desc="Text between two bars on each side, ||like this||, is covered until you click it. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.spoilers} onChange={(v) => update({ spoilers: v })} />
+      </Row>
+      <Row
+        label="Underline"
+        desc="Text between two plus signs on each side, ++like this++, is underlined. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.underlineMarks} onChange={(v) => update({ underlineMarks: v })} />
       </Row>
       <Row
         label="Vim mode"

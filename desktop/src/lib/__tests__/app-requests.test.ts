@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addText, fileNameFromTitle, freeNoteName, headingLine, linkWriteQuestion } from "../app-requests";
+import { nameKey } from "../name-key";
 
 describe("addText", () => {
   it("adds at the end on a line of its own", () => {
@@ -38,6 +39,12 @@ describe("freeNoteName", () => {
     expect(freeNoteName("New.md", (n) => taken.has(n))).toBe("New.md");
     expect(freeNoteName("Plan.md", (n) => taken.has(n))).toBe("Plan 3.md");
     expect(freeNoteName("Folder/Idea.md", (n) => taken.has(n))).toBe("Folder/Idea 2.md");
+  });
+
+  it("knows a name with its accents written another way", () => {
+    const onDisk = new Set(["Re\u0301sume\u0301.md"].map(nameKey));
+    expect(freeNoteName("R\u00e9sum\u00e9.md", (n) => onDisk.has(nameKey(n)))).toBe("R\u00e9sum\u00e9 2.md");
+    expect(freeNoteName("resume.md", (n) => onDisk.has(nameKey(n)))).toBe("resume.md");
   });
 });
 

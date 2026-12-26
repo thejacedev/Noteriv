@@ -79,6 +79,25 @@ describe("readBlocks", () => {
   it("leaves the blank lines behind code that is never closed", () => {
     expect(shape(readBlocks("```\nx\n\n"))).toEqual(["code 0-1"]);
   });
+
+  it("ends an element that is never closed where the next one ends, or takes it for text", () => {
+    expect(shape(readBlocks("<li>a\n<li>b</li>\n\nend"))).toEqual(["html 0-1", "text 3-3"]);
+    expect(shape(readBlocks("<p>a\n<P>b\n\nend"))).toEqual(["text 0-1", "text 3-3"]);
+  });
+
+  it("reads old HTML with thousands of tags that are never closed at once", () => {
+    const notes = [
+      "<p>text\n".repeat(20_000),
+      "<li>a\n<li>b</li>\n\n".repeat(7_000),
+      "<!-- never closed\n\n".repeat(10_000),
+    ];
+    for (const text of notes) {
+      const start = performance.now();
+      readBlocks(text);
+      // It took minutes before each note was read once per name.
+      expect(performance.now() - start).toBeLessThan(2_000);
+    }
+  });
 });
 
 describe("blocksTouched", () => {
@@ -214,6 +233,22 @@ describe("moveBlocks", () => {
 
   it("keeps code whole, whatever is in it", () => {
     expect(move("```\n- a\n\n# b\n```\n\nend\n", "# b", { below: "end" })).toBe("end\n\n```\n- a\n\n# b\n```\n");
+  });
+
+  it("keeps the tabs of code in an item that goes to another indent", () => {
+    const make = "```make\n  all:\n  \tcc x.c\n\n  \t\techo\n  ```";
+    expect(move(`1. one\n2. two\n\n- a\n  ${make}\n\nend`, "- a", { below: "2. two", level: 1 })).toBe(
+      "1. one\n2. two\n    - a\n      ```make\n      all:\n      \tcc x.c\n\n      \t\techo\n      ```\n\nend"
+    );
+    expect(move(`- p\n  - a\n    \`\`\`\n    \tx\n    \`\`\`\n- q`, "- a", { below: "q", level: 0 })).toBe("- p\n- q\n- a\n  ```\n  \tx\n  ```");
+  });
+
+  it("puts nothing below code that is never closed, and leaves that code where it is", () => {
+    const note = readBlocks("one\n\ntwo\n\n```\ncode\n");
+    expect(note.open).toBe(4);
+    expect(dropSpots(note, [note.roots[0]]).map((spot) => spot.above)).toEqual([-1, 2]);
+    expect(dropSpots(note, [note.roots[2]])).toEqual([]);
+    expect(readBlocks("```\ncode\n```\n").open).toBeNull();
   });
 
   it("does nothing when the blocks stay where they are", () => {

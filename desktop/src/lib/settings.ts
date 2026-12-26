@@ -3,6 +3,7 @@ import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
 import { setVimMode } from "./vim-store";
 import { setBlockHandles } from "./block-handles";
+import { setExtraMarks } from "./extra-marks";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
 
@@ -23,6 +24,10 @@ export interface AppSettings {
   vimMode: boolean;
   /** Handles to drag the blocks of a note by, in Live (issue 156). */
   blockHandles: boolean;
+  /** `||text||` is a spoiler, covered until it is clicked (issue 158). Not Markdown, so off by default. */
+  spoilers: boolean;
+  /** `++text++` is underlined (issue 159). Not Markdown, so off by default. */
+  underlineMarks: boolean;
   gitSyncInterval: number; // minutes, 0 = disabled
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
@@ -53,11 +58,11 @@ export interface AppSettings {
   /** Where a new note is created: the top of the vault, beside the open note, or in `newNoteFolder`. */
   newNoteLocation: "root" | "current" | "folder";
   newNoteFolder: string;
-  /** The folder inside the vault for unique notes. Empty: where every new note goes. */
+  /** The folder inside the vault for unique notes. Empty: where every new note goes. Each vault has its own (`vault-unique-notes.ts`). */
   uniqueNoteFolder: string;
   /** How a unique note is named from the time, in Moment.js form. Empty: `UNIQUE_NOTE_FORMAT`. */
   uniqueNoteFormat: string;
-  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. */
+  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. Each vault has its own. */
   uniqueNoteTemplate: string;
   /** The zoom of the whole app, in percent (see `interface-zoom.ts`). */
   interfaceZoom: number;
@@ -146,6 +151,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textDirection: "ltr",
   vimMode: false,
   blockHandles: true,
+  spoilers: false,
+  underlineMarks: false,
   gitSyncInterval: 5,
   syncOnSave: false,
   pullOnOpen: true,
@@ -287,6 +294,7 @@ export function applySettings(s: AppSettings) {
   setTabSize(s.tabSize);
   setVimMode(s.vimMode);
   setBlockHandles(s.blockHandles);
+  setExtraMarks({ spoilers: s.spoilers, underline: s.underlineMarks });
   setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);

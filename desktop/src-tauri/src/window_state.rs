@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{LogicalSize, PhysicalPosition, WebviewWindow, Window};
+use tauri::{LogicalSize, WebviewWindow, Window};
+#[cfg(not(target_os = "linux"))]
+use tauri::{LogicalPosition, PhysicalPosition};
 
 /// The sizes in `tauri.conf.json`: a window that was never moved, and the
 /// smallest there is.
@@ -27,6 +29,11 @@ const MIN_SIZE: (u32, u32) = (640, 500);
 const REACHABLE: (u32, u32) = (160, 60);
 /// A window being dragged or resized is written down once it has been still for this long.
 const SETTLED: Duration = Duration::from_millis(500);
+/// macOS places its screens and windows in points. The pixels it is asked for
+/// there are those points times the scale of the one screen in question, so
+/// between a sharp screen and a plain one they say nothing: a window at 2000
+/// on the first would be put at 2000 on the second.
+const IN_POINTS: bool = cfg!(target_os = "macos");
 
 /// What is kept in `window-state.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -34,21 +41,38 @@ struct Kept {
     /// Without the screen's scale, so that the window is as large on another screen.
     width: u32,
     height: u32,
-    /// The top left corner in the screen's own pixels, where it is known.
+    /// The top left corner in the screen's own pixels, or in points on macOS, where it is known.
     #[serde(default)]
     position: Option<(i32, i32)>,
     #[serde(default)]
     maximized: bool,
 }
 
-/// A screen, in its own pixels.
-#[derive(Debug, Clone, Copy)]
+/// A screen, in its own pixels, or in points with a scale of 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Screen {
     x: i32,
     y: i32,
     width: u32,
     height: u32,
     scale: f64,
+}
+
+impl Screen {
+    fn new(place: (i32, i32), size: (u32, u32), scale: f64, in_points: bool) -> Self {
+        let scale = if scale > 0.0 { scale } else { 1.0 };
+        if !in_points {
+            return Self { x: place.0, y: place.1, width: size.0, height: size.1, scale };
+        }
+        let points = |pixels: f64| (pixels / scale).round();
+        Self {
+            x: points(place.0.into()) as i32,
+            y: points(place.1.into()) as i32,
+            width: points(size.0.into()) as u32,
+            height: points(size.1.into()) as u32,
+            scale: 1.0,
+        }
+    }
 }
 
 /// The window as it is now.
@@ -156,13 +180,7 @@ pub fn open(window: &WebviewWindow) {
         .available_monitors()
         .unwrap_or_default()
         .iter()
-        .map(|m| Screen {
-            x: m.position().x,
-            y: m.position().y,
-            width: m.size().width,
-            height: m.size().height,
-            scale: if m.scale_factor() > 0.0 { m.scale_factor() } else { 1.0 },
-        })
+        .map(|m| Screen::new((*m.position()).into(), (*m.size()).into(), m.scale_factor(), IN_POINTS))
         .collect();
     let wanted = kept.map(|k| {
         let mut wanted = fit(k, &screens);
@@ -207,7 +225,11 @@ fn show(window: &WebviewWindow, wanted: Option<Kept>) {
     if let Some(wanted) = wanted {
         // The place first: on a screen with another scale the size changes with it.
         if let Some((x, y)) = wanted.position {
-            let _ = window.set_position(PhysicalPosition::new(x, y));
+            let _ = if IN_POINTS {
+                window.set_position(LogicalPosition::new(x, y))
+            } else {
+                window.set_position(PhysicalPosition::new(x, y))
+            };
         }
         let _ = window.set_size(LogicalSize::new(wanted.width, wanted.height));
         if wanted.maximized {
@@ -225,7 +247,7 @@ fn now(window: &Window) -> Option<Now> {
         .load(Ordering::Relaxed)
         .then(|| window.outer_position().ok())
         .flatten()
-        .map(|PhysicalPosition { x, y }| (x, y));
+        .map(|place| if IN_POINTS { place.to_logical::<i32>(scale).into() } else { place.into() });
     Some(Now {
         size: (size.width.round() as u32, size.height.round() as u32),
         position,
@@ -363,6 +385,23 @@ mod tests {
         assert_eq!(at(-990, 100), Some((-840, 100)));
         assert_eq!(at(300, -50), Some((300, 0)), "the title bar is not above the screen");
         assert_eq!(at(-8, 0), Some((-8, 0)), "Windows counts an unseen border");
+    }
+
+    /// As tao gives them on macOS, with a plain screen as the main one and a
+    /// laptop's at twice the scale to its right, which starts at 1920 points.
+    #[test]
+    fn on_macos_places_are_in_points() {
+        let screens = [
+            Screen::new((0, 0), (1920, 1080), 1.0, true),
+            Screen::new((3840, 0), (2880, 1800), 2.0, true),
+        ];
+        assert_eq!(screens[1], Screen { x: 1920, y: 0, width: 1440, height: 900, scale: 1.0 });
+        let on_the_laptop = kept(900, 700, Some((2000, 100)));
+        assert_eq!(fit(on_the_laptop, &screens), on_the_laptop);
+        assert_eq!(fit(on_the_laptop, &screens[..1]).position, None);
+        assert_eq!(fit(kept(3000, 2000, Some((2000, 100))), &screens).width, 1440);
+        // Elsewhere a screen's own pixels are kept.
+        assert_eq!(Screen::new((3840, 0), (2880, 1800), 2.0, false), Screen { x: 3840, y: 0, width: 2880, height: 1800, scale: 2.0 });
     }
 
     #[test]

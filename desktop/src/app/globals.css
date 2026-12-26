@@ -556,6 +556,35 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   border-bottom-color: currentColor !important;
 }
 
+/* A spoiler, ||text||: covered until it is clicked (issue 158). The text keeps
+   its place under the cover, so nothing moves when it is shown. */
+.md-spoiler {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  padding: 0.05em 0.2em;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background 0.15s;
+}
+
+.md-spoiler:not(.md-spoiler-shown) {
+  background: color-mix(in srgb, var(--text-primary) 34%, var(--bg-primary));
+  cursor: pointer;
+}
+
+.md-spoiler:not(.md-spoiler-shown):hover {
+  background: color-mix(in srgb, var(--text-primary) 42%, var(--bg-primary));
+}
+
+.md-spoiler:not(.md-spoiler-shown) > .md-spoiler-text {
+  opacity: 0;
+}
+
+.md-underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .hl-dot {
   display: inline-block;
   flex: 0 0 auto;

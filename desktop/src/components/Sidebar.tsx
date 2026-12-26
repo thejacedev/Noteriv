@@ -1,5 +1,6 @@
 "use client";
 
+import { nameKey } from "@/lib/name-key";
 import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
 import { childPath, copyNameOf, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
@@ -964,12 +965,12 @@ export default function Sidebar({
     const folder = parentFolderOf(entry.path);
     let names: Set<string>;
     try {
-      names = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
+      names = new Set((await window.electronAPI.readDir(folder)).map((e) => nameKey(e.name)));
     } catch {
       onStatusNote?.(`"${entry.name}" could not be copied: its folder could not be read.`);
       return;
     }
-    const copyPath = childPath(folder, copyNameOf(entry.name, (name) => names.has(name.toLowerCase())));
+    const copyPath = childPath(folder, copyNameOf(entry.name, (name) => names.has(nameKey(name))));
     if (!(await window.electronAPI.copyFile(entry.path, copyPath))) {
       onStatusNote?.(`"${entry.name}" could not be copied.`);
       return;

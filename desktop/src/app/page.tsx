@@ -33,6 +33,7 @@ import NotePropertiesPanel from "@/components/NotePropertiesPanel";
 import WorkspacesModal from "@/components/WorkspacesModal";
 import BaseView from "@/components/BaseView";
 import { addText, fileNameFromTitle, freeNoteName, headingLine, linkWriteQuestion, type AppRequest } from "@/lib/app-requests";
+import { nameKey } from "@/lib/name-key";
 import { fromVaultRelative, toVaultRelative } from "@/lib/vault-paths";
 import { recentFiles, rememberFile, renameRecentFiles } from "@/lib/recent-files";
 import { ancestorFoldersOf, childPath, fileNameOf, isInsideFolder, listedPath, listedPaths, noteTitleOf, parentFolderOf, pathAfterRename, siblingPath } from "@/lib/file-path";
@@ -147,6 +148,9 @@ import {
 } from "@/lib/vault-sync-settings";
 import { vaultRelative } from "@/lib/vault-links";
 import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
+import { pickVaultUniqueNotes, vaultUniqueNotesFrom, type VaultUniqueNotes } from "@/lib/vault-unique-notes";
+import { takeSpoilerClicks } from "@/lib/spoiler-clicks";
+import { extraMarks } from "@/lib/extra-marks";
 import { addConflicts, conflictsFor, dismissConflicts, removeConflictCopy, splitPath, type SyncConflict } from "@/lib/sync-conflicts";
 import SyncConflictNotice from "@/components/SyncConflictNotice";
 import {
@@ -172,7 +176,7 @@ import {
 } from "@/lib/bookmarks";
 import { getRandomNote } from "@/lib/random-note";
 import { exportToPDF } from "@/lib/pdf-export";
-import { saveSnapshot } from "@/lib/file-recovery";
+import { noteAutosaved, saveSnapshot, snapshotBeforeAutosave, snapshotBeforeRestore } from "@/lib/file-recovery";
 import { PluginHost, type PluginInstance, type PluginCommand, type StatusBarItem, type SidebarPanel, type SettingsTab } from "@/lib/plugin-api";
 import PluginSidebarPanel, { PluginPanelIcon } from "@/components/PluginSidebarPanel";
 import { applyThemeById } from "@/lib/theme-utils";
@@ -281,6 +285,14 @@ async function writeTabGuarded(tab: TabState, content: string) {
   return { ...result, written };
 }
 
+/** Puts aside what autosave is about to write over, as a save does. A note is not left unsaved because that failed. */
+async function keepBeforeAutosave(vault: { path: string } | null, tab: TabState): Promise<void> {
+  if (!vault || !inVault(vault, tab.filePath)) return;
+  try {
+    await snapshotBeforeAutosave(vault.path, tab.filePath, tab.savedContent);
+  } catch {}
+}
+
 /** Write a note's text over whatever its file holds: asked for by name, or after the user said so. */
 async function writeNote(filePath: string, written: string): Promise<boolean> {
   const done = await window.electronAPI.writeFile(filePath, written);
@@ -384,6 +396,9 @@ export default function Page() {
       stop();
     };
   }, []);
+
+  // A covered spoiler takes the click on it, in every kind of window (issue 158).
+  useEffect(() => takeSpoilerClicks(window), []);
 
   if (popout === undefined) return null;
   return popout ? <PopoutNote initialPath={popout} /> : <Home />;
@@ -683,14 +698,20 @@ function Home() {
   // the open vault's sync settings in it, and "no sync" until those are read.
   // See `vault-sync-settings.ts`.
   const [appSettings, setSettings] = useState<AppSettings>({ ...DEFAULT_SETTINGS });
-  // The open vault's own theme is read with them, at the same time (issue 94).
-  const [vaultSync, setVaultSync] = useState<{ vaultId: string; sync: VaultSyncSettings; theme: VaultThemeSettings } | null>(null);
+  // The open vault's own theme (issue 94) and unique note settings (issue 160)
+  // are read with them, at the same time.
+  const [vaultSync, setVaultSync] = useState<{
+    vaultId: string;
+    sync: VaultSyncSettings;
+    theme: VaultThemeSettings;
+    unique: VaultUniqueNotes;
+  } | null>(null);
   const activeVaultId = activeVault?.id ?? null;
   // The vault whose sync settings are the ones in `settings`, when there is one.
   const syncVaultId = vaultSync && vaultSync.vaultId === activeVaultId ? activeVaultId : null;
   const settings = useMemo(() => {
     const own = vaultSync && vaultSync.vaultId === activeVaultId ? vaultSync : null;
-    return withVaultTheme(withVaultSync(appSettings, own?.sync ?? null), own?.theme ?? null);
+    return { ...withVaultTheme(withVaultSync(appSettings, own?.sync ?? null), own?.theme ?? null), ...own?.unique };
   }, [appSettings, vaultSync, activeVaultId]);
   const usingSelfHost = settings.extraSyncProvider === "selfhost";
   const selfHostStatus = activeVaultId ? selfHostRuns[activeVaultId] : undefined;
@@ -826,6 +847,7 @@ function Home() {
             vaultId: activeVaultId,
             sync: vaultSyncFrom(stored, activeVaultId),
             theme: vaultThemeFrom(stored, activeVaultId),
+            unique: vaultUniqueNotesFrom(stored, activeVaultId),
           });
         }
       })
@@ -1352,8 +1374,10 @@ function Home() {
       for (const tab of tabs) {
         if (isTabDirty(tab) && !tab.externalConflict) {
           const content = stampedForSave(tab, tab.content, settings.dateProperties, when, activeVault);
+          await keepBeforeAutosave(activeVault, tab);
           const result = await writeTabGuarded(tab, content);
           if (result.status === "written") {
+            noteAutosaved(tab.filePath, result.written);
             if (content !== tab.content) showModifiedStamp(tab.filePath, when);
             setTabs((prev) =>
               prev.map((t) =>
@@ -1388,8 +1412,10 @@ function Home() {
       if (!window.electronAPI) return;
       for (const tab of tabs) {
         if (isTabDirty(tab) && !tab.externalConflict && (isBoardFile(tab.filePath) || isBoardContent(tab.content))) {
+          await keepBeforeAutosave(activeVault, tab);
           const result = await writeTabGuarded(tab, tab.content);
           if (result.status === "written") {
+            noteAutosaved(tab.filePath, result.written);
             setTabs((prev) =>
               prev.map((t) =>
                 t.filePath === tab.filePath
@@ -1411,7 +1437,7 @@ function Home() {
       }
     }, 5000);
     return () => clearInterval(interval);
-  }, [appState, showKnowledgeIngest, tabs]);
+  }, [appState, showKnowledgeIngest, tabs, activeVault]);
 
   // ============================================================
   // Vault file watcher — react to external changes (e.g. MCP server)
@@ -1627,8 +1653,16 @@ function Home() {
       const written = textForDisk(tab, content);
       if (tab.externalConflict) {
         const overwrite = await confirmOverwrite(tab);
-        if (!overwrite || !await writeNote(tab.filePath, written)) return false;
+        if (!overwrite) return false;
+        if (activeVault && inVault(activeVault, tab.filePath)) {
+          try {
+            const before = await window.electronAPI.readFile(tab.filePath);
+            if (before !== null) await saveSnapshot(activeVault.path, tab.filePath, before);
+          } catch {}
+        }
+        if (!await writeNote(tab.filePath, written)) return false;
       } else {
+        await keepBeforeAutosave(activeVault, tab);
         const result = await writeTabGuarded(tab, content);
         if (result.status !== "written") {
           if (result.status === "conflict") {
@@ -1639,6 +1673,7 @@ function Home() {
           return false;
         }
       }
+      noteAutosaved(tab.filePath, written);
       if (content !== tab.content) showModifiedStamp(tab.filePath, when);
       savedContents.set(tab.filePath, written);
     }
@@ -2495,7 +2530,8 @@ function Home() {
   const applyTextEdit = useCallback((next: string) => {
     const view = shownMode === "view" ? null : editorViewRef.current;
     const current = view?.state.doc.toString();
-    if (!view || current !== contentRef.current || current === undefined) {
+    // An editor that is gone takes a change and passes it on to nobody.
+    if (!view || !view.dom.isConnected || current !== contentRef.current || current === undefined) {
       handleContentChange(next);
       return;
     }
@@ -2505,6 +2541,22 @@ function Home() {
   useEffect(() => {
     applyTextEditRef.current = applyTextEdit;
   }, [applyTextEdit]);
+
+  // Put an older version in the note's place. The text that was there goes to
+  // the list of versions first: autosave writes over it within seconds, and
+  // undo is gone once another tab is opened.
+  const restoreText = useCallback(async (next: string) => {
+    if (!currentTab || currentTab.kind) return;
+    const path = currentTab.filePath;
+    if (activeVault && inVault(activeVault, path)) {
+      const shown = isTabDirty(currentTab) ? textForDisk(currentTab, currentTab.content) : currentTab.savedContent;
+      try {
+        await snapshotBeforeRestore(activeVault.path, path, currentTab.savedContent, shown);
+      } catch {}
+      if (activeTabRef.current !== path) return;
+    }
+    applyTextEdit(next);
+  }, [currentTab, activeVault, applyTextEdit]);
 
   // Turn the open note's text around: its `direction` property says which way it runs (issue 145).
   const toggleTextDirection = useCallback(() => {
@@ -2979,8 +3031,8 @@ function Home() {
     if (placement.how === "cancel") return;
     const folder = place?.folder ?? newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
-    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
-    const name = pickName((candidate) => existing.has(`${candidate}.md`.toLowerCase()));
+    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => nameKey(e.name)));
+    const name = pickName((candidate) => existing.has(nameKey(`${candidate}.md`)));
     const filePath = childPath(folder, `${name}.md`);
     let text = "";
     if (place?.template) {
@@ -3067,9 +3119,9 @@ function Home() {
     // The reader is shown over the open note, so "beside the open note" is beside that one.
     const folder = newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
-    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
+    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => nameKey(e.name)));
     // A title is not always fit to be a file name.
-    const name = freeNoteName(`${fileNameFromTitle(title, untitled)}.md`, (candidate) => existing.has(candidate.toLowerCase()));
+    const name = freeNoteName(`${fileNameFromTitle(title, untitled)}.md`, (candidate) => existing.has(nameKey(candidate)));
     const filePath = childPath(folder, name);
     if (!await window.electronAPI.writeFile(filePath, newNoteText(filePath, markdown, settings.dateProperties))) return null;
     invalidateVaultIndex();
@@ -3116,7 +3168,7 @@ function Home() {
     if (!window.electronAPI || !activeVault) return;
     const folder = newNoteFolder(activeVault.path, settings.newNoteLocation, settings.newNoteFolder, activeTab);
     await window.electronAPI.createDir(folder);
-    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
+    const existing = new Set((await window.electronAPI.readDir(folder)).map((e) => nameKey(e.name)));
     let name = "Untitled";
     for (let counter = 2; existing.has(`${name}.base`.toLowerCase()); counter++) name = `Untitled ${counter}`;
     const filePath = childPath(folder, `${name}.base`);
@@ -3126,27 +3178,35 @@ function Home() {
     setSidebarRefresh((k) => k + 1);
   }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder]);
 
+  // A vault's folder and template for unique notes (issue 160). Right after a
+  // switch the ones in hand are still the last vault's, so they are read.
+  const ownUniqueNotes = vaultSync?.vaultId === activeVaultId ? vaultSync?.unique : undefined;
+  const uniqueNotesOf = useCallback(async (vaultId: string | undefined): Promise<VaultUniqueNotes> => {
+    if (ownUniqueNotes && vaultId === activeVaultId) return ownUniqueNotes;
+    return vaultUniqueNotesFrom(await window.electronAPI.loadSettings(), vaultId);
+  }, [ownUniqueNotes, activeVaultId]);
+
   // A note named by the time: a Zettelkasten-style id. The settings say how
   // the name is written, which folder it goes in and what text it starts with.
-  const handleUniqueNote = useCallback(() => {
+  const handleUniqueNote = useCallback(async () => {
     if (!activeVault) return;
+    const own = await uniqueNotesOf(activeVault.id);
     return createNote((taken) => nextUniqueName(new Date(), settings.uniqueNoteFormat, taken), {
       folder: uniqueNoteFolder(
         activeVault.path,
-        settings.uniqueNoteFolder,
+        own.uniqueNoteFolder,
         settings.newNoteLocation,
         settings.newNoteFolder,
         activeTab
       ),
-      template: templatePath(activeVault.path, settings.uniqueNoteTemplate),
+      template: templatePath(activeVault.path, own.uniqueNoteTemplate),
     });
   }, [
     createNote,
+    uniqueNotesOf,
     activeVault,
     activeTab,
     settings.uniqueNoteFormat,
-    settings.uniqueNoteFolder,
-    settings.uniqueNoteTemplate,
     settings.newNoteLocation,
     settings.newNoteFolder,
   ]);
@@ -3772,7 +3832,7 @@ function Home() {
     if (!vaultPath) return;
     const namesIn = async (folder: string) => {
       try {
-        return new Set((await api.readDir(folder)).map((e) => e.name.toLowerCase()));
+        return new Set((await api.readDir(folder)).map((e) => nameKey(e.name)));
       } catch {
         return new Set<string>();
       }
@@ -3782,16 +3842,17 @@ function Home() {
     // the open note" needs that note to be in the vault the request is for.
     const beside = activeVault?.path === vaultPath ? activeTab : null;
     const unique = request.action === "unique";
+    const own = await uniqueNotesOf(vaults.find((v) => v.path === vaultPath)?.id);
     const folder = unique
-      ? uniqueNoteFolder(vaultPath, settings.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, beside)
+      ? uniqueNoteFolder(vaultPath, own.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, beside)
       : newNoteFolder(vaultPath, settings.newNoteLocation, settings.newNoteFolder, beside);
     const inFolder = toVaultRelative(folder, vaultPath);
     if (!relative) {
       const existing = await namesIn(folder);
       const base =
         unique
-          ? nextUniqueName(new Date(), settings.uniqueNoteFormat, (name) => existing.has(`${name}.md`.toLowerCase()))
-          : freeNoteName("Untitled.md", (name) => existing.has(name.toLowerCase())).replace(/\.md$/, "");
+          ? nextUniqueName(new Date(), settings.uniqueNoteFormat, (name) => existing.has(nameKey(`${name}.md`)))
+          : freeNoteName("Untitled.md", (name) => existing.has(nameKey(name))).replace(/\.md$/, "");
       relative = `${inFolder ? `${inFolder}/` : ""}${base}.md`;
     } else if (!relative.includes("/") && inFolder) {
       relative = `${inFolder}/${relative}`;
@@ -3805,7 +3866,7 @@ function Home() {
     let text = request.content ?? "";
     if (unique && !text) {
       // A unique note that is asked for without text starts with its template, as one made in the app does.
-      const from = templatePath(vaultPath, settings.uniqueNoteTemplate);
+      const from = templatePath(vaultPath, own.uniqueNoteTemplate);
       const template = from ? await api.readFile(from) : null;
       if (template) text = fillTemplate(template, noteTitleOf(full));
     }
@@ -3820,7 +3881,7 @@ function Home() {
       if (existingText !== null && mode === "create") {
         // Creating never replaces: the new note takes the next free name.
         const taken = await namesIn(parentFolderOf(full));
-        full = siblingPath(full, freeNoteName(fileNameOf(full), (name) => taken.has(name.toLowerCase())));
+        full = siblingPath(full, freeNoteName(fileNameOf(full), (name) => taken.has(nameKey(name))));
       }
       // A note that did not exist before is a new note.
       isNew = existingText === null || mode === "create";
@@ -3845,7 +3906,7 @@ function Home() {
       if (isNew) placeCursorInNewNote(target, next);
       void openFile(target, { newNote: isNew });
     }
-  }, [activeVault, activeTab, handleSwitchVault, openFolderAsVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, settings.uniqueNoteFolder, settings.uniqueNoteFormat, settings.uniqueNoteTemplate, settings.dateProperties, placeCursorInNewNote, tabs]);
+  }, [activeVault, activeTab, handleSwitchVault, openFolderAsVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, uniqueNotesOf, vaults, settings.uniqueNoteFormat, settings.dateProperties, placeCursorInNewNote, tabs]);
   useEffect(() => {
     handleAppRequestRef.current = handleAppRequest;
   }, [handleAppRequest]);
@@ -3951,6 +4012,16 @@ function Home() {
       toggleItalic: () => { if (typedIn) wrapSelection(typedIn, "*", "*"); },
       toggleCode: () => { if (typedIn) wrapSelection(typedIn, "`", "`"); },
       toggleStrikethrough: () => { if (typedIn) wrapSelection(typedIn, "~~", "~~"); },
+      // `++` is only an underline while that is turned on. `<u>` always is.
+      toggleUnderline: () => {
+        if (!typedIn) return;
+        if (extraMarks().underline) wrapSelection(typedIn, "++", "++");
+        else wrapSelection(typedIn, "<u>", "</u>");
+      },
+      toggleSpoiler: () => {
+        if (!extraMarks().spoilers) showStatusNote("Spoilers are off. Turn them on in Settings > Editor.");
+        else if (typedIn) wrapSelection(typedIn, "||", "||");
+      },
       toggleHighlight: () => { if (typedIn) toggleHighlight(typedIn); },
       highlightColor: () => { if (typedIn) showHighlightPaletteAtCursor(typedIn); },
       insertLink: () => { if (typedIn?.dom.isConnected) openLinkDialog(typedIn); },
@@ -4105,7 +4176,14 @@ function Home() {
     // The sync settings in it are the open vault's, and are kept as that
     // vault's. When they were nobody's, they are not kept at all.
     const syncVault = syncVaultIdRef.current;
-    if (syncVault) setVaultSync({ vaultId: syncVault, sync: pickVaultSync(newSettings), theme: pickVaultTheme(newSettings) });
+    if (syncVault) {
+      setVaultSync({
+        vaultId: syncVault,
+        sync: pickVaultSync(newSettings),
+        theme: pickVaultTheme(newSettings),
+        unique: pickVaultUniqueNotes(newSettings),
+      });
+    }
     applySettings(newSettings);
     // Apply theme if changed
     void applyThemeById(themeToShow(newSettings, systemScheme()), activeVault?.path);
@@ -4645,7 +4723,7 @@ function Home() {
                     ? { notice: "Versions are kept of the files in the vault only." }
                     : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
             }
-            onRestore={applyTextEdit}
+            onRestore={restoreText}
             onClose={() => setShowVersionHistory(false)}
           />
         )}
@@ -4996,7 +5074,7 @@ function Home() {
           vaultPath={activeVault.path}
           currentFile={currentTab.filePath}
           currentContent={content}
-          onRestore={(restored) => { handleContentChange(restored); setShowFileRecovery(false); }}
+          onRestore={(restored) => { void restoreText(restored); setShowFileRecovery(false); }}
           onClose={() => setShowFileRecovery(false)}
         />
       )}
@@ -5136,7 +5214,7 @@ function Home() {
           filePath={currentTab.filePath}
           vaultPath={activeVault.path}
           currentContent={content}
-          onRestore={(restored) => { handleContentChange(restored); setShowNoteHistory(false); }}
+          onRestore={(restored) => { void restoreText(restored); setShowNoteHistory(false); }}
           onClose={() => setShowNoteHistory(false)}
         />
       )}
@@ -5147,7 +5225,7 @@ function Home() {
           filePath={currentTab.filePath}
           vaultPath={activeVault.path}
           currentContent={content}
-          onRestore={(restored) => { handleContentChange(restored); setShowTimeScrubber(false); }}
+          onRestore={(restored) => { void restoreText(restored); setShowTimeScrubber(false); }}
           onClose={() => setShowTimeScrubber(false)}
         />
       )}

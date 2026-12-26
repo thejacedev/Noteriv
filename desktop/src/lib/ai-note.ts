@@ -60,8 +60,24 @@ function withoutHtml(line: string): string {
   });
 }
 
-/** Pictures and players that are not in the vault, as links to them. Runs over whole text: one can go on over a line's end. */
+/** How often one picture can be written in another before none in that text is left a picture. */
+const ROUNDS = 20;
+
+/**
+ * Pictures and players that are not in the vault, as links to them. Runs over
+ * whole text: one can go on over a line's end. What is left of a picture can
+ * be a picture with what stood before it, so this is done until none is left.
+ */
 function withoutPictures(text: string): string {
+  for (let round = 0; round < ROUNDS; round++) {
+    const next = withoutOutermostPictures(text);
+    if (next === text) return text;
+    text = next;
+  }
+  return text.replace(/!+(?=\[)/g, "");
+}
+
+function withoutOutermostPictures(text: string): string {
   return text
     // A picture that is a link itself leaves that link, with the picture's words.
     .replace(/\[!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))*)\)\]\(((?:[^()]|\([^()]*\))*)\)/g, (all, alt: string, url: string, to: string) =>
@@ -80,6 +96,12 @@ export function answerAsNote(answer: string): string {
   const lines = answer.replace(/\r\n?/g, "\n").split("\n");
   // Code as the editor sees it: from one line that begins with ``` to the next.
   const fences = lines.flatMap((line, i) => (line.trimStart().startsWith("```") ? [i] : []));
+  if (fences.length % 2 === 1) {
+    // The answer was stopped, or came to its end, inside code: that code ends here.
+    while (lines[lines.length - 1].trim() === "") lines.pop();
+    lines.push(lines[fences[fences.length - 1]].match(/^\s*`{3,}/)![0]);
+    fences.push(lines.length - 1);
+  }
   // A page and a PDF take only fences at the start of a line, and end one at
   // a mark as long as the first. Where they and the editor would not agree,
   // a picture is not in code. Neither is it when a comment could hide a fence.

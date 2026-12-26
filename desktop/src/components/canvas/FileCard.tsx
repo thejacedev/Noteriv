@@ -14,6 +14,7 @@ import {
 import { extractEmbedSection, truncateEmbed } from "@/lib/embed-utils";
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
 import { defaultDirection, noteDirection, onDefaultDirectionChange } from "@/lib/text-direction";
+import { extraMarks, onExtraMarksChange } from "@/lib/extra-marks";
 import { sizeInWords } from "@/lib/media-files";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { extractHeadings } from "@/lib/toc-utils";
@@ -92,9 +93,9 @@ function noteHtml(markdown: string, vaultPath: string): string {
   return sanitizeHtml(html);
 }
 
-/** True for a press inside a sound or video player of a note. */
+/** True for a press on a covered spoiler, or inside a sound or video player of a note. */
 function onPlayer(target: EventTarget): boolean {
-  return target instanceof Element && target.closest(".md-media, video, audio") !== null;
+  return target instanceof Element && target.closest(".md-media, video, audio, .md-spoiler:not(.md-spoiler-shown)") !== null;
 }
 
 function NoteBody({
@@ -111,7 +112,10 @@ function NoteBody({
     () => (typeof text === "string" ? extractEmbedSection(text, anchor) : null),
     [text, anchor]
   );
-  const html = useMemo(() => (section ? noteHtml(section, vaultPath) : ""), [section, vaultPath]);
+  // Drawn again when spoilers or underline are switched on or off.
+  const marks = useSyncExternalStore(onExtraMarksChange, extraMarks, extraMarks);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const html = useMemo(() => (section ? noteHtml(section, vaultPath) : ""), [section, vaultPath, marks]);
   const body = useRef<HTMLDivElement | null>(null);
   const fallback = useSyncExternalStore(onDefaultDirectionChange, defaultDirection, () => "ltr" as const);
 

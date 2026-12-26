@@ -52,6 +52,8 @@ export type HotkeyAction =
   | "toggleItalic"
   | "toggleCode"
   | "toggleStrikethrough"
+  | "toggleUnderline"
+  | "toggleSpoiler"
   | "toggleHighlight"
   | "highlightColor"
   | "insertLink"
@@ -182,6 +184,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "toggleItalic", label: "Italic", keys: "Ctrl+I", category: "Formatting" },
   { action: "toggleCode", label: "Inline Code", keys: "Ctrl+`", category: "Formatting" },
   { action: "toggleStrikethrough", label: "Strikethrough", keys: "", category: "Formatting" },
+  { action: "toggleUnderline", label: "Underline", keys: "", category: "Formatting" },
+  { action: "toggleSpoiler", label: "Spoiler", keys: "", category: "Formatting" },
   { action: "toggleHighlight", label: "Highlight", keys: "", category: "Formatting" },
   { action: "highlightColor", label: "Highlight Color", keys: "", category: "Formatting" },
   { action: "insertLink", label: "Insert Link", keys: "Ctrl+K", category: "Formatting" },

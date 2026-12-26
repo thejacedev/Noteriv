@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCodeBlockProcessor } from "../markdown-code-block-registry";
-import { PluginHost, PluginManager, type EditorState, type PluginAPI } from "../plugin-api";
+import packageInfo from "../../../package.json";
+import { needsLaterApp, PluginHost, PluginManager, type EditorState, type PluginAPI } from "../plugin-api";
 
 /** The files on disk, by full path. */
 let files: Map<string, string>;
@@ -317,5 +318,50 @@ describe("what plugins are told", () => {
     const { host, notices } = makeHost();
     await host.openVault("/A");
     expect(notices).toEqual([["hello", undefined], ["bye", 5000]]);
+  });
+});
+
+describe("the version of the app", () => {
+  const needs = (vault: string, id: string, minAppVersion: unknown) =>
+    files.set(`${vault}/.noteriv/plugins/${id}/manifest.json`, JSON.stringify({ id, name: `The ${id}`, version: "1", main: "main.js", minAppVersion }));
+
+  it("is told to plugins as it is", async () => {
+    plugin("/A", "asks", "exports.onLoad = (api) => log.push(api.app.version);");
+    const { host } = makeHost();
+    await host.openVault("/A");
+    expect(log).toEqual([packageInfo.version]);
+  });
+
+  it("keeps a plugin that needs a later one from starting, and says why", async () => {
+    plugin("/A", "later", "exports.onLoad = () => log.push('later');");
+    plugin("/A", "fine", "exports.onLoad = () => log.push('fine');");
+    needs("/A", "later", "99.1");
+    needs("/A", "fine", "1.0.0");
+    const { host } = makeHost();
+    await host.openVault("/A");
+    expect(log).toEqual(["fine"]);
+    const refused = host.manager!.getPlugins().find((p) => p.manifest.id === "later")!;
+    expect(refused).toMatchObject({ loaded: false, manifest: { name: "The later" } });
+    expect(refused.error).toBe(`Needs Noteriv 99.1 or later. This is ${packageInfo.version}.`);
+  });
+
+  it("is compared number by number", () => {
+    expect(needsLaterApp("4.10", "4.9.3")).toBe(true);
+    expect(needsLaterApp("4.8.0", "4.8.0")).toBe(false);
+    expect(needsLaterApp("4.8", "4.8.0")).toBe(false);
+    expect(needsLaterApp("v5", "4.8.0")).toBe(true);
+    expect(needsLaterApp("4.7.9", "4.8.0")).toBe(false);
+    for (const odd of [undefined, null, 5, "", "soon"]) expect(needsLaterApp(odd, "4.8.0")).toBe(false);
+  });
+});
+
+describe("api.editor", () => {
+  it("puts text in the note by either name", async () => {
+    plugin("/A", "types", "exports.onLoad = (api) => { api.editor.insertAtCursor('a'); api.editor.insertText('b'); };");
+    const { host } = makeHost();
+    const typed: string[] = [];
+    editor.insertAtCursor = (text) => { typed.push(text); };
+    await host.openVault("/A");
+    expect(typed).toEqual(["a", "b"]);
   });
 });

@@ -54,6 +54,16 @@ export function linkInLine(line: string, column: number): LinkAtCursor | null {
   return null;
 }
 
+/**
+ * A key as the character it types. On Windows AltGr is Ctrl and Alt at once,
+ * and many keyboards need it for `{`, `[`, `@` and `~`, which are commands.
+ */
+export function typedWithAltGr(event: KeyboardEvent): KeyboardEvent {
+  if (!event.ctrlKey || !event.altKey || event.key.length !== 1 || !event.getModifierState?.("AltGraph")) return event;
+  const { key, code, shiftKey, metaKey } = event;
+  return { key, code, shiftKey, metaKey, ctrlKey: false, altKey: false } as KeyboardEvent;
+}
+
 /** What each editor's visits to Insert mode were, for `u` and `Ctrl+R`. */
 const insertVisits = new WeakMap<EditorView, InsertVisits>();
 
@@ -70,6 +80,9 @@ function connect({ Vim, CodeMirror }: VimPackage) {
     for (let left = Math.min(steps, redoDepth(state)); left > 0; left--) redo(cm);
   };
 
+
+  const nameOf = Vim.vimKeyFromEvent;
+  Vim.vimKeyFromEvent = (event, state) => nameOf(typedWithAltGr(event), state);
 
   // A command is run after its prompt is gone and the editor has the focus back.
   const later = (run: () => void) => {
@@ -105,7 +118,8 @@ function connect({ Vim, CodeMirror }: VimPackage) {
       if (!text || !cm.cm6.dom.isConnected) return;
       // Text from elsewhere is whole lines when it ends with one.
       const own = text === register.toString();
-      paste(cm, args, vimState, text, own ? register : { linewise: text.endsWith("\n"), blockwise: false });
+      // The command it belongs to is over: without an operation of its own it would be undone together with what came before.
+      cm.operation(() => paste(cm, args, vimState, text, own ? register : { linewise: text.endsWith("\n"), blockwise: false }));
     });
   });
 }

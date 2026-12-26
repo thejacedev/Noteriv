@@ -2,6 +2,7 @@ import { Decoration, WidgetType, EditorView } from "@codemirror/view";
 import { RenderedMarkdownWidget } from "../widget";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { splitCells } from "@/lib/table-row";
+import { startsWithSpoiler } from "@/lib/extra-marks";
 import { cellHtml } from "../line-decorations";
 import { unloadPlayers } from "./media-player";
 import type { BlockRenderer, BlockContext, InlineContext, InlineRenderer } from "../types";
@@ -115,11 +116,30 @@ class TableRowWidget extends WidgetType {
   }
 }
 
+/**
+ * Whether a line is one of a table's: the table's rule, `|---|`, is right
+ * under it, or somewhere above it with nothing but rows between.
+ */
+export function standsInTable(lineAt: (n: number) => string | null, n: number): boolean {
+  if (separatorRegex.test(lineAt(n + 1) ?? "")) return true;
+  for (let i = n - 1; ; i--) {
+    const above = lineAt(i);
+    if (above === null || !tableRowRegex.test(above)) return false;
+    if (separatorRegex.test(above)) return true;
+  }
+}
+
 export const tableRenderer: BlockRenderer = {
   name: "tables",
   process(ctx: BlockContext, inline: InlineContext = { notePath: "" }): boolean {
     const match = ctx.text.match(tableRowRegex);
     if (!match) return false;
+
+    // `||hidden||` is a line with a spoiler, unless it stands in a table (issue 158).
+    if (startsWithSpoiler(ctx.text)) {
+      const doc = ctx.state?.doc;
+      if (!doc || !standsInTable((n) => (n >= 1 && n <= doc.lines ? doc.line(n).text : null), ctx.lineNumber)) return false;
+    }
 
     // Separator rows (|---|---|)
     if (separatorRegex.test(ctx.text)) {

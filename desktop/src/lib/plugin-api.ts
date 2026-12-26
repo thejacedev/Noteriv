@@ -3,6 +3,7 @@
 // Each plugin has a manifest.json and a main.js entry file.
 // Plugin config (enabled/disabled) stored in {vaultPath}/.noteriv/plugin-config.json
 
+import packageInfo from "../../package.json";
 import {
   registerCodeBlockProcessor,
   unregisterCodeBlockProcessor,
@@ -68,6 +69,8 @@ export interface PluginAPI {
     getContent: () => string | null;
     setContent: (content: string) => void;
     insertAtCursor: (text: string) => void;
+    /** The same as `insertAtCursor`, by the name some plugins look for. */
+    insertText: (text: string) => void;
     getSelection: () => string;
     replaceSelection: (text: string) => void;
     getCursorPosition: () => { line: number; ch: number };
@@ -150,7 +153,21 @@ interface PluginReach {
   files: boolean;
 }
 
-const APP_VERSION = "1.3.0";
+const APP_VERSION: string = packageInfo.version;
+
+/** Whether a version such as "4.8" or "v5.0.0" is later than this app's. What is no version is not. */
+export function needsLaterApp(minimum: unknown, app: string = APP_VERSION): boolean {
+  const parts = (version: string) => /^v?(\d+(?:\.\d+)*)/.exec(version.trim())?.[1].split(".").map(Number);
+  const wanted = typeof minimum === "string" ? parts(minimum) : undefined;
+  const have = parts(app);
+  if (!wanted || !have) return false;
+  for (let i = 0; i < Math.max(wanted.length, have.length); i++) {
+    const difference = (wanted[i] ?? 0) - (have[i] ?? 0);
+    if (difference !== 0) return difference > 0;
+  }
+  return false;
+}
+
 const PLUGINS_DIR = ".noteriv/plugins";
 const CONFIG_FILE = ".noteriv/plugin-config.json";
 
@@ -291,6 +308,7 @@ export class PluginManager {
     const pluginDir = `${this.vaultPath}/${PLUGINS_DIR}/${id}`;
     const ask = this.ask(id);
     const outdated = () => this.closed || this.asked.get(id) !== ask;
+    let read: PluginManifest | null = null;
 
     try {
       // Read manifest
@@ -300,6 +318,10 @@ export class PluginManager {
       }
       const manifest: PluginManifest = JSON.parse(manifestRaw);
       manifest.id = id;
+      read = manifest;
+      if (needsLaterApp(manifest.minAppVersion)) {
+        throw new Error(`Needs Noteriv ${manifest.minAppVersion} or later. This is ${APP_VERSION}.`);
+      }
 
       // Read main JS file
       const mainPath = `${pluginDir}/${manifest.main}`;
@@ -358,7 +380,7 @@ export class PluginManager {
       if (outdated()) return;
       // Store a failed instance with the error
       const existing = this.plugins.get(id);
-      const manifest = existing?.manifest || {
+      const manifest = read ?? existing?.manifest ?? {
         id,
         name: id,
         version: "0.0.0",
@@ -642,6 +664,10 @@ export class PluginManager {
           state?.setContent(content);
         },
         insertAtCursor: (text: string) => {
+          const state = editorState();
+          state?.insertAtCursor(text);
+        },
+        insertText: (text: string) => {
           const state = editorState();
           state?.insertAtCursor(text);
         },

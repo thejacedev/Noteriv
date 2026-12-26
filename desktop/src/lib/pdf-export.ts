@@ -175,6 +175,15 @@ const PRINT_STYLES = `
     color: #9ca3af;
   }
 
+  /* Paper cannot be clicked: a spoiler is printed as text, on gray. */
+  .md-spoiler {
+    background: #e5e7eb;
+    padding: 0.05em 0.15em;
+    border-radius: 2px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   mark {
     background: #fde68a;
     color: inherit;

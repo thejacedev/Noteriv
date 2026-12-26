@@ -9,6 +9,7 @@
  * conversations are kept on this computer, outside the vault, so that no
  * sync carries them.
  */
+import { withoutExtraMarks } from "./extra-marks";
 import { markdownToHTML, MEDIA_ELEMENT } from "./markdown-to-html";
 
 export type AiProviderId = "gemini" | "groq" | "openrouter" | "cloudflare";
@@ -112,7 +113,7 @@ export function withoutThinking(text: string): string {
  * it is clicked. The caller still runs this through `sanitizeAnswer`.
  */
 export function answerHtml(text: string): string {
-  return markdownToHTML(text)
+  return withoutExtraMarks(() => markdownToHTML(text))
     .replace(/<img src="([^"]*)" alt="([^"]*)">/g, (_all, url: string, alt: string) => `<a href="${url}">${alt || url}</a>`)
     .replace(MEDIA_ELEMENT, (_all, _kind, url: string, label: string) => `<a href="${url}">${label || url}</a>`)
     // A query is shown, not run: the answer is about it, and stands in no note.

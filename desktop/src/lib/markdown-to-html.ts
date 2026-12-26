@@ -10,8 +10,9 @@ import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
 import { playerKind } from "./media-files";
 import { highlightsToHtml } from "./highlight-colors";
+import { extraMarksToHtml } from "./extra-marks";
 import { linkPattern, shownLinkText } from "./link-text";
-import { splitCells } from "./table-row";
+import { opensTable, splitCells } from "./table-row";
 
 /**
  * Convert a markdown string to HTML.
@@ -87,7 +88,7 @@ export function markdownToHTML(source: string): string {
     }
 
     // Table
-    if (line.includes("|") && i + 1 < lines.length && lines[i + 1].match(/^\|?\s*[-:]+[-|:\s]*$/)) {
+    if (opensTable(line, lines[i + 1])) {
       const tableHtml = parseTable(lines, i);
       if (tableHtml) {
         html.push(tableHtml.html);
@@ -186,6 +187,9 @@ function inlineFormat(text: string): string {
 
   // Highlights: ==text==, ==🔴text== in a color
   result = highlightsToHtml(result);
+
+  // Underline and spoilers, ++text++ and ||text||, when they are turned on
+  result = extraMarksToHtml(result);
 
   // Autolink bare URLs and emails. Runs after [text](url)/images, whose tags
   // and text it skips.

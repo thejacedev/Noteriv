@@ -4,6 +4,7 @@
  */
 
 import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
+import { spoilersForPage } from "./extra-marks";
 import { withoutProperties } from "./properties";
 import { noteDirection } from "./text-direction";
 
@@ -25,7 +26,7 @@ function getCurrentThemeColors(): Record<string, string> {
 
 /** Generate a complete standalone HTML page from markdown content using current theme */
 export function generatePublishHTML(markdown: string, title: string): string {
-  const body = wikiLinksForExport(markdownToHTML(withoutProperties(markdown)));
+  const body = spoilersForPage(wikiLinksForExport(markdownToHTML(withoutProperties(markdown))));
   const dir = noteDirection(markdown);
   const c = getCurrentThemeColors();
 
@@ -96,6 +97,11 @@ export function generatePublishHTML(markdown: string, title: string): string {
   mark.md-highlight-black { background: color-mix(in srgb, #000 22%, transparent); }
   mark.md-highlight-white { background: color-mix(in srgb, #fff 22%, transparent); }
   mark.md-highlight-black, mark.md-highlight-white { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent); }
+  /* The page has no script: a spoiler is shown for as long as it has the focus. */
+  .md-spoiler { background: var(--overlay); border-radius: 4px; padding: 0 3px; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .md-spoiler:not(:focus):not(:focus-within) .md-spoiler-text { opacity: 0; pointer-events: none; }
+  .md-spoiler:focus, .md-spoiler:focus-within { background: var(--surface); cursor: auto; outline: none; }
+  .md-spoiler:focus-visible { outline: 2px solid var(--blue); }
   code {
     background: var(--surface);
     padding: 2px 6px;
