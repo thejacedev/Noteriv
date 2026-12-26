@@ -4,17 +4,19 @@ import { fetchInTime, NoAnswer, ServerReach, type Answer } from '@/lib/in-time';
 import type { OnProgress } from '@/lib/sync-progress';
 import {
   agree,
-  conflictCopyPath,
   contentHash,
   forget,
+  keepConflictCopy,
   loadSyncState,
   notesHere,
   nothingToPull,
   pullAction,
+  readNote,
   saveSyncState,
   type PullAction,
   type SyncState,
   shouldDeleteLocal,
+  takeRemote,
   unchangedOnServer,
   vaultFileUri,
   vaultRelativePath,
@@ -208,12 +210,15 @@ async function putFileContent(
   path: string,
   content: string,
   token: string,
+  branch: string,
   sha?: string,
   message?: string
 ): Promise<{ sha: string }> {
   const body: Record<string, string> = {
     message: message ?? 'Sync from Noteriv Mobile',
     content: base64Encode(content),
+    // Left out, GitHub writes to the default branch, whichever is synced.
+    branch,
   };
   if (sha) body.sha = sha;
 
@@ -408,8 +413,7 @@ export async function pull(
     onProgress?.({ stage: 'pull', done, total: remoteFiles.length });
     for (const item of remoteFiles) {
       try {
-        const localPath = vaultFileUri(vaultPath, item.path);
-        const localContent = await FS.readFile(localPath);
+        let localContent = await readNote(vaultPath, item.path);
         const known = base[item.path];
         let action: PullAction;
         if (localContent !== null && unchangedOnServer(state, item.path, item.sha)) {
@@ -419,6 +423,8 @@ export async function pull(
           const remoteFile = await getFileContent(owner, repo, item.path, token, at);
           reach.answered();
           const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
+          // Read again: the editor may have saved the note during the download.
+          localContent = await readNote(vaultPath, item.path);
           action = pullAction(localContent, remoteContent, known);
 
           switch (action) {
@@ -426,22 +432,19 @@ export async function pull(
               agree(state, item.path, remoteContent, remoteFile.sha);
               break;
             case 'take-remote':
-              FS.writeFile(localPath, remoteContent);
+              takeRemote(vaultPath, item.path, localContent, remoteContent);
               agree(state, item.path, remoteContent, remoteFile.sha);
               result.pulled++;
               break;
             case 'keep-local':
               break;
-            case 'conflict': {
+            case 'conflict':
               // Edited on both sides since the last sync: keep this device's
-              // version in place and the remote's alongside it.
-              const copy = vaultFileUri(vaultPath, conflictCopyPath(item.path));
-              if ((await FS.readFile(copy)) === null) {
-                FS.writeFile(copy, remoteContent);
-                result.pulled++;
-              }
+              // version in place and the remote's alongside it. The phone's is
+              // then an edit of the remote's like any other, for push to send.
+              if (await keepConflictCopy(vaultPath, item.path, remoteContent)) result.pulled++;
+              agree(state, item.path, remoteContent, remoteFile.sha);
               break;
-            }
           }
         }
         times?.pulled(item.path, action, known !== base[item.path]);
@@ -552,6 +555,8 @@ export async function push(
                 agree(state, relPath, localContent, remoteFile.sha);
                 continue; // Same content, skip
               }
+              // A text the phone has not seen: the pull before this failed, or it was sent since. The next pull takes it.
+              if (contentHash(remoteContent) !== base[relPath]) continue;
               currentSha = remoteFile.sha;
             }
             // Update remote file
@@ -561,6 +566,7 @@ export async function push(
               relPath,
               localContent,
               token,
+              branchName,
               currentSha,
               'Sync from Noteriv Mobile'
             );
@@ -582,6 +588,7 @@ export async function push(
               relPath,
               localContent,
               token,
+              branchName,
               undefined,
               'Sync from Noteriv Mobile'
             );
@@ -684,10 +691,9 @@ export async function freshClone(
         const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
         reach.answered();
         const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
-        const ok = FS.writeFile(localPath, remoteContent);
-        console.log('[FreshClone] Write result:', ok);
-        if (ok) times?.wrote(item.path);
-        if (ok && isMarkdownFile(item.path)) agree(state, item.path, remoteContent, remoteFile.sha);
+        takeRemote(vaultPath, item.path, null, remoteContent);
+        times?.wrote(item.path);
+        if (isMarkdownFile(item.path)) agree(state, item.path, remoteContent, remoteFile.sha);
         result.pulled++;
       } catch (err) {
         console.log('[FreshClone] Error downloading:', item.path, err);

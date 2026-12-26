@@ -21,7 +21,8 @@ import {
   deleteSnapshot,
   SnapshotInfo,
 } from '@/lib/file-recovery';
-import { writeFile, readFile } from '@/lib/file-system';
+import { readFile } from '@/lib/file-system';
+import { writeWhole } from '@/lib/write-whole';
 import { diffStrings, DiffLine } from '@/lib/note-history';
 import MarkdownPreview from '@/components/MarkdownPreview';
 
@@ -78,7 +79,7 @@ export default function RecoveryScreen() {
           text: 'Restore',
           style: 'destructive',
           onPress: () => {
-            const ok = writeFile(filePath, previewContent);
+            const ok = writeWhole(filePath, previewContent);
             if (ok) {
               refreshFileEntry(filePath);
               setCurrentFile(filePath);

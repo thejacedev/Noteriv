@@ -617,3 +617,14 @@ test('a pull takes the notes of one commit, and those of a commit made meanwhile
   await pull();
   assert.equal(await FS.readFile(uri('B.md')), 'b, changed');
 });
+
+test('a fresh clone on a phone with no room says which files it could not save, and the next sync brings the notes', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  FS.fillPhone();
+  const result = await clone();
+  assert.deepEqual([result.pulled, result.errors], [0, ['One.md', 'Two.md'].map((path) => `Clone ${path}: It could not be saved on the phone, which may have no room left.`)]);
+  FS.fillPhone(false);
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(github.file(REPO, 'One.md'), 'one');
+});

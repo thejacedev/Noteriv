@@ -7,15 +7,17 @@ import { getItem, KEYS } from '@/lib/storage';
 import type { OnProgress } from '@/lib/sync-progress';
 import {
   agree,
-  conflictCopyPath,
   contentHash,
   forget,
+  keepConflictCopy,
   loadSyncState,
   notesHere,
   nothingToPull,
   pullAction,
+  readNote,
   saveSyncState,
   shouldDeleteLocal,
+  takeRemote,
   unchangedOnServer,
   vaultFileUri,
   vaultRelativePath,
@@ -531,8 +533,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
     onProgress?.({ stage: 'pull', done, total: files.length });
     for (const file of files) {
       try {
-        const localPath = vaultFileUri(vaultPath, file.path);
-        const local = await FS.readFile(localPath);
+        let local = await readNote(vaultPath, file.path);
         const known = base[file.path];
         let action: PullAction;
         if (local !== null && unchangedOnServer(state, file.path, file.sha)) {
@@ -541,26 +542,25 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         } else {
           const remoteFile = await readRemoteFile(remote, token, head ?? ref, file.path);
           reach.answered();
+          // Read again: the editor may have saved the note during the download.
+          local = await readNote(vaultPath, file.path);
           action = pullAction(local, remoteFile.content, known);
           switch (action) {
             case 'skip':
               agree(state, file.path, remoteFile.content, remoteFile.sha);
               break;
             case 'take-remote':
-              FS.writeFile(localPath, remoteFile.content);
+              takeRemote(vaultPath, file.path, local, remoteFile.content);
               agree(state, file.path, remoteFile.content, remoteFile.sha);
               result.pulled++;
               break;
             case 'keep-local':
               break;
-            case 'conflict': {
-              const copy = vaultFileUri(vaultPath, conflictCopyPath(file.path));
-              if ((await FS.readFile(copy)) === null) {
-                FS.writeFile(copy, remoteFile.content);
-                result.pulled++;
-              }
+            case 'conflict':
+              // With the server's text kept beside it, the phone's is an edit of it like any other, for push to send.
+              if (await keepConflictCopy(vaultPath, file.path, remoteFile.content)) result.pulled++;
+              agree(state, file.path, remoteFile.content, remoteFile.sha);
               break;
-            }
           }
         }
         times?.pulled(file.path, action, known !== base[file.path]);
@@ -628,6 +628,8 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
             agree(state, path, content, remoteFile.sha);
             continue;
           }
+          // A text the phone has not seen: the pull before this failed, or it was sent since. The next pull takes it.
+          if (contentHash(remoteFile.content) !== base[path]) continue;
         }
         agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
         reach.answered();

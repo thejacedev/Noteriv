@@ -114,6 +114,59 @@ test('unsaved text meets a remote change: both are kept', async () => {
   assert.ok(kept.includes('changed on the desktop'), JSON.stringify(notes()));
 });
 
+test('a note typed on a phone with no room left is not emptied, on the phone or on the server', async () => {
+  FS.fillPhone();
+  await type(' typed with no room left');
+  await sync();
+  assert.equal(await FS.readFile(NOTE), 'first version');
+  assert.equal(project.files.get('Note.md'), 'first version');
+  // The text waits in the editor, and goes up once it can be saved.
+  assert.equal(app.isDirty, true);
+  FS.fillPhone(false);
+  await sync();
+  assert.equal(project.files.get('Note.md'), 'first version typed with no room left');
+  assert.equal(app.isDirty, false);
+});
+
+test('two pulls in a day over unsaved text keep both versions of the server', async () => {
+  for (const n of [1, 2]) {
+    globalThis.fetch = async (input, options) => {
+      const answer = await gitlab.fetch(input, options);
+      // Typed while the newer version comes down, after the sync saved the editor's text.
+      if (String(input).includes('/raw')) app.setContent(`typed ${n}`);
+      return answer;
+    };
+    desktopWrites(`desktop ${n}`);
+    await sync();
+    globalThis.fetch = gitlab.fetch;
+    await sync();
+  }
+  assert.equal(app.content, 'typed 2');
+  const kept = Object.values(notes());
+  for (const text of ['typed 2', 'desktop 1', 'desktop 2']) assert.ok(kept.includes(text), JSON.stringify(notes()));
+});
+
+test('a note opened under its decoded path, in a vault with a space in its name, gets its conflict copy beside it', async () => {
+  const SPACED = 'file:///data/vaults/My%20Notes/';
+  gitlab.project('me/spaced', { 'Trips/To do.md': 'first version' });
+  const spaced = { id: 'v2', name: 'My Notes', path: SPACED, gitRemote: gitlab.url('me/spaced'), gitProvider: 'gitlab', gitBranch: 'main', autoSync: true, lastOpened: 0 };
+  await Storage.setItem(Storage.KEYS.VAULTS, [...await Storage.getItem(Storage.KEYS.VAULTS), spaced]);
+  await Storage.setItem(Storage.KEYS.GIT_TOKEN(spaced.id), 'glpat-api');
+  await act(async () => { await app.switchVault('v2'); });
+  await sync();
+  // The editor gets the path back from the router decoded.
+  await act(async () => { await app.setCurrentFile('file:///data/vaults/My Notes/Trips/To do.md'); });
+  assert.equal(app.content, 'first version');
+  globalThis.fetch = async (input, options) => {
+    const answer = await gitlab.fetch(input, options);
+    if (String(input).includes('/raw')) app.setContent('typed meanwhile');
+    return answer;
+  };
+  gitlab.commit('me/spaced', 'Trips/To do.md', 'from the desktop', '2025-02-01T00:00:00Z');
+  await sync();
+  assert.deepEqual(Object.keys(FS.snapshot(SPACED)).filter((path) => !path.startsWith('.noteriv/')), ['Trips/To do.md', `Trips/To do (conflict ${new Date().toISOString().slice(0, 10)}).md`]);
+});
+
 test('a sync a screen asks for and the 5-second sync never run at the same moment', async () => {
   // Three notes that only the phone has, and a server slow enough that the
   // screen's sync is still uploading when the timer fires. Two syncs side by

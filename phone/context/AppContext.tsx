@@ -7,10 +7,11 @@ import * as GitSync from '@/lib/provider-sync';
 import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
-import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
+import { keepConflictCopy, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import { gitSyncStatus, trackGitSync, type OnProgress } from '@/lib/sync-progress';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
+import { writeWhole } from '@/lib/write-whole';
 import type { Config } from '@/lib/selfhost-core';
 
 type SelfHostAction = 'disconnect' | { config: Config; create: boolean };
@@ -166,7 +167,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // button or a sync runs with the state of an older render, and used to save
   // the text of that render: auto-save wrote the note as it was after the
   // first keystroke and then marked it saved. Every save goes through here.
-  const [note] = useState(() => new NoteSession(FS.writeFile));
+  const [note] = useState(() => new NoteSession(writeWhole));
   /** A note the app has no created date for yet gets the one it has before this save. */
   const dateBeforeSave = useCallback(() => {
     if (note.file) beforeNoteSave(openVaultDates(), note.file, note.content);
@@ -197,16 +198,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setContentState(note.content);
       setIsDirty(false);
     } else if (change === 'conflict' && onDisk !== null) {
-      const copyPath = conflictCopyPath(vaultRelativePath(vaultPath, file));
-      const copy = vaultFileUri(vaultPath, copyPath);
-      const existing = await FS.readFile(copy);
-      if (existing === null) {
-        FS.writeFile(copy, onDisk);
-      } else if (existing !== onDisk) {
-        // A copy from earlier today holds something else: keep both.
-        const time = new Date().toISOString().slice(11, 19).replace(/:/g, '');
-        FS.writeFile(vaultFileUri(vaultPath, copyPath.replace(/\)(\.[a-z]+)?$/i, ` ${time})$1`)), onDisk);
-      }
+      await keepConflictCopy(vaultPath, vaultRelativePath(vaultPath, file), onDisk).catch((err) => {
+        console.warn('[Noteriv] Conflict copy failed:', err);
+      });
     }
   }, [note]);
 

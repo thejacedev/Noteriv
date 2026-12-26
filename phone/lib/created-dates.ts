@@ -29,6 +29,7 @@ import * as FS from '@/lib/file-system';
 import { displayPath } from '@/lib/display-path';
 import { accessTime } from '@/lib/file-times-native';
 import { readProperties } from '@/lib/properties';
+import { writeWhole } from '@/lib/write-whole';
 import type { FileEntry } from '@/types';
 
 const RECORD = '.noteriv/created.json';
@@ -223,7 +224,7 @@ export class CreatedDates {
   save(): boolean {
     if (!this.changed) return false;
     const dates = Object.fromEntries([...this.dates].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-    if (FS.writeFile(recordUri(this.vaultPath), `${JSON.stringify({ version: 1, dates }, null, 2)}\n`)) this.changed = false;
+    if (writeWhole(recordUri(this.vaultPath), `${JSON.stringify({ version: 1, dates }, null, 2)}\n`)) this.changed = false;
     return true;
   }
 }

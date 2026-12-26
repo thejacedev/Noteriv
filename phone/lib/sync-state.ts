@@ -1,4 +1,8 @@
+import { beforeNoteSave, createdDates } from '@/lib/created-dates';
+import { displayPath } from '@/lib/display-path';
 import * as FS from '@/lib/file-system';
+import { canSetFileTimes } from '@/lib/file-times-native';
+import { writeWhole } from '@/lib/write-whole';
 
 // Sync used to treat the remote as the source of truth: pull deleted every
 // local note the remote didn't have and overwrote every note that differed,
@@ -85,7 +89,8 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
 }
 
 export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
-  FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+  // Whole or not at all: with an older state sync sees more to compare, with half of one nothing it knew.
+  writeWhole(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
 }
 
 /**
@@ -143,9 +148,13 @@ export function unchangedOnServer(state: SyncState, path: string, sha: string | 
 /**
  * A note's path inside the vault as the remote names it. File URIs from the
  * file system are percent-encoded (`My%20note.md`); remote paths are not.
+ * The editor's can be decoded as a whole, the vault's folder too.
  */
 export function vaultRelativePath(vaultPath: string, fileUri: string): string {
   const base = vaultPath.endsWith('/') ? vaultPath : `${vaultPath}/`;
+  if (!fileUri.startsWith(base) && displayPath(fileUri).startsWith(displayPath(base))) {
+    return displayPath(fileUri).slice(displayPath(base).length).replace(/^\/+/, '');
+  }
   const rel = (fileUri.startsWith(base) ? fileUri.slice(base.length) : fileUri).replace(/^\/+/, '');
   try {
     return decodeURIComponent(rel);
@@ -160,11 +169,54 @@ export function vaultFileUri(vaultPath: string, relativePath: string): string {
   return base + relativePath.split('/').map(encodeURIComponent).join('/');
 }
 
-/** `notes/plan.md` -> `notes/plan (conflict 2026-10-18).md` */
-export function conflictCopyPath(relativePath: string): string {
-  const date = new Date().toISOString().slice(0, 10);
+/** `notes/plan.md` -> `notes/plan (conflict 2026-10-18).md`, and with `number` 2 `notes/plan (conflict 2026-10-18 2).md` */
+export function conflictCopyPath(relativePath: string, number = 1): string {
+  const date = new Date().toISOString().slice(0, 10) + (number > 1 ? ` ${number}` : '');
   const match = relativePath.match(/^(.*?)(\.(?:md|markdown))$/i);
   return match ? `${match[1]} (conflict ${date})${match[2]}` : `${relativePath} (conflict ${date})`;
+}
+
+/**
+ * The text of a note, or null when the phone has none by that name. Throws
+ * when there is something it cannot read, which must not be taken for a note
+ * that is missing: pull would write over it.
+ */
+export async function readNote(vaultPath: string, path: string): Promise<string | null> {
+  const uri = vaultFileUri(vaultPath, path);
+  const text = await FS.readFile(uri);
+  if (text === null && FS.fileExists(uri)) throw new Error('The phone has something by this name that could not be read, so it was left alone.');
+  return text;
+}
+
+const NOT_SAVED = 'It could not be saved on the phone, which may have no room left.';
+
+/**
+ * Put the text the server has in place of `local`, the note's text on the
+ * phone (null when it has none). Throws when the phone cannot save it: the
+ * note then still has its old text, and the two do not agree.
+ */
+export function takeRemote(vaultPath: string, path: string, local: string | null, content: string): void {
+  const uri = vaultFileUri(vaultPath, path);
+  // The new file says it was made now. Where its times cannot be set (iOS), the note's date is written down first.
+  if (local !== null && !canSetFileTimes()) beforeNoteSave(createdDates(vaultPath), uri, local);
+  if (!writeWhole(uri, content)) throw new Error(NOT_SAVED);
+}
+
+/**
+ * Keep the server's text of a note beside the phone's own, under a name that
+ * is free. True when a copy was made, false when there already is one with
+ * this text. Throws when it cannot be saved.
+ */
+export async function keepConflictCopy(vaultPath: string, path: string, content: string): Promise<boolean> {
+  for (let number = 1; ; number++) {
+    const uri = vaultFileUri(vaultPath, conflictCopyPath(path, number));
+    const existing = await FS.readFile(uri);
+    if (existing === content) return false;
+    // One from earlier today holds something else.
+    if (existing !== null || FS.fileExists(uri)) continue;
+    if (!writeWhole(uri, content)) throw new Error(NOT_SAVED);
+    return true;
+  }
 }
 
 export type PullAction = 'skip' | 'take-remote' | 'keep-local' | 'conflict';

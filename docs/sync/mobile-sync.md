@@ -9,6 +9,8 @@ For end-to-end encrypted sync with your own Notervv server, see [SelfHost setup]
 
 The Noteriv mobile app (iOS and Android, built with React Native and Expo) supports vault synchronization with GitHub, GitLab, Gitea, and Forgejo repositories, and with a WebDAV server (since 1.2.0, see [WebDAV Sync](#webdav-sync)). Most of this page is about the Git providers.
 
+Since 1.5.0, Git sync on the phone downloads only the notes that changed, shows its progress and the last sync, lets you choose how often it runs, gives files the dates of their commits (on Android), and never uploads a note over a change it has not downloaded. Up to 1.4.0 it did none of this.
+
 Since mobile platforms do not have a `git` binary available, the app communicates directly with each provider's REST API to push and pull files. The experience is designed to feel seamless: configure a repository once, then sync it in the background.
 
 ## How It Differs from Desktop Git Sync
@@ -109,7 +111,7 @@ The pull operation downloads files from GitHub to the local vault:
 3. **Get remote tree**: Queries `GET /repos/:owner/:repo/git/trees/:commit?recursive=1`, with the commit of step 2, to get a flat list of all files in the repository, including their paths, types, and SHA hashes. Gitea and Forgejo give the tree 1,000 entries at a time, folders counted, and GitLab 100; the app reads every page, all from the same commit. A list the server gives only part of, there or on GitHub, ends the sync with an error: read as the whole list, it would look as if the notes left out were deleted on the remote.
 4. **Filter files**: Keeps only blob (file) entries that are Markdown files (`.md` or `.markdown`) and are not inside the `.noteriv/` directory.
 5. **Compare with the last sync**: A note the remote still lists under the SHA it had at the last sync is not downloaded (see [SHA Caching](#sha-caching)). If the phone's copy has not changed since either, it is skipped; if it has, push uploads it.
-6. **Download the other files**: For files that are new or changed on the remote, or that have no SHA recorded yet, calls `GET /repos/:owner/:repo/contents/:path?ref=:commit` to retrieve the file content (base64-encoded) and decodes it. A copy on the phone that has not changed since the last sync is replaced; if both sides changed, the remote's version is written beside the phone's as a conflict copy.
+6. **Download the other files**: For files that are new or changed on the remote, or that have no SHA recorded yet, calls `GET /repos/:owner/:repo/contents/:path?ref=:commit` to retrieve the file content (base64-encoded) and decodes it. A copy on the phone that has not changed since the last sync is replaced; if both sides changed, the remote's version is written beside the phone's as a conflict copy (`Plan (conflict 2026-12-26).md`, and `Plan (conflict 2026-12-26 2).md` for another one on the same day), and the phone's then goes up with the push like any other edit. Each note is first written whole under a temporary name, and then takes the place of the old one. If the phone cannot save it, as when it has no room left, the note stays as it was, the sync says so, and the next one tries again.
 7. **Delete removed files**: Local files that no longer exist on the remote (excluding `.noteriv/` and `.trash/`) are deleted from the device.
 8. **Date the downloaded files**: On Android, files written in step 6, and files still waiting for their dates, get the dates of their commits. See [File Dates](#file-dates).
 
@@ -119,8 +121,8 @@ The push operation uploads local files to GitHub:
 
 1. **List local changes**: Scans the vault for Markdown files whose text is not what the phone and the remote last agreed on: notes made or edited on the phone. If there are none, push stops here, without a request. A note the phone has not changed is not sent even where the remote has changed it since: pull takes that change, and sending the phone's older copy would undo it.
 2. **Get remote tree**: Same as pull -- fetches the full remote tree to know which files exist and their SHA hashes.
-3. **Compare with remote**: A changed note the remote still lists under the SHA it had at the last sync has the text of the last sync there, so it is uploaded over it with nothing downloaded. Any other note the remote has is downloaded and compared, and skipped if they match.
-4. **Upload new/changed files**: For files that are new or have different content, calls `PUT /repos/:owner/:repo/contents/:path` with the base64-encoded content, the existing SHA (for updates) or no SHA (for new files), and a commit message. The SHA the remote gives the uploaded text is recorded for the next sync.
+3. **Compare with remote**: A changed note the remote still lists under the SHA it had at the last sync has the text of the last sync there, so it is uploaded over it with nothing downloaded. Any other note the remote has is downloaded and compared, and skipped if they match. If the remote has a text the phone has not had yet, because it was changed after the pull or the pull could not get it, nothing is uploaded over it: the next pull takes it, and keeps both versions.
+4. **Upload new/changed files**: For files that are new or have different content, calls `PUT /repos/:owner/:repo/contents/:path` with the base64-encoded content, the branch, the existing SHA (for updates) or no SHA (for new files), and a commit message. The SHA the remote gives the uploaded text is recorded for the next sync.
 
 Each `PUT` request creates an individual commit on the remote with the message "Sync from Noteriv Mobile". This means a push of 10 modified files creates 10 separate commits. While this is noisier than the desktop's single-commit approach, it ensures each file change is tracked independently.
 
@@ -131,7 +133,7 @@ The `sync()` function runs a pull followed by a push:
 1. Pull all remote changes to local.
 2. Push all local changes to remote.
 
-This order (pull first) ensures that remote changes are downloaded before local changes are uploaded, reducing the chance of overwriting a remote file that was updated on another device. A note changed on the remote after the pull, for instance while the phone asks for dates, is left for the next pull, since push sends only what changed on the phone. Before, push sent the phone's unchanged copy over it, and the change made elsewhere was lost from the latest version of the note.
+This order (pull first) ensures that remote changes are downloaded before local changes are uploaded, reducing the chance of overwriting a remote file that was updated on another device. A note changed on the remote after the pull, for instance while the phone asks for dates, is left for the next pull, since push sends only what changed on the phone, and never over a text the phone has not had. Before, push sent the phone's copy over it, changed or not, and the change made elsewhere was lost from the latest version of the note. The same happened after a pull that failed: the push ran all the same.
 
 ## Auto-Sync
 

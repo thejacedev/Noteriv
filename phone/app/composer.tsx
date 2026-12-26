@@ -16,7 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
 import { mergeNotes, splitByHeadings, sanitizeFileName } from '@/lib/note-composer';
-import { listAllMarkdownFiles, writeFile } from '@/lib/file-system';
+import { listAllMarkdownFiles } from '@/lib/file-system';
+import { writeWhole } from '@/lib/write-whole';
 import { displayPath } from '@/lib/display-path';
 
 type Mode = 'merge' | 'split';
@@ -93,7 +94,7 @@ export default function ComposerScreen() {
       const dir = currentDir || vault.path;
       const filePath = `${dir.endsWith('/') ? dir : dir + '/'}${fileName}`;
 
-      const ok = writeFile(filePath, merged);
+      const ok = writeWhole(filePath, merged);
       if (ok) {
         refreshFiles();
         router.back();
@@ -129,7 +130,7 @@ export default function ComposerScreen() {
         ? `# ${section.title}\n\n${section.content}`
         : section.content;
 
-      const ok = writeFile(filePath, sectionContent);
+      const ok = writeWhole(filePath, sectionContent);
       if (ok) created++;
     }
 
