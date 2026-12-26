@@ -9,6 +9,7 @@ import { fakeGitea } from './fake-gitea.mjs';
 import { fakeGitLab } from './fake-gitlab.mjs';
 import * as FS from './fakes/file-system.mjs';
 import { device } from './fakes/file-times-native.mjs';
+import { keepAnswers } from './fakes/http-cache.mjs';
 
 const VAULT = 'file:///data/vaults/Notes/';
 const PROJECT = 'me/notes';
@@ -432,6 +433,7 @@ test('Gitea: a state saved by an older version, which names nothing, costs one d
   await syncGitea();
   const saved = await state();
   delete saved.shas;
+  delete saved.head;
   note('.noteriv/sync-state.json', JSON.stringify(saved));
 
   server.requests.length = 0;
@@ -443,11 +445,154 @@ test('Gitea: a state saved by an older version, which names nothing, costs one d
   assert.deepEqual(downloads(server), []);
 });
 
+// The commit the branch is at: while it is the one the last pull went
+// through, the server has nothing new, and a sync with nothing to do is one
+// request.
+
+const BRANCH = 'GET /api/v1/repos/me/notes/branches/main';
+const treeReads = (server) => server.requests.filter((request) => request.includes('/git/trees/'));
+
+test('Gitea: a sync with nothing changed is one request, for the commit the branch is at', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Ideas/Two.md': 'two\n' });
+  await syncGitea();
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+
+  // A commit moves the branch: the tree is read again, and the note it changed downloaded.
+  server.commit(PROJECT, 'Ideas/Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.deepEqual(downloads(server).map((request) => request.split('?')[0]), ['GET /api/v1/repos/me/notes/contents/Ideas/Two.md']);
+  assert.equal(notes()['Ideas/Two.md'], 'two, changed\n');
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: a note edited on the phone is sent with one read of the tree, and the commit it makes is read once', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  note('Two.md', 'two, edited here\n');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(server.requests.map((request) => request.split('?')[0]), [BRANCH, 'GET /api/v1/repos/me/notes/git/trees/main', 'PUT /api/v1/repos/me/notes/contents/Two.md']);
+  assert.equal(repo.files.get('Two.md'), 'two, edited here\n');
+
+  // The phone's own commit moved the branch: the tree is read once more, with nothing to download.
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.deepEqual([...downloads(server), ...uploads(server)], []);
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: a note deleted on the phone comes back from the server, which did not change', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a note deleted on both sides is forgotten, and the sync after is one request again', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  repo.files.delete('Two.md');
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(Object.keys((await state()).files), ['One.md']);
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: notes the phone lists nowhere, in a dot folder or with an upper-case extension, do not look deleted here', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  await syncGitea();
+  assert.deepEqual(notes(), { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+
+  // Deleted here all the same, it comes back.
+  FS.deleteFile(vaultFileUri(VAULT, '.trash/Old.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['.trash/Old.md'], 'old\n');
+});
+
+test('Gitea: a note the server would not give is asked for again on the next sync, though nothing changed there', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const fetchGitea = server.fetch;
+  globalThis.fetch = (input, options) => (String(input).includes('/contents/Two.md')
+    ? Promise.resolve(new Response(JSON.stringify({ message: 'internal server error' }), { status: 500 }))
+    : fetchGitea(input, options));
+  const failed = await syncGitea();
+  assert.equal(failed.pulled, 1);
+  assert.match(failed.errors[0], /^Pull Two\.md: /);
+  assert.equal((await state()).head, undefined);
+
+  globalThis.fetch = fetchGitea;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a server that does not say which commit the branch is at still syncs, reading the tree each time', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n' });
+  const fetchGitea = server.fetch;
+  globalThis.fetch = (input, options) => (String(input).includes('/branches/')
+    ? Promise.resolve(new Response(JSON.stringify({ message: 'not found' }), { status: 404 }))
+    : fetchGitea(input, options));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  server.commit(PROJECT, 'One.md', 'one, changed\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.equal(notes()['One.md'], 'one, changed\n');
+});
+
+test('Gitea: a note changed on the server after the pull is left for the next pull, not sent back as it was', async () => {
+  // As when the laptop commits while the phone asks for dates, between pull and push.
+  const { server, token, url, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'Plan.md': 'plan\n' });
+  await syncGitea();
+  server.commit(PROJECT, 'Plan.md', 'plan, from the laptop\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await GitSync.push(VAULT, token, url, 'main', 'gitea'), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(uploads(server), []);
+  assert.equal(repo.files.get('Plan.md'), 'plan, from the laptop\n');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['Plan.md'], 'plan, from the laptop\n');
+});
+
+test('GitLab: a sync with nothing changed is one request, for the commit the branch is at', async () => {
+  gitlab.project(PROJECT, { 'One.md': 'one\n' });
+  await sync();
+  gitlab.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(gitlab.requests, ['GET /api/v4/projects/me%2Fnotes/repository/branches/main']);
+  gitlab.commit(PROJECT, 'One.md', 'one, changed\n', '2025-02-01T00:00:00.000Z');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['One.md'], 'one, changed\n');
+});
+
 test('Gitea: a note changed on the server while sync downloads it is downloaded again once it changes back', async () => {
   // The name kept for a note must be the name of the text the phone got,
   // not the one the tree listed a moment before: a server that went back to
   // the listed text would otherwise look unchanged, and the phone would keep
-  // the other text for good.
+  // the other text for good. On a server that says which commit the branch
+  // is at, both are asked for by that commit and cannot differ; this one
+  // does not say.
   // Pulls alone: the push of a whole sync would look at the note again.
   const { server, token, url } = gitea();
   const pullGitea = () => GitSync.pull(VAULT, token, url, 'main', 'gitea');
@@ -455,6 +600,7 @@ test('Gitea: a note changed on the server while sync downloads it is downloaded 
   const fetchGitea = server.fetch;
   let changeOnce = true;
   globalThis.fetch = async (input, options) => {
+    if (String(input).includes('/branches/')) return new Response('{"message":"not found"}', { status: 404 });
     if (changeOnce && String(input).includes('/contents/Plan.md')) {
       changeOnce = false;
       server.commit(PROJECT, 'Plan.md', 'v2\n', '2025-02-01T00:00:00Z');
@@ -469,6 +615,69 @@ test('Gitea: a note changed on the server while sync downloads it is downloaded 
   assert.equal(notes()['Plan.md'], 'v1\n');
 });
 
+test('Gitea: a pull takes the notes of one commit, and those of a commit made meanwhile with the next', async () => {
+  const { server, token, url } = gitea();
+  const pullGitea = () => GitSync.pull(VAULT, token, url, 'main', 'gitea');
+  const repo = server.repo(PROJECT, { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n' });
+  const fetchGitea = server.fetch;
+  let changeOnce = true;
+  globalThis.fetch = async (input, options) => {
+    if (changeOnce && String(input).includes('/contents/A.md')) {
+      changeOnce = false;
+      server.commit(PROJECT, 'B.md', 'b, changed\n', '2025-02-01T00:00:00Z');
+      repo.files.delete('C.md');
+    }
+    return fetchGitea(input, options);
+  };
+  assert.deepEqual(await pullGitea(), { pulled: 3, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n' });
+  assert.deepEqual(await pullGitea(), { pulled: 2, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'A.md': 'a\n', 'B.md': 'b, changed\n' });
+});
+
+test('Gitea: no request takes an answer kept from before', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n' });
+  note('Mine.md', 'mine\n');
+  const kept = keepAnswers(server.fetch);
+  globalThis.fetch = kept.fetch;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 1, errors: [] });
+  server.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['One.md'], 'one, from the laptop\n');
+  assert.equal(kept.given, 0);
+});
+
+test('GitLab: no request takes an answer kept from before', async () => {
+  gitlab.project(PROJECT, { 'One.md': 'one\n' });
+  const kept = keepAnswers(gitlab.fetch);
+  globalThis.fetch = kept.fetch;
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  gitlab.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['One.md'], 'one, from the laptop\n');
+  assert.equal(kept.given, 0);
+});
+
+test('GitLab: a file deleted while the list is read page by page does not make another note look deleted', async () => {
+  const names = Array.from({ length: 150 }, (_, n) => `Note ${String(n).padStart(3, '0')}.md`);
+  const project = gitlab.project(PROJECT, Object.fromEntries(names.map((name) => [name, `${name}\n`])));
+  await sync();
+  gitlab.commit(PROJECT, 'Note 149.md', 'changed\n', '2025-02-01T00:00:00Z');
+  // The list gives 100 files a page. With one of page one gone, the first of page two moves up, and is on neither.
+  globalThis.fetch = (input, options) => {
+    if (String(input).includes('page=2')) project.files.delete('Note 000.md');
+    return gitlab.fetch(input, options);
+  };
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(Object.keys(notes()).length, 150);
+  globalThis.fetch = gitlab.fetch;
+  project.commits++;
+  await sync();
+  assert.equal(notes()['Note 000.md'], undefined);
+  assert.equal(notes()['Note 100.md'], 'Note 100.md\n');
+});
+
 test('Gitea: notes past the first page of the tree all arrive, and none is taken for deleted', async () => {
   const { server, sync: syncGitea } = gitea();
   // Pages of 4 entries, folders counted: 2 folders and 10 notes take 3 pages.
@@ -480,6 +689,7 @@ test('Gitea: notes past the first page of the tree all arrive, and none is taken
 
   // A commit while the tree is read shifts nothing: the later pages are read
   // from the commit the first came from.
+  server.commit(PROJECT, 'Beta/Note 9.md', 'note 9, changed\n', '2025-01-20T00:00:00Z');
   const fetchGitea = server.fetch;
   let pages = 0;
   server.requests.length = 0;
@@ -488,8 +698,8 @@ test('Gitea: notes past the first page of the tree all arrive, and none is taken
     if (String(input).includes('/git/trees/') && ++pages === 1) server.commit(PROJECT, 'Alpha/0 First.md', 'first\n', '2025-02-01T00:00:00Z');
     return answer;
   };
-  assert.deepEqual(await GitSync.pull(VAULT, server.token('gitea-token'), server.url(PROJECT), 'main', 'gitea'), { pulled: 0, pushed: 0, errors: [] });
-  assert.deepEqual(notes(), files);
+  assert.deepEqual(await GitSync.pull(VAULT, server.token('gitea-token'), server.url(PROJECT), 'main', 'gitea'), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { ...files, 'Beta/Note 9.md': 'note 9, changed\n' });
   const trees = server.requests.filter((request) => request.includes('/git/trees/'));
   assert.equal(trees.length, 3);
   assert.ok(trees.slice(1).every((request) => !request.includes('/git/trees/main')), trees.join('\n'));
@@ -503,6 +713,7 @@ test('Gitea: a tree the server keeps cutting short is an error, and no note is t
   const { server, sync: syncGitea } = gitea();
   server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
   await syncGitea();
+  server.commit(PROJECT, 'Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
   // Says there is more, and gives nothing more.
   const fetchGitea = server.fetch;
   globalThis.fetch = async (input, options) => {
@@ -520,6 +731,7 @@ test('Gitea: a server that gives the first page of the tree whatever page is ask
   const { server, sync: syncGitea } = gitea();
   server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
   await syncGitea();
+  server.commit(PROJECT, 'Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
   server.treePageSize(1);
   const fetchGitea = server.fetch;
   globalThis.fetch = (input, options) => {
@@ -761,7 +973,8 @@ test('Gitea: a sync tells how far it has got, note by note and stage by stage', 
     'pull 0/2', 'pull 1/2', 'pull 2/2',
     // The two notes pull wrote get the dates of their commits.
     'dates 0/2', 'dates 2/2',
-    'push 0/3', 'push 1/3', 'push 2/3', 'push 3/3',
+    // Only the note made here has anything to send.
+    'push 0/1', 'push 1/1',
   ]);
 });
 

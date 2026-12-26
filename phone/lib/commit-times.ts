@@ -108,8 +108,11 @@ export class CommitTimes {
 
   private constructor(
     private readonly vaultPath: string,
-    /** The state had no list yet, so notes already in the vault may have no dates. */
-    private readonly first: boolean,
+    /**
+     * The state had no list yet, so notes already in the vault may have no
+     * dates: a pull looks at every note the remote has, to put them on it.
+     */
+    readonly first: boolean,
     private readonly waiting: Record<string, WaitingFile>,
   ) {}
 

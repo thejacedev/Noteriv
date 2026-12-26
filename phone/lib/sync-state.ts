@@ -36,6 +36,12 @@ export interface SyncState {
    * date files, or on a phone that cannot set file times.
    */
   waiting?: Record<string, WaitingFile>;
+  /**
+   * The commit the branch was at when a pull last went through everything
+   * the server had without an error. While the branch is still there,
+   * nothing changed on the server, and a pull has nothing to get.
+   */
+  head?: string;
 }
 
 /** A file waiting for the dates of its commits. */
@@ -69,6 +75,7 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
       const state: SyncState = { files: saved.files };
       if (saved.shas && typeof saved.shas === 'object') state.shas = saved.shas;
       if (saved.waiting && typeof saved.waiting === 'object') state.waiting = saved.waiting;
+      if (typeof saved.head === 'string' && saved.head) state.head = saved.head;
       return state;
     }
   } catch {
@@ -79,6 +86,31 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
 
 export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
   FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+}
+
+/**
+ * The notes on the phone: those `listed`, and those of the last sync the
+ * listing leaves out but `exists` finds. The listing the screens use skips
+ * dot folders and upper-case extensions, which a repository can have all the
+ * same (a `.trash/` committed from a desktop, a `Plan.MD`); taken as deleted
+ * here, such a note would send every sync to the server's whole list.
+ */
+export function notesHere(state: SyncState, listed: Iterable<string>, exists: (path: string) => boolean): Set<string> {
+  const here = new Set(listed);
+  for (const path of Object.keys(state.files)) if (!here.has(path) && exists(path)) here.add(path);
+  return here;
+}
+
+/**
+ * Whether a pull has nothing to get: the branch is at the commit `head` the
+ * state recorded, and every note the server gave is still `here` (a note
+ * deleted on the phone comes back from the server, as it always has). Then
+ * the list of the server's files is not needed either, and a sync with
+ * nothing to do is one request.
+ */
+export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>): boolean {
+  if (head === null || state.head !== head) return false;
+  return Object.keys(state.files).every((path) => here.has(path));
 }
 
 /**

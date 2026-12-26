@@ -165,7 +165,7 @@ export async function fileDigest(fileUri) {
 }
 
 export function fileExists(path) {
-  return files.has(path) || dirExists(path);
+  return files.has(stored(path)) || dirExists(path);
 }
 
 export function syncRecordUri(vaultId) {

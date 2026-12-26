@@ -9,7 +9,10 @@ import { blobSha } from './fakes/git-blob.mjs';
 // 2026-12-22: history is newest first, a page at a time, with an opaque
 // endCursor to pass as `after` for the next page. A file is listed under the
 // sha of its Git blob, and an update must name the sha it replaces, as the
-// REST docs say.
+// REST docs say. The ref of a branch gives the commit it is at as
+// `object.sha`, here named after the files the commit holds and how many
+// commits came before it. The tree and a file's content can be asked for by
+// that sha instead of the branch, and are then those of the commit.
 export function fakeGitHub() {
   const tokens = new Set();
   const repos = new Map();
@@ -24,13 +27,18 @@ export function fakeGitHub() {
   const requests = [];
   /** Whether the tree comes cut short, as GitHub gives one of over 100,000 entries. */
   let truncated = false;
+  /** The files of the commits given out, by sha. */
+  const snapshots = new Map();
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
   function repoOf(name) {
-    if (!repos.has(name)) repos.set(name, { branch: 'main', files: new Map(), history: new Map() });
+    if (!repos.has(name)) repos.set(name, { branch: 'main', files: new Map(), history: new Map(), commits: 0 });
     return repos.get(name);
   }
+
+  /** The files at a branch or a commit, or undefined when it is not there. */
+  const filesAt = (repo, ref) => (ref === null || ref === repo.branch ? repo.files : snapshots.get(ref));
 
   function graphql(body) {
     graphqlRequests++;
@@ -68,19 +76,29 @@ export function fakeGitHub() {
     const rest = match[2] ?? '';
     if (rest === '') return json(200, { default_branch: repo.branch });
 
+    const ref = rest.match(/^\/git\/ref\/heads\/(.+)$/);
+    if (ref) {
+      if (decodeURIComponent(ref[1]) !== repo.branch || repo.files.size === 0) return json(404, { message: 'Not Found' });
+      const sha = blobSha(JSON.stringify([repo.commits, [...repo.files].sort()]));
+      snapshots.set(sha, new Map(repo.files));
+      return json(200, { ref: `refs/heads/${repo.branch}`, object: { type: 'commit', sha } });
+    }
+
     const tree = rest.match(/^\/git\/trees\/([^/]+)$/);
     if (tree) {
-      if (decodeURIComponent(tree[1]) !== repo.branch) return json(404, { message: 'Not Found' });
-      const files = [...repo.files].sort(([a], [b]) => (a < b ? -1 : 1));
+      const at = filesAt(repo, decodeURIComponent(tree[1]));
+      if (!at) return json(404, { message: 'Not Found' });
+      const files = [...at].sort(([a], [b]) => (a < b ? -1 : 1));
       return json(200, { tree: files.map(([path, text]) => ({ path, type: 'blob', sha: blobSha(text), mode: '100644' })), truncated });
     }
     const contents = rest.match(/^\/contents\/(.+)$/);
     if (!contents) return json(404, { message: 'Not Found' });
     const path = contents[1].split('/').map(decodeURIComponent).join('/');
     if (method === 'GET') {
-      if (!repo.files.has(path)) return json(404, { message: 'Not Found' });
-      const content = Buffer.from(repo.files.get(path), 'utf8').toString('base64');
-      return json(200, { name: path.split('/').pop(), path, sha: blobSha(repo.files.get(path)), size: content.length, content, encoding: 'base64' });
+      const text = filesAt(repo, url.searchParams.get('ref'))?.get(path);
+      if (text === undefined) return json(404, { message: 'Not Found' });
+      const content = Buffer.from(text, 'utf8').toString('base64');
+      return json(200, { name: path.split('/').pop(), path, sha: blobSha(text), size: content.length, content, encoding: 'base64' });
     }
     if (method !== 'PUT') return json(404, { message: 'Not Found' });
     const body = JSON.parse(options.body);
@@ -89,6 +107,7 @@ export function fakeGitHub() {
     const text = Buffer.from(body.content, 'base64').toString('utf8');
     const created = !repo.files.has(path);
     repo.files.set(path, text);
+    repo.commits++;
     return json(created ? 201 : 200, { content: { path, sha: blobSha(text) } });
   }
 
@@ -105,10 +124,13 @@ export function fakeGitHub() {
       const repo = repoOf(name);
       repo.files.set(path, content);
       repo.history.set(path, [authoredDate, ...(repo.history.get(path) ?? [])]);
+      repo.commits++;
     },
     /** A commit that deletes a file. */
     remove(name, path) {
-      repoOf(name).files.delete(path);
+      const repo = repoOf(name);
+      repo.files.delete(path);
+      repo.commits++;
     },
     /** Give trees cut short from now on. */
     truncateTrees() {
