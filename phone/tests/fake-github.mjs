@@ -27,6 +27,8 @@ export function fakeGitHub() {
   const requests = [];
   /** Whether the tree comes cut short, as GitHub gives one of over 100,000 entries. */
   let truncated = false;
+  /** Sizes the tree gives instead of the real ones, by path. */
+  const sizes = new Map();
   /** The files of the commits given out, by sha. */
   const snapshots = new Map();
 
@@ -89,7 +91,13 @@ export function fakeGitHub() {
       const at = filesAt(repo, decodeURIComponent(tree[1]));
       if (!at) return json(404, { message: 'Not Found' });
       const files = [...at].sort(([a], [b]) => (a < b ? -1 : 1));
-      return json(200, { tree: files.map(([path, text]) => ({ path, type: 'blob', sha: blobSha(text), mode: '100644' })), truncated });
+      return json(200, { tree: files.map(([path, text]) => ({ path, type: 'blob', sha: blobSha(text), mode: '100644', size: sizes.get(path) ?? Buffer.byteLength(text) })), truncated });
+    }
+    const blob = rest.match(/^\/git\/blobs\/(\w+)$/);
+    if (blob) {
+      const text = [...repo.files.values()].find((one) => blobSha(one) === blob[1]);
+      if (text === undefined) return json(404, { message: 'Not Found' });
+      return json(200, { sha: blob[1], size: Buffer.byteLength(text), content: Buffer.from(text).toString('base64'), encoding: 'base64' });
     }
     const contents = rest.match(/^\/contents\/(.+)$/);
     if (!contents) return json(404, { message: 'Not Found' });
@@ -97,8 +105,10 @@ export function fakeGitHub() {
     if (method === 'GET') {
       const text = filesAt(repo, url.searchParams.get('ref'))?.get(path);
       if (text === undefined) return json(404, { message: 'Not Found' });
-      const content = Buffer.from(text, 'utf8').toString('base64');
-      return json(200, { name: path.split('/').pop(), path, sha: blobSha(text), size: content.length, content, encoding: 'base64' });
+      const size = Buffer.byteLength(text);
+      // As GitHub answered for a file of 1.9 MB on 2026-12-26.
+      const large = size > 1024 * 1024;
+      return json(200, { name: path.split('/').pop(), path, sha: blobSha(text), size, content: large ? '' : Buffer.from(text).toString('base64'), encoding: large ? 'none' : 'base64' });
     }
     if (method !== 'PUT') return json(404, { message: 'Not Found' });
     const body = JSON.parse(options.body);
@@ -131,6 +141,10 @@ export function fakeGitHub() {
       const repo = repoOf(name);
       repo.files.delete(path);
       repo.commits++;
+    },
+    /** Have the tree say a file is this large. */
+    claimSize(path, size) {
+      sizes.set(path, size);
     },
     /** Give trees cut short from now on. */
     truncateTrees() {

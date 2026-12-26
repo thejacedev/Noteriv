@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
 import { listTemplates, loadTemplate, processTemplate } from '@/lib/templates';
+import { vaultFileUri } from '@/lib/sync-state';
 import { writeFile } from '@/lib/file-system';
 import MarkdownPreview from '@/components/MarkdownPreview';
 
@@ -63,7 +64,7 @@ export default function TemplatesScreen() {
 
     const fileName = `${selectedTemplate.name}-${Date.now()}.md`;
     const dir = currentDir || vault.path;
-    const filePath = `${dir.endsWith('/') ? dir : dir + '/'}${fileName}`;
+    const filePath = vaultFileUri(dir, fileName);
 
     const ok = writeFile(filePath, previewContent);
     if (ok) {

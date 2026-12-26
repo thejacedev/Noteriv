@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { createFile, createDir, fileExists } from '@/lib/file-system';
+import { vaultFileUri } from '@/lib/sync-state';
 
 interface CreateModalProps {
   visible: boolean;
@@ -76,7 +77,7 @@ export default function CreateModal({
         const fileName = trimmed.endsWith('.md') || trimmed.endsWith('.markdown')
           ? trimmed
           : `${trimmed}.md`;
-        const fullPath = `${currentDir}${fileName}`;
+        const fullPath = vaultFileUri(currentDir, fileName);
 
         const exists = await fileExists(fullPath);
         if (exists) {
@@ -92,7 +93,7 @@ export default function CreateModal({
           return;
         }
       } else {
-        const fullPath = `${currentDir}${trimmed}/`;
+        const fullPath = `${vaultFileUri(currentDir, trimmed)}/`;
 
         const exists = await fileExists(fullPath);
         if (exists) {

@@ -21,11 +21,13 @@ import { useApp } from '@/context/AppContext';
 import MarkdownEditor from '@/components/MarkdownEditor';
 import MarkdownPreview from '@/components/MarkdownPreview';
 import BoardView from '@/components/BoardView';
-import { rename as renameFile, listAllMarkdownFiles } from '@/lib/file-system';
+import { rename as renameFile, listAllMarkdownFiles, trashFile } from '@/lib/file-system';
 import { createdDates } from '@/lib/created-dates';
 import { lintMarkdown, LintWarning } from '@/lib/markdown-lint';
 import { isBoardContent, isBoardFile } from '@/lib/board-utils';
 import { sameFileUri } from '@/lib/file-sort';
+import { displayPath } from '@/lib/display-path';
+import { routedUri } from '@/lib/route-path';
 import { resolveWikiLink } from '@/lib/wiki-links';
 
 export default function EditorScreen() {
@@ -45,6 +47,7 @@ export default function EditorScreen() {
     updateWorkspace,
     vault,
     swipeNotePaths,
+    refreshFiles,
   } = useApp();
 
   const [menuVisible, setMenuVisible] = useState(false);
@@ -91,7 +94,7 @@ export default function EditorScreen() {
   useEffect(() => {
     if (path && path !== loadedPath.current) {
       loadedPath.current = path;
-      setCurrentFile(path, swipe === '1');
+      setCurrentFile(routedUri(path), swipe === '1');
     }
   }, [path, swipe, setCurrentFile]);
 
@@ -132,35 +135,46 @@ export default function EditorScreen() {
   const handleBookmark = useCallback(() => {
     if (!currentFile) return;
     const bookmarks = workspace.bookmarks ?? [];
-    const isBookmarked = bookmarks.includes(currentFile);
+    const isBookmarked = bookmarks.some((b) => sameFileUri(b, currentFile));
     updateWorkspace({
       bookmarks: isBookmarked
-        ? bookmarks.filter((b) => b !== currentFile)
+        ? bookmarks.filter((b) => !sameFileUri(b, currentFile))
         : [...bookmarks, currentFile],
     });
     setMenuVisible(false);
   }, [currentFile, workspace.bookmarks, updateWorkspace]);
 
   const handleDelete = useCallback(() => {
-    Alert.alert('Delete File', 'Are you sure you want to delete this file?', [
+    setMenuVisible(false);
+    if (!currentFile || !vault) return;
+    const name = displayPath(currentFile.split('/').pop() ?? '');
+    Alert.alert('Move to Trash?', `"${name}" will be moved to the trash and can be restored.`, [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete',
+        text: 'Move to Trash',
         style: 'destructive',
-        onPress: async () => {
+        onPress: () => {
+          // Saved first, so the trash has the latest text, and closed before
+          // the file goes: a save after that would write the note again.
+          flushFile();
           setCurrentFile(null);
+          if (!trashFile(currentFile, vault.path)) {
+            Alert.alert('Not deleted', `"${name}" could not be moved to the trash.`);
+          } else if (workspace.bookmarks?.some((b) => sameFileUri(b, currentFile))) {
+            updateWorkspace({ bookmarks: workspace.bookmarks.filter((b) => !sameFileUri(b, currentFile)) });
+          }
+          refreshFiles();
           router.back();
         },
       },
     ]);
-    setMenuVisible(false);
-  }, [setCurrentFile, router]);
+  }, [currentFile, vault, workspace.bookmarks, updateWorkspace, flushFile, setCurrentFile, refreshFiles, router]);
 
   const handleRename = useCallback(() => {
     setMenuVisible(false);
-    setRenameValue(fileName);
+    setRenameValue(displayPath(currentFile?.split('/').pop() ?? ''));
     setRenameVisible(true);
-  }, []);
+  }, [currentFile]);
 
   const handleWikiLink = useCallback(async (name: string) => {
     if (!vault) return;
@@ -187,21 +201,28 @@ export default function EditorScreen() {
     const newName = renameValue.trim().endsWith('.md')
       ? renameValue.trim()
       : renameValue.trim() + '.md';
-    if (renameFile(currentFile, newName) && vault) {
+    // Saved and closed first: a save after the rename would write the note
+    // again under its old name.
+    flushFile();
+    setCurrentFile(null);
+    if (!renameFile(currentFile, newName)) {
+      Alert.alert('Not renamed', `The note could not be renamed to "${newName}". There may be one with this name already.`);
+    } else if (vault) {
       const dates = createdDates(vault.path);
       dates?.renamed(currentFile, newName);
       dates?.save();
     }
     setRenameVisible(false);
+    refreshFiles();
     router.back();
-  }, [currentFile, renameValue, router, vault]);
+  }, [currentFile, renameValue, router, vault, flushFile, setCurrentFile, refreshFiles]);
 
   const fileName = currentFile
-    ? currentFile.split('/').pop() ?? 'Untitled'
+    ? displayPath(currentFile.split('/').pop() ?? 'Untitled')
     : 'Untitled';
 
   const isBookmarked =
-    currentFile && (workspace.bookmarks ?? []).includes(currentFile);
+    currentFile && (workspace.bookmarks ?? []).some((b) => sameFileUri(b, currentFile));
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>

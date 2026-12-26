@@ -311,29 +311,48 @@ export function fileExists(path: string): boolean {
   }
 }
 
-export function trashFile(filePath: string, vaultPath: string): boolean {
+/** Move a file, or a folder with all that is in it, to the vault's trash. */
+export function trashFile(path: string, vaultPath: string): boolean {
   try {
     const trashDir = new Directory(vaultPath.replace(/\/$/, ''), '.trash');
     if (!trashDir.exists) trashDir.create({ intermediates: true });
-    const file = new File(filePath);
+    // The time in front keeps two of the same name apart. The parts are given
+    // one by one, for a name with a "#" or a "%" in it.
+    if (dirExists(path)) {
+      const dir = new Directory(path);
+      dir.moveSync(new Directory(trashDir, `${Date.now()}_${dir.name}`));
+      return true;
+    }
+    const file = new File(path);
     if (!file.exists) return false;
-    // Avoid name collisions by prefixing timestamp
-    const base = vaultPath.replace(/\/$/, '') + '/.trash/';
-    const destName = Date.now() + '_' + file.name;
-    file.moveSync(new File(base + destName));
+    file.moveSync(new File(trashDir, `${Date.now()}_${file.name}`));
     return true;
   } catch {
     return false;
   }
 }
 
+/** `name`, or `name 2` and so on when the folder already has something called that. */
+function freeName(dir: Directory, name: string): string {
+  const [, stem, extension] = name.match(/^(.+?)(\.[^.]+)?$/) ?? [name, name, ''];
+  let free = name;
+  for (let number = 2; Paths.info(new File(dir, free).uri).exists; number++) free = `${stem} ${number}${extension ?? ''}`;
+  return free;
+}
+
 export function restoreFromTrash(trashedPath: string, vaultPath: string): boolean {
   try {
+    const vault = new Directory(vaultPath);
+    // Strip timestamp prefix (e.g. 1234567890_note.md -> note.md)
+    const restored = (name: string) => freeName(vault, name.replace(/^\d+_/, ''));
+    if (dirExists(trashedPath)) {
+      const dir = new Directory(trashedPath);
+      dir.moveSync(new Directory(vault, restored(dir.name)));
+      return true;
+    }
     const file = new File(trashedPath);
     if (!file.exists) return false;
-    // Strip timestamp prefix (e.g. 1234567890_note.md -> note.md)
-    const originalName = file.name.replace(/^\d+_/, '');
-    file.moveSync(new File(vaultPath.replace(/\/$/, '') + '/' + originalName));
+    file.moveSync(new File(vault, restored(file.name)));
     return true;
   } catch {
     return false;
@@ -344,13 +363,9 @@ export function listTrash(vaultPath: string): FileEntry[] {
   try {
     const trashDir = new Directory(vaultPath.replace(/\/$/, ''), '.trash');
     if (!trashDir.exists) return [];
-    const items = trashDir.list();
-    return items
-      .filter((item) => item instanceof File)
-      .map((item) => {
-        const f = item as File;
-        return { name: f.name.replace(/^\d+_/, ''), path: f.uri, isDirectory: false };
-      })
+    return trashDir
+      .list()
+      .map((item) => ({ name: item.name.replace(/^\d+_/, ''), path: item.uri, isDirectory: item instanceof Directory }))
       .sort((a, b) => b.path.localeCompare(a.path)); // newest first
   } catch {
     return [];

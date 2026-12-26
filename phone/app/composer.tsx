@@ -17,6 +17,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
 import { mergeNotes, splitByHeadings, sanitizeFileName } from '@/lib/note-composer';
 import { listAllMarkdownFiles } from '@/lib/file-system';
+import { vaultFileUri } from '@/lib/sync-state';
 import { writeWhole } from '@/lib/write-whole';
 import { displayPath } from '@/lib/display-path';
 
@@ -92,7 +93,7 @@ export default function ComposerScreen() {
       const safeName = sanitizeFileName(mergedName.trim());
       const fileName = safeName.endsWith('.md') ? safeName : `${safeName}.md`;
       const dir = currentDir || vault.path;
-      const filePath = `${dir.endsWith('/') ? dir : dir + '/'}${fileName}`;
+      const filePath = vaultFileUri(dir, fileName);
 
       const ok = writeWhole(filePath, merged);
       if (ok) {
@@ -124,7 +125,7 @@ export default function ComposerScreen() {
       const title = section.title || `Section ${created + 1}`;
       const safeName = sanitizeFileName(title);
       const fileName = `${safeName}.md`;
-      const filePath = `${dir.endsWith('/') ? dir : dir + '/'}${fileName}`;
+      const filePath = vaultFileUri(dir, fileName);
 
       const sectionContent = section.title
         ? `# ${section.title}\n\n${section.content}`

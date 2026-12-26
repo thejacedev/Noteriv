@@ -429,11 +429,11 @@ export default function SettingsScreen() {
     if (!vault || !ghToken || !vault.gitRemote) return;
     Alert.alert(
       'Fresh Clone',
-      'This will DELETE all local notes and re-download everything from GitHub. Are you sure?',
+      'Every note is replaced by its copy on GitHub, so changes you have not synced are lost. Notes that are not on GitHub go to the trash. Pictures and other files stay.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete & Clone',
+          text: 'Replace Notes',
           style: 'destructive',
           onPress: async () => {
             setSyncing(true);

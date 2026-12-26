@@ -555,6 +555,75 @@ test('a fresh clone that loses GitHub stops there with one error', async () => {
   assert.equal(lost.asked, 1);
 });
 
+test('a fresh clone keeps the pictures of the vault, and gets those it lacks whole', async () => {
+  const picture = Uint8Array.from({ length: 300 }, (_, n) => n % 256);
+  FS.writeBytes(uri('Only here.png'), picture);
+  FS.writeBytes(uri('Img/Both.png'), picture);
+  github.commit(REPO, 'Note.md', 'note', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Img/Both.png', 'another picture', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Img/50% ünï.png', Buffer.from(picture), '2025-01-01T00:00:00Z');
+  const large = Buffer.alloc(1_500_000, 7);
+  github.commit(REPO, 'Large.pdf', large, '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Film.mp4', 'film', '2025-01-01T00:00:00Z');
+  github.claimSize('Film.mp4', 90_000_000);
+  FS.writeFile(uri('Not there.md'), 'made on the phone');
+
+  assert.deepEqual(await clone(), { pulled: 3, pushed: 0, errors: ['Clone Film.mp4: The file is too large to download here.'] });
+  assert.deepEqual(FS.bytesOf(uri('Only here.png')), picture);
+  assert.deepEqual(FS.bytesOf(uri('Img/Both.png')), picture);
+  assert.deepEqual(FS.bytesOf(uri('Img/50% ünï.png')), picture);
+  assert.deepEqual(Buffer.from(FS.bytesOf(uri('Large.pdf'))), large);
+  assert.equal(FS.fileExists(uri('Film.mp4')), false);
+  // A file that is not a note does not keep the notes from being cleared.
+  assert.equal(FS.fileExists(uri('Not there.md')), false);
+});
+
+test('a fresh clone takes the notes of GitHub and moves the others to the trash', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Gone.md', 'gone', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Caf\u00e9.md', 'coffee', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Gone.md');
+  FS.writeFile(uri('Plan.md'), 'plan, with a change that is to go');
+  FS.writeFile(uri('Ideas/Mine.md'), 'only on the phone');
+  assert.deepEqual(await clone(), { pulled: 2, pushed: 0, errors: [] });
+  const vault = FS.snapshot(VAULT);
+  const trash = Object.keys(vault).filter((path) => path.startsWith('.trash/'));
+  assert.deepEqual(trash.map((path) => vault[path]).sort(), ['gone', 'only on the phone']);
+  assert.deepEqual(Object.keys(vault).filter((path) => !path.startsWith('.')).sort(), ['Caf\u00e9.md', 'Plan.md']);
+  assert.equal(vault['Plan.md'], 'plan');
+  const state = JSON.parse(vault['.noteriv/sync-state.json']);
+  assert.deepEqual(Object.keys(state.files).sort(), ['Caf\u00e9.md', 'Plan.md']);
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+});
+
+test('a fresh clone that loses GitHub leaves every note it did not get, and the next sync goes on as before', async () => {
+  for (const name of ['A', 'B', 'C']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  await sync();
+  FS.writeFile(uri('C.md'), 'C, edited on the phone');
+  FS.writeFile(uri('Mine.md'), 'only on the phone');
+  connectionLost((url) => url.includes('/contents/B.md'));
+  assert.equal((await clone()).unreachable, true);
+  const { 'A.md': a, 'B.md': b, 'C.md': c, 'Mine.md': mine } = FS.snapshot(VAULT);
+  assert.deepEqual([a, b, c, mine], ['A', 'B', 'C, edited on the phone', 'only on the phone']);
+
+  globalThis.fetch = github.fetch;
+  assert.deepEqual((await sync()).errors, []);
+  assert.equal(github.file(REPO, 'C.md'), 'C, edited on the phone');
+  assert.equal(github.file(REPO, 'Mine.md'), 'only on the phone');
+  assert.deepEqual(Object.keys(FS.snapshot(VAULT)).filter((path) => path.includes('conflict')), []);
+});
+
+test('a note over 1 MB comes from GitHub whole, not empty', async () => {
+  const large = 'long ü\n'.repeat(200_000);
+  github.commit(REPO, 'Large.md', 'short', '2025-01-01T00:00:00Z');
+  await sync();
+  github.commit(REPO, 'Large.md', large, '2025-02-01T00:00:00Z');
+  assert.deepEqual((await sync()).errors, []);
+  assert.equal(await FS.readFile(uri('Large.md')), large);
+  assert.equal(github.file(REPO, 'Large.md'), large);
+});
+
 test('GitHub: a note that gets no answer in time does not keep the others from syncing', async () => {
   REQUESTS.timeout = 30;
   for (const name of ['A', 'B', 'C', 'D']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');

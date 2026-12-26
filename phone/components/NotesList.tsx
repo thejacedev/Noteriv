@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { FileEntry, FileSortMode } from '@/types';
 import { FILE_SORT_OPTIONS } from '@/lib/file-sort';
-import { rename, deleteFile, deleteDir, trashFile } from '@/lib/file-system';
+import { rename, trashFile } from '@/lib/file-system';
 import { createdDates } from '@/lib/created-dates';
 import { displayPath } from '@/lib/display-path';
 
@@ -86,17 +86,17 @@ export default function NotesList({
           onPress: () => {
             Alert.alert(
               `Move to Trash?`,
-              `"${entry.name}" will be moved to .trash and can be restored.`,
+              entry.isDirectory
+                ? `"${entry.name}" and everything in it will be moved to the trash and can be restored.`
+                : `"${entry.name}" will be moved to the trash and can be restored.`,
               [
                 { text: 'Cancel', style: 'cancel' },
                 {
                   text: 'Move to Trash',
                   style: 'destructive',
                   onPress: () => {
-                    if (entry.isDirectory) {
-                      deleteDir(entry.path);
-                    } else {
-                      trashFile(entry.path, vaultPath);
+                    if (!trashFile(entry.path, vaultPath)) {
+                      Alert.alert('Not deleted', `"${entry.name}" could not be moved to the trash.`);
                     }
                     onRefresh();
                   },
@@ -108,7 +108,7 @@ export default function NotesList({
         { text: 'Cancel', style: 'cancel' },
       ]
     );
-  }, [onRefresh]);
+  }, [onRefresh, vaultPath]);
 
   const handleRename = useCallback(() => {
     if (!renameTarget || !renameValue.trim()) return;

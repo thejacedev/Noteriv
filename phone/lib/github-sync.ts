@@ -201,7 +201,15 @@ async function getFileContent(
     token
   );
   if (!res.ok) throw new Error(`Failed to get file ${path}: ${res.status}`);
-  return res.json();
+  const file: GitHubFileContent = await res.json();
+  if (file.encoding === 'base64') return file;
+  // Of a file over 1 MB GitHub sends an empty content here, which would pass
+  // for an empty note, and the text only by the file's sha (its REST docs).
+  const blob = await ghFetch(`/repos/${owner}/${repo}/git/blobs/${file.sha}`, token);
+  if (!blob.ok) throw new Error(`Failed to get file ${path}: ${blob.status}`);
+  const { content, encoding } = await blob.json();
+  if (encoding !== 'base64') throw new Error(`Failed to get file ${path}: GitHub did not send its content.`);
+  return { ...file, content, encoding };
 }
 
 async function putFileContent(
@@ -626,7 +634,10 @@ export async function push(
   return result;
 }
 
-// --- Fresh Clone (delete all + pull) ---
+// --- Fresh Clone (the notes as GitHub has them, whatever the phone has) ---
+
+/** A larger file that is not a note is left out of a clone: the phone would hold it in memory three times over. */
+const LARGEST_FILE = 25 * 1024 * 1024;
 
 export async function freshClone(
   vaultPath: string,
@@ -647,64 +658,65 @@ export async function freshClone(
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
     const tree = await getTree(owner, repo, branchName, token);
 
-    // Nuke all vault contents except .noteriv/ and .trash/
-    const base = vaultPath.endsWith('/') ? vaultPath.slice(0, -1) : vaultPath;
-    console.log('[FreshClone] Vault path:', base);
-    const entries = FS.readDir(base);
-    console.log('[FreshClone] Found', entries.length, 'entries to process');
-    for (const entry of entries) {
-      const name = entry.name;
-      if (name === '.noteriv' || name === '.trash') {
-        console.log('[FreshClone] Skipping:', name);
-        continue;
-      }
-      console.log('[FreshClone] Deleting:', entry.path, entry.isDirectory ? '(dir)' : '(file)');
-      if (entry.isDirectory) {
-        const ok = FS.deleteDir(entry.path);
-        console.log('[FreshClone] deleteDir result:', ok);
-      } else {
-        const ok = FS.deleteFile(entry.path);
-        console.log('[FreshClone] deleteFile result:', ok);
-      }
-    }
-    // Verify deletion
-    const remaining = FS.readDir(base);
-    console.log('[FreshClone] After delete:', remaining.length, 'entries remain:', remaining.map(e => e.name));
-
-    // Pull all remote files (not just markdown — clone everything)
+    // Sync sends only notes to GitHub, so a picture or any other file in the
+    // vault may be the only copy there is. One the phone has stays as it is;
+    // one it lacks is downloaded.
     const remoteFiles = tree.filter(
       (item) =>
         item.type === 'blob' &&
-        !shouldSkipPath(item.path)
+        !shouldSkipPath(item.path) &&
+        (isMarkdownFile(item.path) || !FS.fileExists(vaultFileUri(vaultPath, item.path)))
     );
-    console.log('[FreshClone] Remote files to download:', remoteFiles.length);
-    const state: SyncState = { files: {} };
+    // What the last sync knew of a note counts until the note is downloaded:
+    // a clone that is cut off then leaves a vault that syncs as before.
+    const last = await loadSyncState(vaultPath, remote, branch);
+    const state: SyncState = { files: last.files, shas: last.shas };
     const times = CommitTimes.of(vaultPath, state);
     const reach = new ServerReach(() => getDefaultBranch(owner, repo, token));
     let done = 0;
+    let allNotes = true;
     onProgress?.({ stage: 'pull', done, total: remoteFiles.length });
 
     for (const item of remoteFiles) {
       try {
-        const localPath = vaultFileUri(vaultPath, item.path);
-        console.log('[FreshClone] Downloading:', item.path, '->', localPath);
+        if (!isMarkdownFile(item.path) && (item.size ?? 0) > LARGEST_FILE) throw new Error('The file is too large to download here.');
         const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
         reach.answered();
-        const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
-        takeRemote(vaultPath, item.path, null, remoteContent);
+        const encoded = remoteFile.content.replace(/\n/g, '');
+        if (isMarkdownFile(item.path)) {
+          const remoteContent = base64Decode(encoded);
+          const localContent = await readNote(vaultPath, item.path);
+          if (localContent !== remoteContent) takeRemote(vaultPath, item.path, localContent, remoteContent);
+          agree(state, item.path, remoteContent, remoteFile.sha);
+        } else {
+          FS.writeBytes(vaultFileUri(vaultPath, item.path), Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)));
+        }
         times?.wrote(item.path);
-        if (isMarkdownFile(item.path)) agree(state, item.path, remoteContent, remoteFile.sha);
         result.pulled++;
       } catch (err) {
-        console.log('[FreshClone] Error downloading:', item.path, err);
+        if (isMarkdownFile(item.path)) allNotes = false;
         const message = err instanceof Error ? err.message : String(err);
         if (await reach.failed(err)) {
+          allNotes = false;
           result.errors.push(`Fresh clone failed: ${message}`);
           break;
         }
         result.errors.push(`Clone ${item.path}: ${message}`);
       }
       onProgress?.({ stage: 'pull', done: ++done, total: remoteFiles.length });
+    }
+    // Every note GitHub has is here now, and those it does not have go to the
+    // trash. When one could not be taken they stay where they are.
+    if (allNotes) {
+      // One name can be written in two ways ("é", or "e" and an accent), and iOS takes them for one.
+      const onGitHub = new Set(tree.map((item) => item.path.normalize('NFC')));
+      for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+        const path = vaultRelativePath(vaultPath, file.filePath);
+        if (!onGitHub.has(path.normalize('NFC')) && !FS.trashFile(file.filePath, vaultPath)) {
+          result.errors.push(`Clone ${path}: It is not on GitHub and could not be moved to the trash.`);
+        }
+      }
+      for (const path of Object.keys(state.files)) if (!onGitHub.has(path.normalize('NFC'))) forget(state, path);
     }
     const save = () => saveSyncState(vaultPath, remote, branch, state);
     save();
@@ -717,7 +729,6 @@ export async function freshClone(
       save,
       (done, total) => onProgress?.({ stage: 'dates', done, total })
     );
-    console.log('[FreshClone] Done. Pulled:', result.pulled, 'Errors:', result.errors.length);
   } catch (err) {
     if (err instanceof NoAnswer) result.unreachable = true;
     result.errors.push(

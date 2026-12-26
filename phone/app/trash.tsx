@@ -12,12 +12,15 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
-import { listTrash, restoreFromTrash, deleteFile } from '@/lib/file-system';
+import { listTrash, restoreFromTrash, deleteFile, deleteDir } from '@/lib/file-system';
+import { FileEntry } from '@/types';
+
+const deleteForGood = (item: FileEntry) => (item.isDirectory ? deleteDir(item.path) : deleteFile(item.path));
 
 export default function TrashScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { vault } = useApp();
+  const { vault, refreshFiles } = useApp();
   const [items, setItems] = useState(() => vault ? listTrash(vault.path) : []);
 
   const refresh = useCallback(() => {
@@ -29,18 +32,19 @@ export default function TrashScreen() {
     const ok = restoreFromTrash(path, vault.path);
     if (ok) {
       refresh();
+      refreshFiles();
     } else {
       Alert.alert('Restore failed', `Could not restore "${name}".`);
     }
-  }, [vault, refresh]);
+  }, [vault, refresh, refreshFiles]);
 
-  const handleDelete = useCallback((path: string, name: string) => {
-    Alert.alert('Delete permanently?', `"${name}" will be gone forever.`, [
+  const handleDelete = useCallback((item: FileEntry) => {
+    Alert.alert('Delete permanently?', item.isDirectory ? `"${item.name}" and everything in it will be gone forever.` : `"${item.name}" will be gone forever.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => { deleteFile(path); refresh(); },
+        onPress: () => { deleteForGood(item); refresh(); },
       },
     ]);
   }, [refresh]);
@@ -52,7 +56,7 @@ export default function TrashScreen() {
       {
         text: 'Empty Trash',
         style: 'destructive',
-        onPress: () => { items.forEach((i) => deleteFile(i.path)); refresh(); },
+        onPress: () => { items.forEach(deleteForGood); refresh(); },
       },
     ]);
   }, [items, refresh]);
@@ -84,7 +88,7 @@ export default function TrashScreen() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => (
             <View style={[styles.row, { borderBottomColor: colors.border }]}>
-              <Ionicons name="document-text-outline" size={18} color={colors.textMuted} style={styles.icon} />
+              <Ionicons name={item.isDirectory ? 'folder-outline' : 'document-text-outline'} size={18} color={colors.textMuted} style={styles.icon} />
               <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
                 {item.name}
               </Text>
@@ -96,7 +100,7 @@ export default function TrashScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.actionBtn, { backgroundColor: colors.red + '20' }]}
-                onPress={() => handleDelete(item.path, item.name)}
+                onPress={() => handleDelete(item)}
               >
                 <Text style={[styles.actionText, { color: colors.red }]}>Delete</Text>
               </TouchableOpacity>
