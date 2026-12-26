@@ -2,6 +2,7 @@ import { setTabSize } from "./tab-size";
 import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
 import { setVimMode } from "./vim-store";
+import { setBlockHandles } from "./block-handles";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
 
@@ -20,6 +21,8 @@ export interface AppSettings {
   textDirection: TextDirection;
   /** Vim's keys in Live and Source (issue 146). */
   vimMode: boolean;
+  /** Handles to drag the blocks of a note by, in Live (issue 156). */
+  blockHandles: boolean;
   gitSyncInterval: number; // minutes, 0 = disabled
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
@@ -142,6 +145,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tabSize: 4,
   textDirection: "ltr",
   vimMode: false,
+  blockHandles: true,
   gitSyncInterval: 5,
   syncOnSave: false,
   pullOnOpen: true,
@@ -282,6 +286,7 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
   setVimMode(s.vimMode);
+  setBlockHandles(s.blockHandles);
   setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);

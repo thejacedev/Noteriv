@@ -584,7 +584,7 @@ export default function SettingsModal({
       </Row>
       <Row
         label="Panel buttons in the title bar"
-        desc="The buttons for Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+        desc="The buttons for Version history, Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
       >
         <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
@@ -703,6 +703,12 @@ export default function SettingsModal({
           <option value="ltr">Left to right (default)</option>
           <option value="rtl">Right to left</option>
         </select>
+      </Row>
+      <Row
+        label="Drag handles beside blocks"
+        desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected."
+      >
+        <Toggle checked={settings.blockHandles} onChange={(v) => update({ blockHandles: v })} />
       </Row>
       <Row
         label="Vim mode"

@@ -37,6 +37,8 @@ interface GitLogEntry {
   author: string;
   date: string;
   message: string;
+  /** Of a file's log only: Git's name for the file as it was in the commit. */
+  blob?: string;
 }
 
 interface GitHubUser {
@@ -267,7 +269,7 @@ interface ElectronAPI {
   gitLog: (dir: string, count?: number) => Promise<GitLogEntry[]>;
   gitClone: (url: string, dir: string, vaultId?: string) => Promise<boolean>;
   gitFileLog: (dir: string, filePath: string) => Promise<GitLogEntry[]>;
-  gitShowFile: (dir: string, filePath: string, hash: string) => Promise<string | null>;
+  gitShowFile: (dir: string, filePath: string, hash: string, blob?: string) => Promise<string | null>;
 
   // Settings
   loadSettings: () => Promise<Record<string, any>>;

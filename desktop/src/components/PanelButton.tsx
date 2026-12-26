@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 /** The side panels that have a button: in the ribbon, or in the title bar (issue 115). */
-export type PanelWithButton = "outline" | "calendar" | "tags" | "bookmarks" | "note properties" | "ai chat";
+export type PanelWithButton = "version history" | "outline" | "calendar" | "tags" | "bookmarks" | "note properties" | "ai chat";
 
 export interface PanelToggle {
   shown: boolean;
@@ -11,9 +11,10 @@ export interface PanelToggle {
 }
 
 /** The order of the buttons in the title bar: that of the panels themselves, from left to right (issue 143). */
-export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["outline", "note properties", "tags", "bookmarks", "calendar", "ai chat"];
+export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["version history", "outline", "note properties", "tags", "bookmarks", "calendar", "ai chat"];
 
 const TITLES: Record<PanelWithButton, string> = {
+  "version history": "Version history",
   outline: "Outline",
   calendar: "Calendar",
   tags: "Tags",
@@ -23,6 +24,14 @@ const TITLES: Record<PanelWithButton, string> = {
 };
 
 const ICONS: Record<PanelWithButton, ReactNode> = {
+  // A clock turned back (issue 154).
+  "version history": (
+    <>
+      <path d="M2.6 5.6A6 6 0 112 8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M2.2 2.6v3.2h3.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8 4.8V8l2.2 1.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
   // Lines of a note, each level further in.
   outline: (
     <path d="M2.5 3.5h7M5.5 7h7M5.5 10h5.5M2.5 13h7" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />

@@ -170,7 +170,7 @@ pub const SHIM_JS: &str = r#"
       gitLog: function (dir, count) { return invoke("git_log", { args: { dir: dir, count: count } }); },
       gitClone: function (url, dir, vaultId) { return invoke("git_clone", { args: { url: url, dir: dir, vaultId: vaultId } }); },
       gitFileLog: function (dir, filePath) { return invoke("git_file_log", { args: { dir: dir, filePath: filePath } }); },
-      gitShowFile: function (dir, filePath, hash) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash } }); },
+      gitShowFile: function (dir, filePath, hash, blob) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash, blob: blob } }); },
 
       // ---- settings
       loadSettings: function () { return invoke("settings_load"); },

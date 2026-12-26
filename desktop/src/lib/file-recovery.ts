@@ -92,13 +92,20 @@ export async function saveSnapshot(
   }
 }
 
+export interface Snapshot {
+  timestamp: number;
+  path: string;
+  size: number;
+  content: string;
+}
+
 /**
  * List all snapshots for a given file, newest first.
  */
 export async function getSnapshots(
   vaultPath: string,
   filePath: string
-): Promise<{ timestamp: number; path: string; size: number }[]> {
+): Promise<Snapshot[]> {
   return listSnapshots(vaultPath, filePath, true);
 }
 
@@ -106,7 +113,7 @@ async function listSnapshots(
   vaultPath: string,
   filePath: string,
   includeLegacy: boolean,
-): Promise<{ timestamp: number; path: string; size: number }[]> {
+): Promise<Snapshot[]> {
   if (!window.electronAPI) return [];
 
   const snapshotDir = `${vaultPath}/${SNAPSHOT_DIR}`;
@@ -121,7 +128,7 @@ async function listSnapshots(
     return [];
   }
 
-  const snapshots: { timestamp: number; path: string; size: number }[] = [];
+  const snapshots: Snapshot[] = [];
 
   for (const entry of entries) {
     if (entry.isDirectory) continue;
@@ -144,6 +151,7 @@ async function listSnapshots(
       timestamp,
       path: entry.path,
       size,
+      content: content ?? "",
     });
   }
 

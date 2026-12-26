@@ -21,6 +21,7 @@ import { tabSizeSetting } from "@/lib/indent-setting";
 import { textDirection } from "@/lib/direction-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { readingSelectionExtension } from "@/lib/reading-selection";
+import { handleRoom } from "@/lib/block-drag";
 import { followScrolledLine, type LinePosition } from "@/lib/line-position";
 
 interface ReadOnlyViewProps {
@@ -70,6 +71,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       keymap.of([{ key: "Mod-a", run: selectAll, preventDefault: true }]),
       readingSelectionExtension(),
       position ? followScrolledLine(position) : [],
+      handleRoom(),
       EditorView.theme({
         "&.cm-focused": { outline: "none" },
         ".cm-content:focus": { outline: "none" },

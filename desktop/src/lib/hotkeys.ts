@@ -114,6 +114,7 @@ export type HotkeyAction =
   | "addProperty"
   | "toggleAllProperties"
   | "toggleNoteProperties"
+  | "toggleVersionHistory"
   | "manageWorkspaces"
   | "newBase"
   | "importNotes"
@@ -252,6 +253,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "addProperty", label: "Add Property to the Open Note", keys: "", category: "Edit" },
   { action: "toggleAllProperties", label: "Toggle All Properties", keys: "", category: "View" },
   { action: "toggleNoteProperties", label: "Toggle Note Properties", keys: "", category: "View" },
+  { action: "toggleVersionHistory", label: "Toggle Version History", keys: "", category: "View" },
   { action: "manageWorkspaces", label: "Manage Workspace Layouts", keys: "", category: "View" },
   { action: "newBase", label: "Create New Base", keys: "", category: "File" },
   { action: "importNotes", label: "Import Notes from Another App", keys: "", category: "File" },

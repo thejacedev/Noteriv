@@ -24,6 +24,7 @@ import { tabSizeSetting } from "@/lib/indent-setting";
 import { textDirection } from "@/lib/direction-setting";
 import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { checkboxSync } from "@/lib/checkbox-sync";
+import { blockDragging } from "@/lib/block-drag";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
@@ -81,6 +82,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         tabSizeSetting(),
         vimSetting(),
         checkboxSync(),
+        blockDragging(),
         textDirection(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),

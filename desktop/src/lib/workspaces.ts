@@ -183,6 +183,7 @@ export const PANEL_NAMES = [
   "note properties",
   "calendar",
   "ai chat",
+  "version history",
 ] as const;
 
 export type PanelName = (typeof PANEL_NAMES)[number];

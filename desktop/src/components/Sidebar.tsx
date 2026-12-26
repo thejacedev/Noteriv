@@ -506,7 +506,7 @@ export default function Sidebar({
   const folderNoteSet = folderNotes && loadedFolderNotes && loadedFolderNotes.vaultPath === vaultPath ? loadedFolderNotes.keys : null;
 
   // Opening a folder's note also opens the folder; it never closes it.
-  const openFolderNote = useCallback((folderPath: string, notePath: string, how?: { newTab?: boolean }) => {
+  const openFolderNote = useCallback((folderPath: string, notePath: string, how?: { newTab?: boolean; currentTab?: boolean }) => {
     onFileSelect(notePath, how);
     if (!expandedFolders.includes(folderPath)) onExpandedFoldersChange([...expandedFolders, folderPath]);
   }, [onFileSelect, expandedFolders, onExpandedFoldersChange]);
@@ -995,30 +995,38 @@ export default function Sidebar({
       setSelectedFiles((prev) => new Set([...prev, entry.path]));
     }
 
-    const openLocation: ContextMenuItem = {
-      label: entry.isDirectory ? "Open Folder Location" : "Open File Location",
+    const showInFileManager = (path: string, label: string): ContextMenuItem => ({
+      label,
       onClick: () => {
         // Shown selected in its folder (issue 86); a failure is said, not swallowed.
-        window.electronAPI.revealPath(entry.path).catch((e: unknown) => {
+        window.electronAPI.revealPath(path).catch((e: unknown) => {
           onStatusNote?.(`The file manager could not be opened: ${e instanceof Error ? e.message : String(e)}.`);
         });
       },
-    };
+    });
+
+    // A folder's note (issue 82).
+    const hasFolderNotes = folderNotes && entry.isDirectory && !isVaultRoot && !hasMultiSelect;
+    const folderNote = hasFolderNotes && folderNoteSet ? existingFolderNote(entry.path, folderNoteSet) : null;
 
     // Open a note where you say, whatever "Open notes in" says (issues 104, 105).
     // In a menu of their own, so that the first one stays short (issue 117).
-    // The file's place in the file manager is there too (issue 134).
-    if (!entry.isDirectory && !hasMultiSelect) {
+    // The file's place in the file manager is there too (issue 134). A folder
+    // with a note of its own has the same menu for that note (issue 155).
+    const toOpen = entry.isDirectory ? folderNote : hasMultiSelect ? null : entry.path;
+    if (toOpen) {
+      const openAs = (how: { newTab?: boolean; currentTab?: boolean }) =>
+        entry.isDirectory ? openFolderNote(entry.path, toOpen, how) : onFileSelect(toOpen, how);
       const open: ContextMenuItem[] = [
-        { label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) },
-        { label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) },
+        { label: "Open in New Tab", onClick: () => openAs({ newTab: true }) },
+        { label: "Open in Current Tab", onClick: () => openAs({ currentTab: true }) },
       ];
       // The split pane holds text, so a PDF or a drawing is not offered this.
-      if (onOpenToSide && !tabKindOf(entry.path)) {
-        open.push({ label: "Open to the Side", onClick: () => onOpenToSide(entry.path) });
+      if (onOpenToSide && !tabKindOf(toOpen)) {
+        open.push({ label: "Open to the Side", onClick: () => onOpenToSide(toOpen) });
       }
-      open.push({ label: "", separator: true, onClick: () => {} }, openLocation);
-      items.push({ label: /\.(md|markdown)$/i.test(entry.name) ? "Open Note" : "Open File", items: open, onClick: () => {} });
+      open.push({ label: "", separator: true, onClick: () => {} }, showInFileManager(toOpen, "Open File Location"));
+      items.push({ label: /\.(md|markdown)$/i.test(toOpen) ? "Open Note" : "Open File", items: open, onClick: () => {} });
       items.push({ label: "", separator: true, onClick: () => {} });
     }
     items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
@@ -1053,16 +1061,14 @@ export default function Sidebar({
         });
       }
     }
-    // A folder's note (issue 82): open or delete the one it has, or make one.
-    if (folderNotes && entry.isDirectory && !isVaultRoot && !hasMultiSelect) {
-      const note = folderNoteSet ? existingFolderNote(entry.path, folderNoteSet) : null;
+    // Delete the note a folder has, or make it one.
+    if (hasFolderNotes) {
       items.push({ label: "", separator: true, onClick: () => {} });
-      if (note) {
-        items.push({ label: "Open Folder Note", onClick: () => openFolderNote(entry.path, note) });
+      if (folderNote) {
         items.push({
           label: "Delete Folder Note",
           danger: true,
-          onClick: () => handleDelete({ name: fileNameOf(note), path: note, isDirectory: false }),
+          onClick: () => handleDelete({ name: fileNameOf(folderNote), path: folderNote, isDirectory: false }),
         });
       } else if (onCreateFolderNote) {
         items.push({
@@ -1098,7 +1104,9 @@ export default function Sidebar({
       });
     }
     // A folder, and a file among several picked, has no Open menu to hold it.
-    if (entry.isDirectory || hasMultiSelect) items.push(openLocation);
+    if (entry.isDirectory || hasMultiSelect) {
+      items.push(showInFileManager(entry.path, entry.isDirectory ? "Open Folder Location" : "Open File Location"));
+    }
     items.push({
       label: entry.isDirectory ? "Copy Folder Path" : "Copy File Path",
       onClick: () => navigator.clipboard.writeText(entry.path),

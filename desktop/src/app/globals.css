@@ -9958,6 +9958,59 @@ button.model-contents-row:hover {
   word-break: break-all;
 }
 
+/* While blocks of a note are dragged (issue 156), whatever is under the pointer. */
+html.dragging-block,
+html.dragging-block * {
+  cursor: grabbing !important;
+}
+
+/* Version history: the side panel (issue 154) */
+.vh-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vh-row:hover {
+  background: var(--bg-hover);
+}
+
+.vh-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vh-time {
+  font-size: 12px;
+}
+
+.vh-what {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vh-current {
+  color: var(--accent);
+}
+
+.vh-more {
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 /* ============================================================
    Lint Panel (right side)
    ============================================================ */

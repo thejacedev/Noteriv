@@ -84,6 +84,7 @@ import FlashcardReview from "@/components/FlashcardReview";
 import CollabPanel from "@/components/CollabPanel";
 import TrashPanel from "@/components/TrashPanel";
 import NoteHistory from "@/components/NoteHistory";
+import VersionHistoryPanel from "@/components/VersionHistoryPanel";
 import TimeScrubber from "@/components/TimeScrubber";
 import LintPanel from "@/components/LintPanel";
 import ConfirmDialogHost, { choiceDialog, confirmDialog, type DialogChoice } from "@/components/ConfirmDialog";
@@ -523,6 +524,7 @@ function Home() {
   const [showTrash, setShowTrash] = useState(false);
   const [pinnedTabs, setPinnedTabs] = useState<Set<string>>(new Set());
   const [showNoteHistory, setShowNoteHistory] = useState(false);
+  const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showTimeScrubber, setShowTimeScrubber] = useState(false);
   const [showLintPanel, setShowLintPanel] = useState(false);
   const [showVaultInsights, setShowVaultInsights] = useState(false);
@@ -963,6 +965,7 @@ function Home() {
 
   /** The side panels that have a button, in the ribbon or in the title bar. */
   const panelToggles: Partial<Record<PanelWithButton, PanelToggle>> & Record<Exclude<PanelWithButton, "ai chat">, PanelToggle> = {
+    "version history": { shown: showVersionHistory, onToggle: () => setShowVersionHistory((shown) => !shown) },
     outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
     calendar: { shown: showCalendar, onToggle: () => showCalendarPane(!showCalendar) },
     tags: { shown: showTagPane, onToggle: () => setShowTagPane((shown) => !shown) },
@@ -984,7 +987,8 @@ function Home() {
     "note properties": showNoteProperties,
     calendar: showCalendar,
     "ai chat": showAiChat,
-  }), [showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar, showAiChat]);
+    "version history": showVersionHistory,
+  }), [showVersionHistory, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar, showAiChat]);
 
   /** Show the side panels named and close the others. The bookmarks pane is left to the caller. */
   const applyPanels = useCallback((open: readonly string[]) => {
@@ -997,6 +1001,7 @@ function Home() {
     showNotePropertiesPane(open.includes("note properties"));
     showCalendarPane(open.includes("calendar"));
     setShowAiChat(open.includes("ai chat"));
+    setShowVersionHistory(open.includes("version history"));
   }, [showNotePropertiesPane, showCalendarPane]);
 
   const saveWorkspace = useCallback(async () => {
@@ -4006,6 +4011,7 @@ function Home() {
       },
       toggleAllProperties: () => setShowAllProperties((p) => !p),
       toggleNoteProperties: () => showNotePropertiesPane(!showNoteProperties),
+      toggleVersionHistory: () => setShowVersionHistory((shown) => !shown),
       newBase: () => { void handleNewBase(); },
       importNotes: () => setShowImport(true),
       openWebReader: () => { if (webReaderUrl === null) setWebReaderUrl(""); },
@@ -4352,7 +4358,7 @@ function Home() {
                 </svg>
               </button>
               {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
-              {!settings.panelButtonsInTitleBar && (["outline", "note properties", "tags", "bookmarks"] as const).map((panel) => (
+              {!settings.panelButtonsInTitleBar && (["version history", "outline", "note properties", "tags", "bookmarks"] as const).map((panel) => (
                 <PanelButton key={panel} panel={panel} place="ribbon" {...panelToggles[panel]} />
               ))}
               {!settings.panelButtonsInTitleBar && panelToggles["ai chat"] && (
@@ -4597,6 +4603,21 @@ function Home() {
         )}
 
         {/* Right side panels */}
+        {showVersionHistory && (
+          <VersionHistoryPanel
+            note={
+              !currentTab
+                ? { notice: "Open a note to see its earlier versions here." }
+                : currentTab.kind
+                  ? { notice: "Only notes and HTML files have a version history." }
+                  : !activeVault || !inVault(activeVault, currentTab.filePath)
+                    ? { notice: "Versions are kept of the files in the vault only." }
+                    : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
+            }
+            onRestore={applyTextEdit}
+            onClose={() => setShowVersionHistory(false)}
+          />
+        )}
         {showOutline && (
           <OutlinePanel
             note={
