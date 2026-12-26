@@ -2,7 +2,7 @@ import { GitProvider } from '@/types';
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
-import { fetchInTime, NoAnswer, ServerReach } from '@/lib/in-time';
+import { fetchInTime, NoAnswer, ServerReach, TooManyRequests, type Answer } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
 import type { OnProgress } from '@/lib/sync-progress';
 import {
@@ -105,7 +105,7 @@ function decodeBase64(value: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Response> {
+function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Answer> {
   const headers = remote.provider === 'gitlab'
     ? { 'PRIVATE-TOKEN': token, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) }
     : { Authorization: `token ${token}`, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
@@ -143,7 +143,7 @@ export function explainStatus(provider: SyncProvider, status: number, body = '')
   return `the server answered ${status}${said ? `: ${said}` : ''}.`;
 }
 
-async function refusal(remote: Remote, response: Response): Promise<string> {
+async function refusal(remote: Remote, response: Answer): Promise<string> {
   return explainStatus(remote.provider, response.status, await response.text().catch(() => ''));
 }
 
@@ -431,6 +431,7 @@ export async function checkRemote(remoteUrl: string, token: string, hint?: SyncP
     }
     return { ok: true, branch: ref };
   } catch (error) {
+    if (error instanceof TooManyRequests) return no(error.message);
     const message = error instanceof NoAnswer ? error.reason : error instanceof Error ? error.message : String(error);
     if (message.startsWith('Could not read the repository')) return no(message);
     const plainHttp = remote.baseUrl.startsWith('http://') ? ' The address should start with https://.' : '';
@@ -478,7 +479,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       }
     }
     const times = CommitTimes.of(vaultPath, state);
-    const reach = new ServerReach();
+    const reach = new ServerReach(() => describeRepository(remote, token));
     let done = 0;
     onProgress?.({ stage: 'pull', done, total: files.length });
     for (const file of files) {
@@ -492,6 +493,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
           action = contentHash(local) === known ? 'skip' : 'keep-local';
         } else {
           const remoteFile = await readRemoteFile(remote, token, ref, file.path);
+          reach.answered();
           action = pullAction(local, remoteFile.content, known);
           switch (action) {
             case 'skip':
@@ -517,7 +519,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         times?.pulled(file.path, action, known !== base[file.path]);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (reach.failed(error)) {
+        if (await reach.failed(error)) {
           result.errors.push(`Pull failed: ${message}`);
           break;
         }
@@ -552,7 +554,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     const base = state.files;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
     const local = (await FS.listAllMarkdownFiles(vaultPath)).filter((file) => markdown(vaultRelativePath(vaultPath, file.filePath)));
-    const reach = new ServerReach();
+    const reach = new ServerReach(() => describeRepository(remote, token));
     let done = 0;
     onProgress?.({ stage: 'push', done, total: local.length });
     for (const file of local) {
@@ -572,10 +574,11 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
           }
         }
         agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
+        reach.answered();
         result.pushed++;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (reach.failed(error)) {
+        if (await reach.failed(error)) {
           result.errors.push(`Push failed: ${message}`);
           break;
         }

@@ -1,5 +1,10 @@
 import { setTabSize } from "./tab-size";
+import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
+import { setVimMode } from "./vim-store";
+import { setBlockHandles } from "./block-handles";
+import { setExtraMarks } from "./extra-marks";
+import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
 
 export interface AppSettings {
@@ -13,6 +18,16 @@ export interface AppSettings {
   /** The font for note text in Live and View: one of TEXT_FONTS. */
   textFont: string;
   tabSize: number;
+  /** The direction of a note that has no `direction` property (issue 145). */
+  textDirection: TextDirection;
+  /** Vim's keys in Live and Source (issue 146). */
+  vimMode: boolean;
+  /** Handles to drag the blocks of a note by, in Live (issue 156). */
+  blockHandles: boolean;
+  /** `||text||` is a spoiler, covered until it is clicked (issue 158). Not Markdown, so off by default. */
+  spoilers: boolean;
+  /** `++text++` is underlined (issue 159). Not Markdown, so off by default. */
+  underlineMarks: boolean;
   gitSyncInterval: number; // minutes, 0 = disabled
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
@@ -43,11 +58,11 @@ export interface AppSettings {
   /** Where a new note is created: the top of the vault, beside the open note, or in `newNoteFolder`. */
   newNoteLocation: "root" | "current" | "folder";
   newNoteFolder: string;
-  /** The folder inside the vault for unique notes. Empty: where every new note goes. */
+  /** The folder inside the vault for unique notes. Empty: where every new note goes. Each vault has its own (`vault-unique-notes.ts`). */
   uniqueNoteFolder: string;
   /** How a unique note is named from the time, in Moment.js form. Empty: `UNIQUE_NOTE_FORMAT`. */
   uniqueNoteFormat: string;
-  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. */
+  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. Each vault has its own. */
   uniqueNoteTemplate: string;
   /** The zoom of the whole app, in percent (see `interface-zoom.ts`). */
   interfaceZoom: number;
@@ -55,6 +70,11 @@ export interface AppSettings {
   hideSingleTabBar: boolean;
   /** Show the open note's name above its text (issue 114). */
   inlineTitle: boolean;
+  /**
+   * Whether a note's properties are left out above its text (issue 137):
+   * "auto" while the Note properties panel shows them, "always", or "never".
+   */
+  hideProperties: "auto" | "always" | "never";
   /**
    * The buttons of the side panels at the right of the title bar instead of
    * in the ribbon, and Live, View and Source in its middle (issue 115).
@@ -87,6 +107,16 @@ export interface AppSettings {
   autoRevealFile: boolean;
   /** Show a note's `title` property in the file list in place of its file name (issue 68). */
   titleFromProperty: boolean;
+  /** Show an HTML file's `<title>` in the file list in place of its file name (issue 128). */
+  titleFromHtml: boolean;
+  /** Show HTML files in the colors of the app's theme instead of their own (issue 142). */
+  htmlMatchTheme: boolean;
+  /** The AI provider the chat asks (issue 132), or "" while the chat is not set up. The keys are not among the settings. */
+  aiProvider: "" | AiProviderId;
+  /** The model picked for each AI provider. */
+  aiModels: Partial<Record<AiProviderId, string>>;
+  /** Cloudflare's account ID, which is part of its address. */
+  aiCloudflareAccount: string;
   /** Show the emoji in a note's `icon` property beside its name (issue 111). */
   noteIcons: boolean;
   /** Show a note's name in the colour of its `color` property (issue 116). */
@@ -118,6 +148,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFont: "JetBrains Mono",
   textFont: "Inter",
   tabSize: 4,
+  textDirection: "ltr",
+  vimMode: false,
+  blockHandles: true,
+  spoilers: false,
+  underlineMarks: false,
   gitSyncInterval: 5,
   syncOnSave: false,
   pullOnOpen: true,
@@ -144,6 +179,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interfaceZoom: 100,
   hideSingleTabBar: false,
   inlineTitle: true,
+  hideProperties: "auto",
   panelButtonsInTitleBar: false,
   openNotesIn: "newTab",
   bookmarksInNotes: false,
@@ -155,6 +191,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fileSort: "manual",
   autoRevealFile: false,
   titleFromProperty: false,
+  titleFromHtml: false,
+  htmlMatchTheme: false,
+  aiProvider: "",
+  aiModels: {},
+  aiCloudflareAccount: "",
   noteIcons: false,
   noteColors: false,
   dateProperties: false,
@@ -251,6 +292,10 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
+  setVimMode(s.vimMode);
+  setBlockHandles(s.blockHandles);
+  setExtraMarks({ spoilers: s.spoilers, underline: s.underlineMarks });
+  setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);
 }
@@ -261,7 +306,15 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     ...saved,
     // A choice saved before a kind was added keeps the default for that kind.
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...(saved.syncFilter ?? {}) },
+    textDirection: textDirectionOf(saved.textDirection),
+    // A value this version does not know is as good as none.
+    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };
+}
+
+/** Whether a note's properties are shown above its text, with the Note properties panel open or not (issue 137). */
+export function propertiesAboveNote(setting: AppSettings["hideProperties"], panelOpen: boolean): boolean {
+  return setting === "never" || (setting === "auto" && !panelOpen);
 }
 
 /**

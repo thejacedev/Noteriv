@@ -7,6 +7,7 @@
  * Nothing here touches the page, so all of it runs in the tests.
  */
 
+import { nameKey } from "./name-key";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import { fileNameOf } from "./file-path";
 import { encodePath } from "./link-resolve";
@@ -116,17 +117,17 @@ export function safeImageName(name: string): string {
 
 /**
  * `name`, or `name-1`, `name-2`... when a file of that name is there
- * already. `taken` holds the names in lower case: on Windows and macOS
+ * already. `taken` holds each name's `nameKey`: on Windows and macOS
  * `Photo.png` and `photo.png` are one file.
  */
 export function freeName(taken: ReadonlySet<string>, name: string): string {
-  if (!taken.has(name.toLowerCase())) return name;
+  if (!taken.has(nameKey(name))) return name;
   const extension = extensionOf(name);
   const base = extension ? name.slice(0, name.length - extension.length - 1) : name;
   const tail = extension ? name.slice(name.length - extension.length - 1) : "";
   for (let n = 1; ; n++) {
     const candidate = `${base}-${n}${tail}`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
+    if (!taken.has(nameKey(candidate))) return candidate;
   }
 }
 
@@ -263,17 +264,17 @@ export async function saveImages(
     if (!taken) {
       await files.createDir(directory);
       const entries = await files.readDir(directory).catch(() => []);
-      taken = new Set(entries.map((entry) => entry.name.toLowerCase()));
+      taken = new Set(entries.map((entry) => nameKey(entry.name)));
     }
 
     const wanted = safeImageName("path" in image ? fileNameOf(image.path) : image.name);
     let name = freeName(taken, wanted);
-    while (beingWritten.has(`${directory}/${name}`.toLowerCase())) {
-      taken.add(name.toLowerCase());
+    while (beingWritten.has(nameKey(`${directory}/${name}`))) {
+      taken.add(nameKey(name));
       name = freeName(taken, wanted);
     }
     const target = `${directory}/${name}`;
-    const claim = target.toLowerCase();
+    const claim = nameKey(target);
     beingWritten.add(claim);
     let saved = false;
     try {
@@ -286,7 +287,7 @@ export async function saveImages(
       beingWritten.delete(claim);
     }
     if (!saved) continue;
-    taken.add(name.toLowerCase());
+    taken.add(nameKey(name));
     links.push(`![](${folder}/${name})`);
   }
 

@@ -23,7 +23,19 @@ The properties editor is shown above the text of a note that has a properties bl
 | Board notes | Not shown |
 | The right pane of a [split](../editor/split-editor.md) | Not shown. The editor belongs to the note in the left pane |
 | A [pop-out window](./pop-out-windows.md) | Not shown |
-| While the [Note properties panel](#note-properties-panel) is open | Not shown. The panel shows the properties instead |
+| While the [Note properties panel](#note-properties-panel) is open | Not shown. The panel shows the properties instead. A setting changes this: see [Hiding the Properties in Notes](#hiding-the-properties-in-notes) |
+
+### Hiding the Properties in Notes
+
+**Hide properties in notes** in Settings > Appearance says when the properties above a note's text are left out (since 4.7.0):
+
+| Choice | The properties above the text |
+|---|---|
+| Automatic (the default) | Hidden while the [Note properties panel](#note-properties-panel) is open, and shown while it is closed |
+| Always hide | Never shown. The right pane of a split and a pop-out window leave the YAML block out too |
+| Never hide | Always shown, also while the panel is open |
+
+The setting changes what you see, not the note: the properties stay in the file, and the panel and Source mode show them whatever you choose. With **Always hide**, **Add Property to the Open Note** opens the panel and adds the property there.
 
 ### Layout
 
@@ -250,13 +262,13 @@ The Note properties panel shows the properties of the open note in a panel on th
 
 The panel holds the same editor as the one above the note: the type button, the name, the value and the X on each row, and **Add property** at the bottom. Everything in [Properties Editor](#properties-editor) applies, with these differences:
 
-- **While the panel is open, the editor above the note is not shown.** The properties move to the panel. Close the panel to have them above the note again.
+- **While the panel is open, the editor above the note is not shown.** The properties move to the panel. Close the panel to have them above the note again, or set [**Hide properties in notes**](#hiding-the-properties-in-notes) to **Never hide** to have them in both places.
 - **It works in every mode**, Source mode too.
 - **It is never folded.** It has no header to click.
 - **It shows Add property for a note with no properties**, so you can start a properties block from the panel.
 - **Add Property to the Open Note** opens the name box in the panel, and leaves Source mode as it is.
 
-The panel follows the note in front, or the left pane of a split. For a board, a canvas, a PDF or another file that is not a note, it says why it has nothing to show. A note whose YAML is not valid gets the same message as above the note.
+The panel follows the note in front, or the left pane of a split. For an [HTML file](../views/html-files.md#title-and-meta-tags) it shows the page's meta tags, to read only (since 4.7.0). For a board, a canvas, a PDF or another file that is not a note, it says why it has nothing to show. A note whose YAML is not valid gets the same message as above the note.
 
 An edit in the panel is an ordinary edit of the note: `Ctrl+Z` in the note undoes it.
 
@@ -315,6 +327,8 @@ How it behaves:
 - **Bases.** A base lists notes together with their properties. See [Bases](../views/bases.md).
 - **Dataview.** A `dataview` block can show and filter by simple `name: value` properties. See [Dataview](./dataview.md).
 - **Links and tags.** `aliases` gives a note other names for links, and `tags` adds tags. See [Note Aliases](./wiki-links.md#note-aliases) and [Tags](./tags.md).
+- **Slides, PDF and published pages.** The properties are left out there (since 4.8.0). Up to 4.7.0 they stood at the top as text, and a presentation showed them as slides.
+- **Text direction.** `direction: rtl` shows a note from right to left. See [Text Direction](../editor/text-direction.md).
 - **The file list.** With **Show titles in the file list** on, a note with a `title` property is listed under its title. See [Titles in the File List](./file-list.md#titles-in-the-file-list).
 
 ## Tips

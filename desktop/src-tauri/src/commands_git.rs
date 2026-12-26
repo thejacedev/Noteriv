@@ -26,6 +26,10 @@ pub struct GitLogEntry {
     pub author: String,
     pub date: String,
     pub message: String,
+    /// The file as it was in the commit, by Git's name for it. Only in the
+    /// log of one file; a merge has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blob: Option<String>,
 }
 
 struct GitRunResult {
@@ -42,6 +46,14 @@ type GitAuth = [(String, String)];
 /// reaches git through its environment, never its arguments: those can be
 /// read by any program while git runs, and a pull writes them into the reflog.
 fn run_git(args: &[&str], cwd: &Path, auth: Option<&GitAuth>) -> GitRunResult {
+    let mut result = run_git_verbatim(args, cwd, auth);
+    result.stdout = result.stdout.trim().to_string();
+    result
+}
+
+/// `run_git` with what git prints as it is, down to the last line break: for
+/// the text of a file.
+fn run_git_verbatim(args: &[&str], cwd: &Path, auth: Option<&GitAuth>) -> GitRunResult {
     let mut cmd = Command::new("git");
 
     // The release build on Windows has no console, and Windows opens a new
@@ -252,7 +264,7 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> GitRunResult {
     let stderr = stderr.join().unwrap_or_default();
 
     GitRunResult {
-        stdout: stdout.trim().to_string(),
+        stdout,
         stderr: stderr.trim().to_string(),
         success: status.success(),
     }
@@ -1106,6 +1118,7 @@ pub async fn git_log(args: GitLogInput) -> Vec<GitLogEntry> {
                     author: parts[1].into(),
                     date: parts[2].into(),
                     message: parts[3].into(),
+                    blob: None,
                 })
             } else {
                 None
@@ -1186,30 +1199,55 @@ pub async fn git_file_log(args: GitFileLogInput) -> Vec<GitLogEntry> {
         &[
             "log",
             "--follow",
-            "--pretty=format:%H|%an|%ad|%s",
+            "--raw",
+            "--no-abbrev",
+            "--pretty=format:%x00%H%x00%an%x00%aI%x00%s",
             "--",
             &rel,
         ],
         p,
         None,
     );
-    if !r.success || r.stdout.is_empty() {
+    if !r.success {
         return Vec::new();
     }
-    r.stdout
-        .lines()
-        .filter_map(|line| {
-            let parts: Vec<&str> = line.splitn(4, '|').collect();
-            if parts.len() == 4 {
-                Some(GitLogEntry {
-                    hash: parts[0].into(),
-                    author: parts[1].into(),
-                    date: parts[2].into(),
-                    message: parts[3].into(),
-                })
-            } else {
-                None
-            }
+    parse_file_log(&r.stdout)
+}
+
+/// Whether a text names a commit or a file in Git, and nothing else: not a
+/// branch, and not an option such as `--output=`, which `git show` would take.
+fn is_object_id(id: &str) -> bool {
+    (4..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Reads the log of one file. A NUL stands before each of a commit's four
+/// fields: it is the one character that no name and no message can hold, so a
+/// message cannot pass for another commit. Under the message is a line with
+/// the file before and after, which a merge lacks:
+/// `:<mode> <mode> <blob before> <blob after> <what happened>\t<path>`. A
+/// commit that took the file away holds no version of it and is left out.
+fn parse_file_log(log: &str) -> Vec<GitLogEntry> {
+    let fields: Vec<&str> = log.split('\0').skip(1).collect();
+    fields
+        .chunks_exact(4)
+        .filter(|commit| is_object_id(commit[0]))
+        .filter_map(|commit| {
+            let mut lines = commit[3].lines();
+            let entry = GitLogEntry {
+                hash: commit[0].into(),
+                author: commit[1].into(),
+                date: commit[2].into(),
+                message: lines.next().unwrap_or_default().into(),
+                blob: lines
+                    .find(|line| line.starts_with(':'))
+                    .and_then(|line| line.split(' ').nth(3))
+                    .map(str::to_owned),
+            };
+            let gone = entry
+                .blob
+                .as_deref()
+                .is_some_and(|blob| blob.bytes().all(|b| b == b'0'));
+            (!gone).then_some(entry)
         })
         .collect()
 }
@@ -1220,6 +1258,8 @@ pub struct GitShowFileInput {
     #[serde(rename = "filePath")]
     pub file_path: String,
     pub hash: String,
+    #[serde(default)]
+    pub blob: Option<String>,
 }
 
 #[tauri::command]
@@ -1227,7 +1267,13 @@ pub async fn git_show_file(args: GitShowFileInput) -> Option<String> {
     let p = vault_dir(&args.dir).ok()?;
     let p = p.as_path();
     let rel = relative_unix(p, Path::new(&args.file_path));
-    let r = run_git(&["show", &format!("{}:{}", args.hash, rel)], p, None);
+    // The blob is the file itself, whatever it was called in that commit.
+    let object = match args.blob.as_deref() {
+        Some(blob) if is_object_id(blob) => blob.into(),
+        _ if is_object_id(&args.hash) => format!("{}:{}", args.hash, rel),
+        _ => return None,
+    };
+    let r = run_git_verbatim(&["show", &object], p, None);
     if r.success {
         Some(r.stdout)
     } else {
@@ -1271,6 +1317,86 @@ mod tests {
 
     fn git(dir: &Path, args: &[&str]) -> GitRunResult {
         run_git(args, dir, None)
+    }
+
+    #[test]
+    fn the_log_of_a_file_names_what_each_commit_holds() {
+        let dir = vault("file-log");
+        fs::write(dir.join("note.md"), "hello\nagain | and\n").unwrap();
+        git(&dir, &["commit", "-am", "second | change"]);
+        git(&dir, &["mv", "note.md", "moved.md"]);
+        git(&dir, &["commit", "-m", "renamed"]);
+        let file = dir.join("moved.md").to_string_lossy().into_owned();
+        let root = dir.to_string_lossy().into_owned();
+        let log = tauri::async_runtime::block_on(git_file_log(GitFileLogInput {
+            dir: root.clone(),
+            file_path: file.clone(),
+        }));
+        assert_eq!(log[0].message, "renamed");
+        assert_eq!(log[1].message, "second | change");
+        assert_eq!(log.len(), 3);
+        // As JavaScript reads it: 2026-12-25T07:33:50-05:00, or Z.
+        assert!(log.iter().all(|e| e.date.as_bytes()[10] == b'T'), "{}", log[0].date);
+        let text = |entry: &GitLogEntry, blob: Option<String>| {
+            tauri::async_runtime::block_on(git_show_file(GitShowFileInput {
+                dir: root.clone(),
+                file_path: file.clone(),
+                hash: entry.hash.clone(),
+                blob,
+            }))
+        };
+        // Before it was renamed there is no such file, but there is the blob.
+        assert_eq!(text(&log[1], None), None);
+        assert_eq!(text(&log[1], log[1].blob.clone()).as_deref(), Some("hello\nagain | and\n"));
+        assert_eq!(text(&log[2], log[2].blob.clone()).as_deref(), Some("hello"));
+        assert_eq!(text(&log[0], Some("--help".into())).as_deref(), Some("hello\nagain | and\n"));
+    }
+
+    #[test]
+    fn a_commit_that_removes_a_file_is_no_version_of_it() {
+        let zero = "0".repeat(40);
+        let blob = "a".repeat(40);
+        let log = format!(
+            "\0{0}\0Me\02026-12-25T07:33:50-05:00\0Merge\n\0{1}\0Me\0d\0gone\n:100644 000000 {blob} {zero} D\tnote.md\n\0{2}\0Me\0d\0\n:000000 100644 {zero} {blob} A\tnote.md\n",
+            "3".repeat(40),
+            "2".repeat(40),
+            "1".repeat(40),
+        );
+        let found = parse_file_log(&log);
+        assert_eq!(found.iter().map(|e| &e.hash[..1]).collect::<Vec<_>>(), ["3", "1"]);
+        assert_eq!(found[0].blob, None);
+        assert_eq!(found[1].blob.as_deref(), Some(blob.as_str()));
+        assert!(parse_file_log("").is_empty());
+    }
+
+    /// A vault can come from somewhere else. A commit's message once passed for
+    /// a commit of its own, with an option for `git show` in place of its hash.
+    #[test]
+    fn a_commit_message_is_no_commit_and_no_option() {
+        let dir = vault("crafted-message");
+        let planted = dir.join("planted");
+        let option = format!("--output={}", planted.display());
+        fs::write(dir.join("note.md"), "more").unwrap();
+        let message = format!("x\u{1e}{option}\u{1f}name\u{1f}date\u{1f}msg\u{1e}");
+        assert!(git(&dir, &["commit", "-am", &message]).success);
+        let root = dir.to_string_lossy().into_owned();
+        let file = dir.join("note.md").to_string_lossy().into_owned();
+        let log = tauri::async_runtime::block_on(git_file_log(GitFileLogInput {
+            dir: root.clone(),
+            file_path: file.clone(),
+        }));
+        assert_eq!(log.len(), 2);
+        assert!(log.iter().all(|e| is_object_id(&e.hash)));
+        assert_eq!(log[1].message, "init");
+        let shown = tauri::async_runtime::block_on(git_show_file(GitShowFileInput {
+            dir: root,
+            file_path: file,
+            hash: option,
+            blob: None,
+        }));
+        assert_eq!(shown, None);
+        let files: Vec<_> = fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(files.iter().all(|name| name == "note.md" || name == ".git"), "{files:?}");
     }
 
     /// A vault repo on `main` with one committed note and a local identity.
@@ -1689,7 +1815,7 @@ mod tests {
             Some(&login),
         );
         assert!(seen.success, "{}", seen.stderr);
-        assert_eq!(seen.stdout, login[0].1);
+        assert_eq!(seen.stdout.trim_end(), login[0].1);
         // Nothing of it in the repository's own settings.
         let config = fs::read_to_string(dir.join(".git/config")).unwrap();
         assert!(!config.contains("extraHeader"), "{config}");
@@ -1706,7 +1832,7 @@ mod tests {
         set_login(&mut cmd, &login, false);
         let seen = run_with_timeout(cmd, Duration::from_secs(30));
         assert!(seen.success, "{}", seen.stderr);
-        assert_eq!(seen.stdout, login[0].1);
+        assert_eq!(seen.stdout.trim_end(), login[0].1);
     }
 
     fn appimage_env(appdir: &str, vars: &[(&str, &str)]) -> Vec<(&'static str, Option<String>)> {

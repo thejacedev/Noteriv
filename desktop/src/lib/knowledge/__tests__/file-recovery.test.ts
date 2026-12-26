@@ -57,6 +57,7 @@ describe("recovery snapshot identity", () => {
         timestamp: 1690000000000,
         path: "/vault/.noteriv/snapshots/Foo-1690000000000.md",
         size: 19,
+        content: "# Previous version\n",
       },
     ]);
   });

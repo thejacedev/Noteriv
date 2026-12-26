@@ -134,6 +134,17 @@ describe("noteriv-mcp", () => {
     assert.ok(!fs.existsSync(path.join(box.vault, ".noteriv", "trash-info", "Plan.md.json")));
   });
 
+  test("a note is restored beside one whose accent is written the other way", async () => {
+    settings({});
+    put(box.vault, "Caf\u00e9.md", "old");
+    await mcp.call("delete_note", { path: "Caf\u00e9.md" });
+    put(box.vault, "Cafe\u0301.md", "new");
+    const back = await mcp.call("restore_from_trash", { id: "trash:Caf\u00e9.md" });
+    assert.ok(!back.error, back.text);
+    assert.equal(read(box.vault, "Cafe\u0301.md"), "new");
+    assert.equal(read(box.vault, "Caf\u00e9 1.md"), "old");
+  });
+
   test("delete_folder moves a folder to the trash instead of deleting it", async () => {
     put(box.vault, "Old/a.md", "a");
     put(box.vault, "Old/Deep/b.md", "b");
@@ -196,6 +207,29 @@ describe("noteriv-mcp", () => {
     assert.match(name1, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(name2, `${name1}-2`);
     assert.equal(read(box.vault, `Zettel/${name1}.md`), `# ${name1}\nAn idea`);
+  });
+
+  test("each vault has its own folder and template for unique notes", async () => {
+    const other = path.join(box.root, "Other");
+    fs.mkdirSync(other, { recursive: true });
+    const config = path.join(box.config, "Noteriv", "config.json");
+    fs.writeFileSync(config, JSON.stringify({ vaults: [{ id: "one", name: "One", path: box.vault }, { id: "two", name: "Two", path: other }], activeVaultId: "one" }));
+    settings({
+      uniqueNoteFolder: "Shared", uniqueNoteFormat: "[U]YYYY",
+      vaultUniqueNotes: { one: { uniqueNoteFolder: "Ideas", uniqueNoteTemplate: "Templates/One" } },
+    });
+    put(box.vault, "Templates/One.md", "one: {{title}}\n");
+    const second = await connect(box, [other]);
+    try {
+      const mine = await mcp.call("create_unique_note");
+      assert.match(mine.text, /Ideas\/U\d{4}\.md/);
+      assert.match(read(box.vault, mine.text.match(/Ideas\/U\d{4}\.md/)[0]), /^one: U\d{4}/);
+      // A vault with none of its own uses the ones every vault had.
+      assert.match((await second.call("create_unique_note")).text, /Shared\/U\d{4}\.md/);
+    } finally {
+      await second.client.close();
+      fs.rmSync(config);
+    }
   });
 
   test("create_note goes where new notes go and does not overwrite", async () => {

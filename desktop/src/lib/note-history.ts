@@ -5,6 +5,8 @@ export interface HistoryEntry {
   author: string;
   date: string;
   message: string;
+  /** Git's name for the file as it was in this commit. A merge has none. */
+  blob?: string;
 }
 
 export interface DiffLine {
@@ -30,28 +32,60 @@ export async function getFileHistory(
 }
 
 /**
- * Get the content of a file at a specific git commit.
+ * Get the content of a file at a specific git commit. With the name Git has
+ * for it there, it is found under another file name too.
  */
 export async function getFileAtCommit(
   vaultPath: string,
   filePath: string,
-  commitHash: string
+  { hash, blob }: Pick<HistoryEntry, "hash" | "blob">
 ): Promise<string | null> {
   if (!window.electronAPI?.gitShowFile) return null;
   try {
-    return await window.electronAPI.gitShowFile(vaultPath, filePath, commitHash);
+    return await window.electronAPI.gitShowFile(vaultPath, filePath, hash, blob);
   } catch {
     return null;
   }
 }
+
+/** The most lines times lines that are compared one by one. */
+const MAX_DIFF_CELLS = 16_000_000;
 
 /**
  * Simple line-based diff between two strings.
  * Returns an array of DiffLine objects.
  */
 export function diffStrings(oldText: string, newText: string): DiffLine[] {
-  const oldLines = oldText.split("\n");
-  const newLines = newText.split("\n");
+  const allOld = oldText.split("\n");
+  const allNew = newText.split("\n");
+
+  // What the two start and end with alike needs no comparing.
+  let head = 0;
+  while (head < allOld.length && head < allNew.length && allOld[head] === allNew[head]) head++;
+  let tail = 0;
+  while (
+    tail < allOld.length - head &&
+    tail < allNew.length - head &&
+    allOld[allOld.length - 1 - tail] === allNew[allNew.length - 1 - tail]
+  ) {
+    tail++;
+  }
+  const oldLines = allOld.slice(head, allOld.length - tail);
+  const newLines = allNew.slice(head, allNew.length - tail);
+  const same = (text: string): DiffLine => ({ type: "same", text });
+  const around = (changed: DiffLine[]) => [
+    ...allOld.slice(0, head).map(same),
+    ...changed,
+    ...allOld.slice(allOld.length - tail).map(same),
+  ];
+
+  // Two long texts with little in common: the table below would not fit in memory.
+  if (oldLines.length * newLines.length > MAX_DIFF_CELLS) {
+    return around([
+      ...oldLines.map((text): DiffLine => ({ type: "remove", text })),
+      ...newLines.map((text): DiffLine => ({ type: "add", text })),
+    ]);
+  }
 
   // Simple LCS-based diff
   const m = oldLines.length;
@@ -97,5 +131,5 @@ export function diffStrings(oldText: string, newText: string): DiffLine[] {
     result.push(stack[k]);
   }
 
-  return result;
+  return around(result);
 }

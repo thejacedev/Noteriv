@@ -297,6 +297,42 @@ test('with auto-sync off the vault syncs only when asked, until it is on again',
   assert.equal(app.content, 'changed again');
 });
 
+test('with auto-sync off, a vault opened while another one still syncs is pulled after it', async () => {
+  const settle = async () => {
+    for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
+  };
+  const SECOND = 'file:///data/vaults/Second/';
+  gitlab.project('me/second', { 'Second.md': 'in the second vault' });
+  const second = { id: 'v2', name: 'Second', path: SECOND, gitRemote: gitlab.url('me/second'), gitProvider: 'gitlab', gitBranch: 'main', autoSync: true, lastOpened: 0 };
+  await Storage.setItem(Storage.KEYS.VAULTS, [...await Storage.getItem(Storage.KEYS.VAULTS), second]);
+  await Storage.setItem(Storage.KEYS.GIT_TOKEN(second.id), 'glpat-api');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 0 }); });
+
+  const GitSync = await import('@/lib/provider-sync');
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  globalThis.fetch = async (input, options) => {
+    if (String(input).includes('me%2Fnotes')) await gate;
+    return gitlab.fetch(input, options);
+  };
+  let first;
+  await act(async () => {
+    first = app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  await settle();
+  await act(async () => { await app.switchVault('v2'); });
+  await settle();
+  const read = () => FS.readFile(vaultFileUri(SECOND, 'Second.md'));
+  assert.equal(await read(), null);
+
+  open();
+  await act(async () => { await first; });
+  // It looks every quarter of a second whether its turn has come.
+  await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
+  await settle();
+  assert.equal(await read(), 'in the second vault');
+});
+
 test('the chosen time is kept, and a saved one that is not on the list is 5 seconds', async () => {
   const { loadSettings } = await import('@/lib/settings');
   for (const seconds of [0, 30, 900]) {

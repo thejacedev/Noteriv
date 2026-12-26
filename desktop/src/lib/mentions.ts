@@ -18,6 +18,7 @@ export function protectedSpans(line: string): TextRange[] {
   const patterns = [
     /!?\[\[[^\]]*\]\]/g, // [[wiki links]] and ![[embeds]]
     /!?\[[^\]]*\]\([^)]*\)/g, // [text](url) and images
+    /\]\((?:[^()]|\([^()]*\))*\)/g, // where a link goes whose text holds a picture
     /(`+)[^`]*?\1/g, // inline code
     /\b(?:https?|mailto):[^\s)>\]]+/g, // bare addresses
     /(^|\s)#[\p{L}\p{N}_/-]+/gu, // #tags

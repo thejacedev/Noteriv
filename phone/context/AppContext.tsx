@@ -273,7 +273,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     hasPulledOnOpen.current = true;
 
     (async () => {
-      if (syncInFlight.current) return;
+      // A sync that is still running, as one of the vault that was just left,
+      // goes first. With auto-sync off no later one would pull this vault.
+      const asked = Date.now();
+      while (syncInFlight.current) await new Promise((resolve) => setTimeout(resolve, 250));
+      // Meanwhile the vault may have been left, or synced by the settings screen, which just connected it.
+      if (vaultIdRef.current !== vault.id || (gitSyncStatus.get().last[vault.id]?.at ?? 0) >= asked) return;
       syncInFlight.current = true;
       try {
         const token = await GitSync.getVaultToken(vault.id);

@@ -4,6 +4,9 @@
  */
 
 import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
+import { spoilersForPage } from "./extra-marks";
+import { withoutProperties } from "./properties";
+import { noteDirection } from "./text-direction";
 
 /** Read the current theme's CSS variables from the document */
 function getCurrentThemeColors(): Record<string, string> {
@@ -23,7 +26,8 @@ function getCurrentThemeColors(): Record<string, string> {
 
 /** Generate a complete standalone HTML page from markdown content using current theme */
 export function generatePublishHTML(markdown: string, title: string): string {
-  const body = wikiLinksForExport(markdownToHTML(markdown));
+  const body = spoilersForPage(wikiLinksForExport(markdownToHTML(withoutProperties(markdown))));
+  const dir = noteDirection(markdown);
   const c = getCurrentThemeColors();
 
   const bg = c["bg-primary"] || "#1e1e2e";
@@ -89,6 +93,15 @@ export function generatePublishHTML(markdown: string, title: string): string {
   mark.md-highlight-green { background: color-mix(in srgb, var(--green) 34%, transparent); }
   mark.md-highlight-blue { background: color-mix(in srgb, var(--blue) 34%, transparent); }
   mark.md-highlight-purple { background: color-mix(in srgb, var(--mauve) 34%, transparent); }
+  mark.md-highlight-brown { background: color-mix(in srgb, #a9704a 34%, transparent); }
+  mark.md-highlight-black { background: color-mix(in srgb, #000 22%, transparent); }
+  mark.md-highlight-white { background: color-mix(in srgb, #fff 22%, transparent); }
+  mark.md-highlight-black, mark.md-highlight-white { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent); }
+  /* The page has no script: a spoiler is shown for as long as it has the focus. */
+  .md-spoiler { background: var(--overlay); border-radius: 4px; padding: 0 3px; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .md-spoiler:not(:focus):not(:focus-within) .md-spoiler-text { opacity: 0; pointer-events: none; }
+  .md-spoiler:focus, .md-spoiler:focus-within { background: var(--surface); cursor: auto; outline: none; }
+  .md-spoiler:focus-visible { outline: 2px solid var(--blue); }
   code {
     background: var(--surface);
     padding: 2px 6px;
@@ -105,22 +118,24 @@ export function generatePublishHTML(markdown: string, title: string): string {
     margin: 12px 0;
   }
   pre code { background: none; padding: 0; font-size: 13px; }
+  pre, code, kbd { direction: ltr; unicode-bidi: isolate; }
+  pre { text-align: left; }
   blockquote {
-    border-left: 3px solid var(--blue);
+    border-inline-start: 3px solid var(--blue);
     padding: 4px 16px;
     margin: 12px 0;
     color: var(--subtext);
     background: var(--surface);
     border-radius: 0 6px 6px 0;
   }
-  ul, ol { padding-left: 24px; margin: 8px 0; }
+  ul, ol { padding-inline-start: 24px; margin: 8px 0; }
   li { margin: 4px 0; }
   li > ul, li > ol { margin: 4px 0 0; }
   li > h1, li > h2, li > h3, li > h4, li > h5, li > h6 { margin: 0; }
-  li input[type="checkbox"] { margin-right: 6px; accent-color: var(--blue); }
+  li input[type="checkbox"] { margin-inline-end: 6px; accent-color: var(--blue); }
   hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
   table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
-  th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
+  th { text-align: start; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
   td { padding: 8px 12px; border-bottom: 1px solid var(--surface); }
   img { max-width: 100%; border-radius: 8px; margin: 8px 0; }
   video { max-width: 100%; border-radius: 8px; margin: 8px 0; }
@@ -135,9 +150,9 @@ export function generatePublishHTML(markdown: string, title: string): string {
   }
 </style>
 </head>
-<body>
+<body${dir === "rtl" ? ' dir="rtl"' : ""}>
 ${body}
-<div class="footer">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
+<div class="footer" dir="ltr">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
 </body>
 </html>`;
 }

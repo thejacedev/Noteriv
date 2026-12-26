@@ -1,5 +1,6 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
+import { noteDirection, type TextDirection } from "@/lib/text-direction";
 import {
   embedTitle,
   extractEmbedSection,
@@ -8,6 +9,7 @@ import {
   type ParsedEmbed,
 } from "@/lib/embed-utils";
 import { localImageTag, vaultImagePath } from "./images";
+import { looseFilePath } from "@/lib/vault-links";
 import { localMediaTag, playerOrNote } from "./media-player";
 import { baseEmbedTag, scheduleBaseEmbeds } from "./base-block";
 import { loadVaultIndex } from "@/lib/vault-index";
@@ -322,9 +324,11 @@ function renderEmbeddedMarkdown(markdown: string, vaultPath: string, notePath: s
  * `notePath` is the embedded note, when it was found. Its text is marked as
  * belonging to it, so that a click on a link in it is read from its folder.
  * The title above is a link in the note that holds the embed, and is not.
+ * `dir` is the direction that note runs in, which can be another one.
  */
-function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string): string {
-  const note = notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "";
+function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string, dir?: TextDirection): string {
+  const note =
+    (notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "") + (dir ? ` dir="${dir}"` : "");
   return (
     `<div class="embed-container">` +
     `<div class="embed-header embed-header-clickable">` +
@@ -359,12 +363,16 @@ export const embedRenderer: InlineRenderer = {
       const vaultPath = currentVaultPath();
       // A target written as a path from this note, when a file is there.
       const beside = vaultPath ? fileBesideNote(vaultPath, context?.notePath, embed.file) : null;
+      // A note opened from outside the vault (issue 130) shows what lies beside it.
+      const loose = /^(image|audio|video)$/.test(embed.kind)
+        ? looseFilePath(vaultPath, context?.notePath, forwardSlashes(embed.file).trim())
+        : null;
 
       // Images render inline wherever they are written.
-      if (embed.kind === "image" && vaultPath) {
-        const files = beside ? null : getAttachments(vaultPath);
+      if (embed.kind === "image" && (vaultPath || loose)) {
+        const files = beside || loose ? null : getAttachments(vaultPath!);
         const wanted = forwardSlashes(embed.file).toLowerCase();
-        const path = beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || "");
+        const path = loose ?? (beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || ""));
         if (path) {
           const img = localImageTag(path, embed.file, sizeStyle(embed), "md-embed-img");
           results.push({ from, to, html: img, className: "md-embed-wrapper md-embed-image" });
@@ -381,10 +389,10 @@ export const embedRenderer: InlineRenderer = {
       }
 
       // Sound and video play in place; a PDF is a card that opens it at its page.
-      if ((embed.kind === "audio" || embed.kind === "video" || embed.kind === "pdf") && vaultPath) {
-        const files = beside ? null : getAttachments(vaultPath);
+      if ((embed.kind === "audio" || embed.kind === "video" || embed.kind === "pdf") && (vaultPath || loose)) {
+        const files = beside || loose ? null : getAttachments(vaultPath!);
         const wanted = forwardSlashes(embed.file).toLowerCase();
-        const path = beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || "");
+        const path = loose ?? (beside ? `${vaultPath}/${beside}` : files?.get(wanted) ?? files?.get(wanted.split("/").pop() || ""));
         if (!path) {
           results.push({
             from,
@@ -466,7 +474,7 @@ export const embedRenderer: InlineRenderer = {
           results.push({
             from,
             to,
-            html: noteEmbedHtml(embed, body, note.filePath),
+            html: noteEmbedHtml(embed, body, note.filePath, noteDirection(content ?? "")),
             className: "md-embed-wrapper md-embed-block",
             // A note with a recording or a video in it: see `media` in types.ts.
             ...(/ data-local-media="|<(video|audio) /.test(body) ? { media: "inside" as const } : {}),

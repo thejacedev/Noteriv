@@ -52,6 +52,8 @@ Each result shows two pieces of information:
 
 Use Quick Open when you know (or approximately know) the name of the file you want to open. It is faster than navigating the folder tree for deep directory structures.
 
+To go back to something you had open a moment ago, press `Ctrl+J` for **Recent Notes** (since 4.8.0). It is the same kind of list, with only the files you last opened in this vault, the newest first.
+
 ## Vault Search
 
 Vault Search looks through the text of every note in your vault. Press `Ctrl+Shift+F` (or `Cmd+Shift+F` on macOS) to open it. You can also click the **Search in vault** button in the ribbon, or run **Find in Vault** from the command palette.

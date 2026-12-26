@@ -20,7 +20,9 @@ import {
   saveImages,
   type ImageSource,
 } from "./image-insert";
+import { encodePath } from "./link-resolve";
 import { carriesFiles, pageTakesOutsideDrops, startedInApp } from "./outside-drops";
+import { vaultRelative } from "./vault-links";
 
 /** What an editor knows about the note it shows, asked for at the moment of the paste or drop. */
 export interface ImageTarget {
@@ -69,7 +71,12 @@ async function insertImages(
   const vault = target.vaultPath();
   if (!files || !vault || images.length === 0) return;
 
-  const links = await saveImages(files, vault, attachmentFolderName(), images);
+  let links = await saveImages(files, vault, attachmentFolderName(), images);
+  // A note from outside the vault finds the picture by its full path.
+  if (note && vaultRelative(vault, note) === null) {
+    const root = encodePath(vault.replace(/\\/g, "/").replace(/\/+$/, ""));
+    links = links.map((link) => link.replace("![](", `![](${root}/`));
+  }
   // Another tab may have come to the front while the files were written.
   // The picture was for the note that was there, so nothing is written.
   if (target.notePath() !== note || !view.dom.isConnected) return;

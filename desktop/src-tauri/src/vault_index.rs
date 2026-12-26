@@ -13,6 +13,7 @@
 
 use serde::Serialize;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -284,6 +285,46 @@ pub(crate) fn index_vault(vault: &Path) -> Vec<NoteMeta> {
         .collect()
 }
 
+/// The start of an HTML file, up to the end of its head: enough for its
+/// title, without handing every page over whole.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct HtmlHead {
+    #[serde(rename = "filePath")]
+    pub file_path: String,
+    pub head: String,
+}
+
+/// A head longer than this is cut.
+const MAX_HEAD_BYTES: u64 = 64 * 1024;
+
+fn head_of(text: &str) -> &str {
+    // Lower-casing ASCII only keeps every byte where it was.
+    let lower = text.to_ascii_lowercase();
+    let end = ["</head", "<body"].iter().filter_map(|mark| lower.find(mark)).min();
+    &text[..end.unwrap_or(text.len())]
+}
+
+/// Every HTML file in the vault with its head, in the order the app lists files in.
+pub(crate) fn html_heads(vault: &Path) -> Vec<HtmlHead> {
+    crate::links::list_vault(vault)
+        .iter()
+        .filter(|rel| {
+            let lower = rel.to_ascii_lowercase();
+            lower.ends_with(".html") || lower.ends_with(".htm")
+        })
+        .filter_map(|rel| {
+            let mut path = vault.to_path_buf();
+            path.extend(rel.split('/'));
+            let mut bytes = Vec::new();
+            fs::File::open(&path).ok()?.take(MAX_HEAD_BYTES).read_to_end(&mut bytes).ok()?;
+            Some(HtmlHead {
+                file_path: path.to_string_lossy().into_owned(),
+                head: head_of(&String::from_utf8_lossy(&bytes)).to_string(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,6 +447,29 @@ mod tests {
             keys,
             ["ctime", "filePath", "frontmatter", "links", "mtime", "name", "relativePath", "size", "tags", "tasksDone", "tasksOpen"]
         );
+        let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn an_html_file_gives_its_head_and_nothing_after_it() {
+        let vault = std::env::temp_dir().join(format!("noteriv-heads-{}", std::process::id()));
+        fs::create_dir_all(vault.join("Pages")).unwrap();
+        fs::create_dir_all(vault.join(".hidden")).unwrap();
+        fs::write(vault.join("Pages/a.html"), "<html><HEAD><title>Grüße 🚀</title></HEAD><body>text</body>").unwrap();
+        fs::write(vault.join("b.HTM"), "<title>No head tag</title><Body class=x>text").unwrap();
+        fs::write(vault.join("note.md"), "<title>not a page</title>").unwrap();
+        fs::write(vault.join(".hidden/c.html"), "<title>hidden</title>").unwrap();
+        // The cut falls inside a letter: the rest is still read.
+        fs::write(vault.join("long.html"), format!("<title>Long</title>{}é", "x".repeat(MAX_HEAD_BYTES as usize - 20))).unwrap();
+        let heads = html_heads(&vault);
+        let found: Vec<(&str, usize)> = heads
+            .iter()
+            .map(|h| (Path::new(&h.file_path).file_name().unwrap().to_str().unwrap(), h.head.len()))
+            .collect();
+        assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), ["a.html", "b.HTM", "long.html"]);
+        assert_eq!(heads[0].head, "<html><HEAD><title>Grüße 🚀</title>");
+        assert_eq!(heads[1].head, "<title>No head tag</title>");
+        assert!(heads[2].head.starts_with("<title>Long</title>"));
         let _ = fs::remove_dir_all(&vault);
     }
 }

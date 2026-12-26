@@ -136,7 +136,7 @@ This order (pull first) ensures that remote changes are downloaded before local 
 
 When a Git remote is configured, the mobile app runs a full sync cycle 5 seconds after the last one ended. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
 
-To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens, and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
+To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens (after the sync of another vault, if one is still running), and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
 
 The sync is non-blocking -- it runs in the background while you continue editing. If a sync cycle fails (network error, token expired), it does not interrupt your workflow, and the next cycle will retry.
 
@@ -191,8 +191,6 @@ The SHA kept is the one the server gave with the text the phone downloaded or up
 
 Before the app kept them, every sync downloaded every note twice, once to pull it and once to see whether push had anything to send. With a few hundred notes a sync took minutes on a phone, and as the next one starts 5 seconds after, the app seemed to be syncing all the time.
 
-On GitHub, push also keeps the SHAs of the last tree in memory until the app restarts, to tell an update from a new file.
-
 ## Base64 Encoding
 
 The GitHub Contents API transmits file content as base64-encoded strings. The mobile sync includes custom base64 encode and decode functions that work in the React Native JavaScript runtime (Hermes). These functions handle UTF-8 content correctly, using `encodeURIComponent` / `decodeURIComponent` for the encoding bridge.
@@ -216,7 +214,7 @@ If a single file fails because of the server's answer (e.g., a 404 for a file th
 
 Every request has 30 seconds to be answered in full. One that is not fails with "The server did not answer in time.", so a connection that stops answering, as a phone's can when it moves between networks, cannot hold the sync forever, nor the syncs waiting for their turn behind it.
 
-A request that gets no answer at all is different: the next ones would get none either. When the phone cannot reach the server (no network, a server name that could not be looked up for a moment, a connection refused or cut), the sync stops at that file, with one error: "Could not reach the server: ..." and what the phone said. It does not send changes or ask for dates either. What it did before that is kept, and the next sync goes on from there. A request that takes longer than 30 seconds stops the sync only when another in the same sync did too, since a long note on a slow connection can take that long. Before this, a phone that lost its connection for a moment went on to ask about every other note, each failing in turn, and the sync ended with hundreds of errors.
+A request that gets no answer at all is different: the next ones would get none either. When the phone cannot reach the server (no network, a server name that could not be looked up for a moment, a connection refused or cut), the sync stops at that file, with one error: "Could not reach the server: ..." and what the phone said. It does not send changes or ask for dates either. What it did before that is kept, and the next sync goes on from there. A note that takes longer than 30 seconds is different again: a long note on a slow connection can take that long, and the notes after it should still sync. So the app then asks the server something small. If that gets no answer either, the server has stopped answering, and the sync stops. If it does, the sync goes on with the next note, and tries this one again on the next sync. Five notes in a row that take too long end the pull or the push they are in, but changes made on the phone are still sent after such a pull. Before this, a phone that lost its connection for a moment went on to ask about every other note, each failing in turn, and the sync ended with hundreds of errors.
 
 ## Rate Limiting
 
@@ -228,7 +226,7 @@ The GitHub API has rate limits:
 
 A full sync cycle makes two to four requests (the tree, and the default branch when the vault names none, for pull and for push) plus one for each note that changed: a download for a note changed on the remote, an upload for one changed on the phone, and both for one changed on both sides. The first sync of a vault, or the first after updating from a version of the app that did not keep [SHAs](#sha-caching), downloads every note once: 500 requests for 500 notes.
 
-If you encounter rate limiting (`403` responses), increase the sync interval or reduce the number of files being synced.
+When the server says it got too many requests (`429`, or GitHub's `403` with a `Retry-After` header or no requests left), the sync stops there with one error instead of asking about every other note, and the next one tries again. If you see it often, increase the sync interval or reduce the number of files being synced.
 
 ## Skipped Paths
 

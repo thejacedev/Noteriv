@@ -11,7 +11,12 @@ export const highlightRenderer: InlineRenderer = {
     return findHighlights(text).map((h) => ({
       from: offset + h.from,
       to: offset + h.to,
-      html: `<mark class="${markClass(h.color)}">${text.slice(h.textFrom, h.textTo)}</mark>`,
+      html: "",
+      inner: {
+        from: offset + h.textFrom,
+        to: offset + h.textTo,
+        wrap: (html) => `<mark class="${markClass(h.color)}">${html}</mark>`,
+      },
       className: "md-highlight-wrapper",
     }));
   },
@@ -32,7 +37,8 @@ export const superscriptRenderer: InlineRenderer = {
       results.push({
         from: offset + match.index,
         to: offset + match.index + match[0].length,
-        html: `<sup>${match[1]}</sup>`,
+        html: "",
+        inner: { from: offset + match.index + 1, to: offset + match.index + 1 + match[1].length, wrap: (html) => `<sup>${html}</sup>` },
         className: "md-superscript",
       });
     }
@@ -56,7 +62,8 @@ export const subscriptRenderer: InlineRenderer = {
       results.push({
         from: offset + match.index,
         to: offset + match.index + match[0].length,
-        html: `<sub>${match[1]}</sub>`,
+        html: "",
+        inner: { from: offset + match.index + 1, to: offset + match.index + 1 + match[1].length, wrap: (html) => `<sub>${html}</sub>` },
         className: "md-subscript",
       });
     }
