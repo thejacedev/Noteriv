@@ -1,6 +1,7 @@
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import { fetchInTime, type Answer } from '@/lib/in-time';
+import type { OnProgress } from '@/lib/sync-progress';
 import {
   agree,
   conflictCopyPath,
@@ -320,7 +321,8 @@ export async function pull(
   vaultPath: string,
   token: string,
   remote: string,
-  branch?: string
+  branch?: string,
+  onProgress?: OnProgress
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -362,6 +364,8 @@ export async function pull(
 
     // Download each file
     const times = CommitTimes.of(vaultPath, state);
+    let done = 0;
+    onProgress?.({ stage: 'pull', done, total: remoteFiles.length });
     for (const item of remoteFiles) {
       try {
         const localPath = vaultFileUri(vaultPath, item.path);
@@ -405,12 +409,17 @@ export async function pull(
           `Pull ${item.path}: ${err instanceof Error ? err.message : String(err)}`
         );
       }
+      onProgress?.({ stage: 'pull', done: ++done, total: remoteFiles.length });
     }
 
     // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
     const save = () => saveSyncState(vaultPath, remote, branch, state);
     save();
-    const dated = await times?.give((paths) => fileHistories(owner, repo, branchName, paths, token), save);
+    const dated = await times?.give(
+      (paths) => fileHistories(owner, repo, branchName, paths, token),
+      save,
+      (done, total) => onProgress?.({ stage: 'dates', done, total })
+    );
     if (dated) result.dated = dated;
   } catch (err) {
     result.errors.push(
@@ -427,7 +436,8 @@ export async function push(
   vaultPath: string,
   token: string,
   remote: string,
-  branch?: string
+  branch?: string,
+  onProgress?: OnProgress
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -451,6 +461,8 @@ export async function push(
 
     // List all local markdown files
     const localFiles = await FS.listAllMarkdownFiles(vaultPath);
+    let done = 0;
+    onProgress?.({ stage: 'push', done, total: localFiles.length });
 
     for (const file of localFiles) {
       try {
@@ -528,6 +540,8 @@ export async function push(
         result.errors.push(
           `Push ${file.filePath}: ${err instanceof Error ? err.message : String(err)}`
         );
+      } finally {
+        onProgress?.({ stage: 'push', done: ++done, total: localFiles.length });
       }
     }
 
@@ -547,7 +561,8 @@ export async function freshClone(
   vaultPath: string,
   token: string,
   remote: string,
-  branch?: string
+  branch?: string,
+  onProgress?: OnProgress
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -594,6 +609,8 @@ export async function freshClone(
     console.log('[FreshClone] Remote files to download:', remoteFiles.length);
     const state: SyncState = { files: {} };
     const times = CommitTimes.of(vaultPath, state);
+    let done = 0;
+    onProgress?.({ stage: 'pull', done, total: remoteFiles.length });
 
     for (const item of remoteFiles) {
       try {
@@ -612,10 +629,15 @@ export async function freshClone(
           `Clone ${item.path}: ${err instanceof Error ? err.message : String(err)}`
         );
       }
+      onProgress?.({ stage: 'pull', done: ++done, total: remoteFiles.length });
     }
     const save = () => saveSyncState(vaultPath, remote, branch, state);
     save();
-    await times?.give((paths) => fileHistories(owner, repo, branchName, paths, token), save);
+    await times?.give(
+      (paths) => fileHistories(owner, repo, branchName, paths, token),
+      save,
+      (done, total) => onProgress?.({ stage: 'dates', done, total })
+    );
     console.log('[FreshClone] Done. Pulled:', result.pulled, 'Errors:', result.errors.length);
   } catch (err) {
     result.errors.push(
@@ -632,10 +654,11 @@ export async function sync(
   vaultPath: string,
   token: string,
   remote: string,
-  branch?: string
+  branch?: string,
+  onProgress?: OnProgress
 ): Promise<SyncResult> {
-  const pullResult = await pull(vaultPath, token, remote, branch);
-  const pushResult = await push(vaultPath, token, remote, branch);
+  const pullResult = await pull(vaultPath, token, remote, branch, onProgress);
+  const pushResult = await push(vaultPath, token, remote, branch, onProgress);
 
   return {
     pulled: pullResult.pulled,

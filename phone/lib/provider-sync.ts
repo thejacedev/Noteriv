@@ -4,6 +4,7 @@ import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
 import { fetchInTime, type Answer } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
+import type { OnProgress } from '@/lib/sync-progress';
 import {
   agree,
   conflictCopyPath,
@@ -451,10 +452,10 @@ export function describeResult(result: SyncResult): string {
 
 const markdown = (path: string) => /\.(md|markdown)$/i.test(path) && !path.startsWith('.noteriv/');
 
-export async function pull(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider): Promise<SyncResult> {
+export async function pull(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
   const remote = parseRemote(remoteUrl, hint);
   if (!remote) return { pulled: 0, pushed: 0, errors: ['Unknown Git provider. Choose GitLab or Gitea/Forgejo for self-hosted remotes.'] };
-  if (remote.provider === 'github') return GitHub.pull(vaultPath, token, remoteUrl, branchName);
+  if (remote.provider === 'github') return GitHub.pull(vaultPath, token, remoteUrl, branchName, onProgress);
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
@@ -477,6 +478,8 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       }
     }
     const times = CommitTimes.of(vaultPath, state);
+    let done = 0;
+    onProgress?.({ stage: 'pull', done, total: files.length });
     for (const file of files) {
       try {
         const localPath = vaultFileUri(vaultPath, file.path);
@@ -512,29 +515,32 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         }
         times?.pulled(file.path, action, known !== base[file.path]);
       } catch (error) { result.errors.push(`Pull ${file.path}: ${error instanceof Error ? error.message : String(error)}`); }
+      onProgress?.({ stage: 'pull', done: ++done, total: files.length });
     }
     // Saved before the server is asked for dates: a sync cut off then still finds the files waiting.
     const save = () => saveSyncState(vaultPath, remoteUrl, branchName, state);
     save();
-    const dated = await times?.give((paths) => fileHistories(remote, token, ref, paths), save);
+    const dated = await times?.give((paths) => fileHistories(remote, token, ref, paths), save, (done, total) => onProgress?.({ stage: 'dates', done, total }));
     if (dated) result.dated = dated;
   } catch (error) { result.errors.push(`Pull failed: ${error instanceof Error ? error.message : String(error)}`); }
   return result;
 }
 
-export async function push(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider): Promise<SyncResult> {
+export async function push(vaultPath: string, token: string, remoteUrl: string, branchName?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
   const remote = parseRemote(remoteUrl, hint);
   if (!remote) return { pulled: 0, pushed: 0, errors: ['Unknown Git provider. Choose GitLab or Gitea/Forgejo for self-hosted remotes.'] };
-  if (remote.provider === 'github') return GitHub.push(vaultPath, token, remoteUrl, branchName);
+  if (remote.provider === 'github') return GitHub.push(vaultPath, token, remoteUrl, branchName, onProgress);
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   try {
     const ref = branchName || await branch(remote, token);
     const state = await loadSyncState(vaultPath, remoteUrl, branchName);
     const base = state.files;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
-    for (const file of await FS.listAllMarkdownFiles(vaultPath)) {
+    const local = (await FS.listAllMarkdownFiles(vaultPath)).filter((file) => markdown(vaultRelativePath(vaultPath, file.filePath)));
+    let done = 0;
+    onProgress?.({ stage: 'push', done, total: local.length });
+    for (const file of local) {
       const path = vaultRelativePath(vaultPath, file.filePath);
-      if (!markdown(path)) continue;
       try {
         const content = await FS.readFile(file.filePath);
         if (content === null) continue;
@@ -551,21 +557,25 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
         }
         agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
         result.pushed++;
-      } catch (error) { result.errors.push(`Push ${path}: ${error instanceof Error ? error.message : String(error)}`); }
+      } catch (error) {
+        result.errors.push(`Push ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        onProgress?.({ stage: 'push', done: ++done, total: local.length });
+      }
     }
     saveSyncState(vaultPath, remoteUrl, branchName, state);
   } catch (error) { result.errors.push(`Push failed: ${error instanceof Error ? error.message : String(error)}`); }
   return result;
 }
 
-export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider): Promise<SyncResult> {
-  const pulled = await pull(vaultPath, token, remote, branch, hint);
-  const pushed = await push(vaultPath, token, remote, branch, hint);
+export async function sync(vaultPath: string, token: string, remote: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
+  const pulled = await pull(vaultPath, token, remote, branch, hint, onProgress);
+  const pushed = await push(vaultPath, token, remote, branch, hint, onProgress);
   return { pulled: pulled.pulled, pushed: pushed.pushed, errors: [...pulled.errors, ...pushed.errors], ...(pulled.dated ? { dated: pulled.dated } : {}) };
 }
 
-export async function freshClone(vaultPath: string, token: string, remoteUrl: string, branch?: string, hint?: SyncProvider): Promise<SyncResult> {
+export async function freshClone(vaultPath: string, token: string, remoteUrl: string, branch?: string, hint?: SyncProvider, onProgress?: OnProgress): Promise<SyncResult> {
   const remote = parseRemote(remoteUrl, hint);
-  if (remote?.provider === 'github') return GitHub.freshClone(vaultPath, token, remoteUrl, branch);
+  if (remote?.provider === 'github') return GitHub.freshClone(vaultPath, token, remoteUrl, branch, onProgress);
   return { pulled: 0, pushed: 0, errors: ['Fresh Clone is currently available for GitHub remotes only. Use Sync Now for this provider.'] };
 }

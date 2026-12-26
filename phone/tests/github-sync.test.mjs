@@ -399,6 +399,18 @@ test('a sync after a fresh clone downloads no note', async () => {
   assert.deepEqual([...reads(), ...writes()], []);
 });
 
+test('a sync with GitHub tells how far it has got, stage by stage', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  // A name no other test uses: push still trusts SHAs it remembers from other syncs.
+  FS.writeFile(uri('Progress.md'), 'from the phone');
+  const seen = [];
+  await GitHub.sync(VAULT, token, github.remote(REPO), 'main', (progress) => seen.push(`${progress.stage} ${progress.done}/${progress.total}`));
+  assert.deepEqual(seen, ['pull 0/1', 'pull 1/1', 'dates 0/1', 'dates 1/1', 'push 0/2', 'push 1/2', 'push 2/2']);
+  seen.length = 0;
+  await GitHub.freshClone(VAULT, token, github.remote(REPO), 'main', (progress) => seen.push(`${progress.stage} ${progress.done}/${progress.total}`));
+  assert.deepEqual(seen, ['pull 0/2', 'pull 1/2', 'pull 2/2', 'dates 0/2', 'dates 2/2']);
+});
+
 test('a note changed on GitHub and on the phone still keeps both', async () => {
   github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
   await sync();
