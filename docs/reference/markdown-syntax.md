@@ -73,6 +73,22 @@ A color emoji right after the opening `==` gives the highlight that color, as in
 
 Brown, black and white are Noteriv's own (since 4.8.0). Obsidian draws those three as a plain highlight with the emoji in it.
 
+### Spoiler
+
+```markdown
+The butler did it: ||it was the gardener||.
+```
+
+Covered until you click it. Off until you switch on **Spoilers** in Settings > Editor (desktop, since 4.8.0). In a table each bar needs a backslash: `\|\|text\|\|`. See [Spoilers](/editor/live-mode#spoilers).
+
+### Underline
+
+```markdown
+++underlined text++
+```
+
+Off until you switch on **Underline** in Settings > Editor (desktop, since 4.8.0). See [Underline](/editor/live-mode#underline).
+
 The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
 
 Links, bold text and other formatting work inside a highlight, as in `==🟠[[2026-12-20]]==`, and links work inside bold, italic and struck text (since 4.7.0). Up to 4.6.0 the brackets of such a link were shown as text in the desktop app.

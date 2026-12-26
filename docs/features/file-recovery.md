@@ -13,6 +13,10 @@ File recovery is Noteriv's local snapshot system. Every time you save a note, a 
 
 Before Noteriv writes new content to a file, it saves the current content as a snapshot. This happens transparently on every save operation -- you do not need to trigger it manually. If the content is empty (whitespace only), no snapshot is created.
 
+Auto-save takes snapshots too (since 4.8.0; before, only saving by hand did). A text you saved by hand or restored is always kept before auto-save writes over it. A text that auto-save wrote itself is kept every ten minutes, so that a day of writing does not push the older ones out.
+
+When you restore a snapshot, the text it replaces is kept first, saved or not (since 4.8.0).
+
 ### Storage Location
 
 Snapshots are stored in `.noteriv/snapshots/` within your vault directory:

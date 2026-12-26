@@ -97,7 +97,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 <summary><b>📝 Markdown</b>: tables, math, Mermaid, callouts, footnotes and more</summary>
 <br />
 
-- Headings (H1–H6); bold, italic, strikethrough, highlight; superscript and subscript
+- Headings (H1–H6); bold, italic, strikethrough, highlight; superscript and subscript; optional spoilers (`||text||`) and underline (`++text++`)
 - Ordered and unordered lists, task lists with checkboxes
 - Tables with alignment, plus interactive checkboxes in cells
 - Fenced code blocks with syntax highlighting

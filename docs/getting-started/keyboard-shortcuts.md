@@ -218,6 +218,8 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Delete File | Delete the current file |
 | Bold | Toggle bold formatting |
 | Strikethrough | Toggle strikethrough formatting |
+| Underline | Toggle underline: `++text++`, or `<u>text</u>` while the Underline setting is off (since 4.8.0) |
+| Spoiler | Toggle a [spoiler](../editor/live-mode.md#spoilers), when they are switched on (since 4.8.0) |
 | Insert Image | Insert an image reference |
 | Horizontal Rule | Insert a `---` separator |
 | Code Block | Insert a fenced code block |

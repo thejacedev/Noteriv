@@ -17,6 +17,7 @@ In view mode, every Markdown construct is rendered to its final visual form:
 - *Italic* (`*text*`): Rendered with italic style.
 - ~~Strikethrough~~ (`~~text~~`): Rendered with a line through the text.
 - ==Highlight== (`==text==`): Rendered with a background color matching your theme's highlight color. `==🔴text==` and the other color emoji give it a color of its own ([Live Mode](./live-mode#highlights) lists them).
+- Spoiler (`||text||`) and underline (`++text++`): Covered until you click it, and underlined. Both are off until you switch them on in Settings > Editor (since 4.8.0). See [Live Mode](./live-mode#spoilers).
 - `Inline code` (`` `text` ``): Rendered in a monospaced font with a background tint.
 
 ### Headings

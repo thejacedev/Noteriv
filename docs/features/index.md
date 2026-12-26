@@ -85,7 +85,7 @@ Read a web page inside Noteriv as an article and save it as a note. The reader f
 
 ### [File Recovery](./file-recovery.md)
 
-Automatic local snapshots are saved before every write, up to 50 per file. A recovery screen shows a timeline of snapshots with preview and one-click restore. No external service required.
+Automatic local snapshots are saved as you save and as you write, up to 50 per file. A recovery screen shows a timeline of snapshots with preview and one-click restore. No external service required.
 
 ### [Note History](./note-history.md)
 

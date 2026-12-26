@@ -13,10 +13,10 @@ The **Version history** side panel lists the earlier versions of the open note b
 
 Open it with the clock button in the ribbon (or in the title bar, with [panel buttons in the title bar](../getting-started/interface.md#panel-buttons-in-the-title-bar)), or with the **Toggle Version History** command. The list follows the note you have open and is up to date after each save.
 
-- **A save** shows when that text was saved and its size. Noteriv keeps the last 50 versions of each note, those of [File Recovery](./file-recovery.md). The oldest of them has no time of its own and says before which save it is from, unless Git knows.
+- **A save** shows when that text was saved and its size. While you write with auto-save on, a version is kept every ten minutes, not every 30 seconds, and the times can be off by as much. Noteriv keeps the last 50 versions of each note, those of [File Recovery](./file-recovery.md). The oldest of them has no time of its own and says before which save it is from, unless Git knows.
 - **A commit** shows its date and message. The commit of a save that is in the list already is left out, so a vault that syncs on its own does not show everything twice.
 
-Click a version to see what has changed since then. **Restore this version** puts its text in the place of the note's. That is an ordinary edit: `Ctrl+Z` takes it back, and nothing is written until the note is saved.
+Click a version to see what has changed since then. **Restore this version** puts its text in the place of the note's. The text that was there goes to the list first, saved or not, so you can go back to it as well. The change itself is an ordinary edit: `Ctrl+Z` takes it back while the note stays open, and it is written to the file by the next save, with auto-save on within seconds.
 
 Versions are kept for notes and HTML files in the vault, under the file's name and place. After a note is renamed or moved, its saves start again, and only its commits go back further.
 

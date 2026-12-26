@@ -60,6 +60,26 @@ There are four ways to pick a color without typing an emoji:
 - The **Highlight** button on the [formatting toolbar](./formatting-toolbar) and **Highlight…** in the editor's right-click menu open the same colors for the selection, or for the highlight the cursor is in.
 - The **Highlight Color** command opens them at the cursor. The **Highlight** command turns a highlight on or off. Neither has a shortcut until you set one in **Settings > Shortcuts**.
 
+### Spoilers
+
+A spoiler hides text until you ask for it: `||hidden text||` is covered, and a click shows it (since 4.8.0). It is not part of Markdown, so it is off until you switch on **Spoilers** in Settings > Editor.
+
+- A click on a covered spoiler only uncovers it. A link in it is not opened, and the cursor stays where it is. After that it is text like any other.
+- It is covered again when you open the note again, and when the cursor has been in its line.
+- Both marks stand on one line, with no space just inside them, so `a || b || c` stays as it is. In code and math the bars mean nothing.
+- In a table, write each bar with a backslash: `\|\|hidden\|\|`.
+- On a published page a click shows the text for as long as you do not click somewhere else. In a PDF it is printed as ordinary text on gray, because paper cannot be clicked.
+
+A spoiler only covers the text on screen. It is in the file as you wrote it, and search, the outline and other apps show it.
+
+### Underline
+
+`++underlined text++` is underlined (since 4.8.0). This is not part of Markdown either: switch on **Underline** in Settings > Editor. With it on or off, `<u>text</u>` is underlined in live and view mode, but not on a published page or in a PDF. `++text++` is.
+
+There is no space just inside the marks, and a `++` right behind a Latin letter or a digit starts nothing, so `C++` and `i++` stay as they are.
+
+The **Spoiler** and **Underline** commands put the marks around the selected text, or take them away again. They have no shortcut until you set one in **Settings > Shortcuts**. While the Underline setting is off, that command writes `<u>`.
+
 ### Inline Code
 
 `` `inline code` `` is rendered with a monospaced font and a subtle background, matching the style you see in view mode.
@@ -183,6 +203,7 @@ In the desktop app you can drag the parts of a note into another order (since 4.
 - **A folded heading or item** moves with all that is folded into it, and stays folded.
 - **Near the top or bottom edge** the note scrolls while you drag.
 - The properties at the top of a note stay where they are.
+- A code block without its closing fence runs to the end of the note. It stays where it is, and nothing can be dropped below it, because that would make it part of the code.
 
 In a [right-to-left note](./text-direction.md) the handles are on the right. If you do not want them, switch off **Drag handles beside blocks** in Settings > Editor. Source mode and view mode have none.
 

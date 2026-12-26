@@ -44,7 +44,7 @@ The `manifest.json` file describes your plugin to Noteriv:
 | `version` | string | Yes | Semantic version of your plugin (e.g., `1.0.0`). |
 | `description` | string | Yes | Short description of what the plugin does. |
 | `author` | string | Yes | Your name or handle. |
-| `minAppVersion` | string | No | Minimum Noteriv version required. If set, the plugin will not load on older versions. |
+| `minAppVersion` | string | No | Minimum Noteriv version required. If set, the plugin is not started on an older version, and the Plugin Manager says why (since 4.8.0; ignored before). |
 | `main` | string | Yes | Path to the entry JavaScript file, relative to the plugin folder. |
 
 ## Entry File
@@ -194,7 +194,7 @@ Interact with the active editor.
 |---|---|---|
 | `getContent` | `() => string \| null` | Get the full content of the active editor. Returns `null` if no file is open. |
 | `setContent` | `(content: string) => void` | Replace the entire editor content. |
-| `insertAtCursor` | `(text: string) => void` | Insert text at the current cursor position. |
+| `insertAtCursor` | `(text: string) => void` | Insert text at the current cursor position. Since 4.8.0 `insertText` is the same. |
 | `getSelection` | `() => string` | Get the currently selected text. Returns empty string if nothing is selected. |
 | `replaceSelection` | `(text: string) => void` | Replace the current selection with new text. |
 | `getCursorPosition` | `() => {line: number, ch: number}` | Get the cursor position. Lines are counted from 1, characters from 0. |
@@ -256,7 +256,7 @@ Read-only application state.
 
 | Property | Type | Description |
 |---|---|---|
-| `version` | string | The current Noteriv app version. |
+| `version` | string | The current Noteriv app version. (Up to 4.7.0 it was always `1.3.0`.) |
 | `vaultPath` | string \| null | Absolute path to the active vault. |
 | `currentFile` | string \| null | Path of the open file, given as in the events. Read it from `api.app` each time you need it. (Up to 4.7.0 it was the full path of the file that was open when the plugin started.) |
 

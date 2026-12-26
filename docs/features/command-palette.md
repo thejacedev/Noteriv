@@ -177,6 +177,8 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Italic | `Ctrl+I` |
 | Inline Code | `` Ctrl+` `` |
 | Strikethrough | -- |
+| Underline | -- |
+| Spoiler | -- |
 | Insert Link | `Ctrl+K` |
 | Insert Image | -- |
 | Horizontal Rule | -- |
