@@ -38,6 +38,11 @@ async function sync() {
   for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
 }
 
+/** Let the timer tick for this many seconds, and each sync it starts run to its end. */
+async function waitSeconds(seconds) {
+  for (let passed = 0; passed < seconds; passed += 5) await sync();
+}
+
 /** The note is changed on another device and pushed. */
 function desktopWrites(text) {
   project.files.set('Note.md', text);
@@ -60,6 +65,7 @@ beforeEach(async () => {
   await Storage.setItem(Storage.KEYS.ACTIVE_VAULT, vault.id);
   await Storage.setItem(Storage.KEYS.SETUP_COMPLETE, true);
   await Storage.setItem(Storage.KEYS.GIT_TOKEN(vault.id), token);
+  await Storage.removeItem(Storage.KEYS.SETTINGS);
 
   root = createRoot(container());
   await act(async () => { root.render(React.createElement(AppProvider, null, React.createElement(Probe))); });
@@ -237,4 +243,109 @@ test('each sync shows how far it has got, and is remembered with when it ended a
   assert.equal(failed.ok, false);
   assert.match(failed.message, /^Sync failed: Failed to get repository tree: repository not found \(404\)/);
   assert.equal(failed.lastOk, worked.at);
+});
+
+test('a vault set to sync every minute syncs a minute after the last sync ended', async () => {
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 60 }); });
+  assert.equal((await Storage.getItem(Storage.KEYS.SETTINGS)).gitSyncSeconds, 60);
+  desktopWrites('changed on the desktop');
+  await waitSeconds(55);
+  assert.equal(app.content, 'first version');
+  await sync();
+  assert.equal(app.content, 'changed on the desktop');
+
+  // The next one is a minute after that one ended.
+  desktopWrites('changed again');
+  await waitSeconds(55);
+  assert.equal(app.content, 'changed on the desktop');
+  await sync();
+  assert.equal(app.content, 'changed again');
+});
+
+test('a sync tapped in settings puts the next automatic one off', async () => {
+  const GitSync = await import('@/lib/provider-sync');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 30 }); });
+  await waitSeconds(20);
+  await act(async () => {
+    await app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  desktopWrites('changed on the desktop');
+  // 45 seconds after the timer started, but 25 after the last sync.
+  await waitSeconds(25);
+  assert.equal(app.content, 'first version');
+  await sync();
+  assert.equal(app.content, 'changed on the desktop');
+});
+
+test('with auto-sync off the vault syncs only when asked, until it is on again', async () => {
+  const GitSync = await import('@/lib/provider-sync');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 0 }); });
+  desktopWrites('changed on the desktop');
+  gitlab.requests.length = 0;
+  await waitSeconds(120);
+  assert.deepEqual(gitlab.requests, []);
+  assert.equal(app.content, 'first version');
+
+  await act(async () => {
+    await app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  assert.equal(app.content, 'changed on the desktop');
+
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 5 }); });
+  desktopWrites('changed again');
+  await sync();
+  assert.equal(app.content, 'changed again');
+});
+
+test('with auto-sync off, a vault opened while another one still syncs is pulled after it', async () => {
+  const settle = async () => {
+    for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
+  };
+  const SECOND = 'file:///data/vaults/Second/';
+  gitlab.project('me/second', { 'Second.md': 'in the second vault' });
+  const second = { id: 'v2', name: 'Second', path: SECOND, gitRemote: gitlab.url('me/second'), gitProvider: 'gitlab', gitBranch: 'main', autoSync: true, lastOpened: 0 };
+  await Storage.setItem(Storage.KEYS.VAULTS, [...await Storage.getItem(Storage.KEYS.VAULTS), second]);
+  await Storage.setItem(Storage.KEYS.GIT_TOKEN(second.id), 'glpat-api');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 0 }); });
+
+  const GitSync = await import('@/lib/provider-sync');
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  globalThis.fetch = async (input, options) => {
+    if (String(input).includes('me%2Fnotes')) await gate;
+    return gitlab.fetch(input, options);
+  };
+  let first;
+  await act(async () => {
+    first = app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  await settle();
+  await act(async () => { await app.switchVault('v2'); });
+  await settle();
+  const read = () => FS.readFile(vaultFileUri(SECOND, 'Second.md'));
+  assert.equal(await read(), null);
+
+  open();
+  await act(async () => { await first; });
+  // It looks every quarter of a second whether its turn has come.
+  await act(async () => { await new Promise((done) => setTimeout(done, 400)); });
+  await settle();
+  assert.equal(await read(), 'in the second vault');
+});
+
+test('the chosen time is kept, and a saved one that is not on the list is 5 seconds', async () => {
+  const { loadSettings } = await import('@/lib/settings');
+  for (const seconds of [0, 30, 900]) {
+    await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncSeconds: seconds });
+    assert.equal((await loadSettings()).gitSyncSeconds, seconds);
+  }
+  for (const odd of [7, -5, '60', null]) {
+    await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncSeconds: odd, fontSize: 20 });
+    const settings = await loadSettings();
+    assert.equal(settings.gitSyncSeconds, 5, String(odd));
+    assert.equal(settings.fontSize, 20);
+  }
+  // As saved by a version that had no choice.
+  await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncInterval: 0 });
+  assert.equal((await loadSettings()).gitSyncSeconds, 5);
 });
