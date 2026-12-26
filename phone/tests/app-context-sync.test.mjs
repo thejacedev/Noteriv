@@ -38,6 +38,11 @@ async function sync() {
   for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
 }
 
+/** Let the timer tick for this many seconds, and each sync it starts run to its end. */
+async function waitSeconds(seconds) {
+  for (let passed = 0; passed < seconds; passed += 5) await sync();
+}
+
 /** The note is changed on another device and pushed. */
 function desktopWrites(text) {
   project.files.set('Note.md', text);
@@ -60,6 +65,7 @@ beforeEach(async () => {
   await Storage.setItem(Storage.KEYS.ACTIVE_VAULT, vault.id);
   await Storage.setItem(Storage.KEYS.SETUP_COMPLETE, true);
   await Storage.setItem(Storage.KEYS.GIT_TOKEN(vault.id), token);
+  await Storage.removeItem(Storage.KEYS.SETTINGS);
 
   root = createRoot(container());
   await act(async () => { root.render(React.createElement(AppProvider, null, React.createElement(Probe))); });
@@ -199,8 +205,148 @@ test('the pull of a vault that just got its remote waits for the sync that conne
   assert.deepEqual(result.errors, []);
   assert.equal(result.pulled, 3);
   assert.deepEqual(Object.keys(notes()).sort(), ['Note.md', 'Second.md', 'Third.md']);
-  // One sync reads each note twice (once to pull it, once to see it needs no
-  // upload). A pull running beside it would read them a third time.
+  // One sync reads each note once, to pull it; push then knows from the
+  // tree that the server has what the phone has. A pull running beside it
+  // would read them a second time.
   const reads = gitlab.requests.filter((request) => request.startsWith('GET ') && request.includes('/raw'));
-  assert.equal(reads.length, 6, reads.join('\n'));
+  assert.equal(reads.length, 3, reads.join('\n'));
+});
+
+test('each sync shows how far it has got, and is remembered with when it ended and how', async () => {
+  const { gitSyncStatus } = await import('@/lib/sync-progress');
+  // The pull when the vault opened is the first one kept.
+  const opened = gitSyncStatus.get().last.v1;
+  assert.equal(opened.ok, true);
+  assert.equal(opened.message, 'Pulled: 1, Pushed: 0');
+
+  const stages = [];
+  const unsubscribe = gitSyncStatus.subscribe(() => {
+    const stage = gitSyncStatus.get().running?.progress.stage;
+    if (stage && stages.at(-1) !== stage) stages.push(stage);
+  });
+  desktopWrites('changed on the desktop');
+  await sync();
+  unsubscribe();
+  // Nothing changed here, so push has nothing to send, and no stage of its own.
+  assert.deepEqual(stages.filter((stage) => stage !== 'dates'), ['start', 'pull']);
+  assert.equal(gitSyncStatus.get().running, null);
+  const worked = gitSyncStatus.get().last.v1;
+  assert.equal(worked.ok, true);
+  assert.equal(worked.message, 'Pulled: 1, Pushed: 0');
+  assert.ok(worked.at >= opened.at);
+  assert.equal(worked.lastOk, worked.at);
+  assert.deepEqual(await Storage.getItem(Storage.KEYS.GIT_LAST_SYNC('v1')), worked);
+
+  // A sync that fails shows as failed, beside the last one that worked.
+  gitlab.remove(PROJECT);
+  await sync();
+  const failed = gitSyncStatus.get().last.v1;
+  assert.equal(failed.ok, false);
+  assert.match(failed.message, /^Sync failed: Failed to get repository tree: repository not found \(404\)/);
+  assert.equal(failed.lastOk, worked.at);
+});
+
+test('a vault set to sync every minute syncs a minute after the last sync ended', async () => {
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 60 }); });
+  assert.equal((await Storage.getItem(Storage.KEYS.SETTINGS)).gitSyncSeconds, 60);
+  desktopWrites('changed on the desktop');
+  await waitSeconds(55);
+  assert.equal(app.content, 'first version');
+  await sync();
+  assert.equal(app.content, 'changed on the desktop');
+
+  // The next one is a minute after that one ended.
+  desktopWrites('changed again');
+  await waitSeconds(55);
+  assert.equal(app.content, 'changed on the desktop');
+  await sync();
+  assert.equal(app.content, 'changed again');
+});
+
+test('a sync tapped in settings puts the next automatic one off', async () => {
+  const GitSync = await import('@/lib/provider-sync');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 30 }); });
+  await waitSeconds(20);
+  await act(async () => {
+    await app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  desktopWrites('changed on the desktop');
+  // 45 seconds after the timer started, but 25 after the last sync.
+  await waitSeconds(25);
+  assert.equal(app.content, 'first version');
+  await sync();
+  assert.equal(app.content, 'changed on the desktop');
+});
+
+test('with auto-sync off the vault syncs only when asked, until it is on again', async () => {
+  const GitSync = await import('@/lib/provider-sync');
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 0 }); });
+  desktopWrites('changed on the desktop');
+  gitlab.requests.length = 0;
+  await waitSeconds(120);
+  assert.deepEqual(gitlab.requests, []);
+  assert.equal(app.content, 'first version');
+
+  await act(async () => {
+    await app.syncGit((onProgress) => GitSync.sync(VAULT, 'glpat-api', gitlab.url(PROJECT), 'main', 'gitlab', onProgress));
+  });
+  assert.equal(app.content, 'changed on the desktop');
+
+  await act(async () => { await app.updateSettings({ gitSyncSeconds: 5 }); });
+  desktopWrites('changed again');
+  await sync();
+  assert.equal(app.content, 'changed again');
+});
+
+test('the chosen time is kept, and a saved one that is not on the list is 5 seconds', async () => {
+  const { loadSettings } = await import('@/lib/settings');
+  for (const seconds of [0, 30, 900]) {
+    await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncSeconds: seconds });
+    assert.equal((await loadSettings()).gitSyncSeconds, seconds);
+  }
+  for (const odd of [7, -5, '60', null]) {
+    await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncSeconds: odd, fontSize: 20 });
+    const settings = await loadSettings();
+    assert.equal(settings.gitSyncSeconds, 5, String(odd));
+    assert.equal(settings.fontSize, 20);
+  }
+  // As saved by a version that had no choice.
+  await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncInterval: 0 });
+  assert.equal((await loadSettings()).gitSyncSeconds, 5);
+});
+
+test('with Sync deletions on, a note deleted on the phone is deleted on the remote; off, it comes back', async () => {
+  project.files.set('Other.md', 'other');
+  project.commits++;
+  await sync();
+  assert.equal(notes()['Other.md'], 'other');
+
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.equal(notes()['Other.md'], 'other');
+
+  await act(async () => { await app.updateSettings({ gitSyncDeletions: true }); });
+  assert.equal((await Storage.getItem(Storage.KEYS.SETTINGS)).gitSyncDeletions, true);
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
+  assert.equal('Other.md' in notes(), false);
+});
+
+test('a note deleted while the app was closed is not brought back by the pull when it opens, with Sync deletions on', async () => {
+  project.files.set('Other.md', 'other');
+  project.commits++;
+  await sync();
+  await act(async () => { await app.updateSettings({ gitSyncDeletions: true }); });
+  await act(async () => { root.unmount(); });
+
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  root = createRoot(container());
+  await act(async () => { root.render(React.createElement(AppProvider, null, React.createElement(Probe))); });
+  for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
+  assert.equal('Other.md' in notes(), false);
+  assert.equal(project.files.get('Other.md'), 'other');
+
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
 });

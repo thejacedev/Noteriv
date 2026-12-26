@@ -165,7 +165,7 @@ export async function fileDigest(fileUri) {
 }
 
 export function fileExists(path) {
-  return files.has(path) || dirExists(path);
+  return files.has(stored(path)) || dirExists(path);
 }
 
 export function syncRecordUri(vaultId) {
@@ -187,6 +187,17 @@ export function trashFile(filePath, vaultPath) {
 export function accessTimeOf(path) {
   for (const [uri, file] of files) if (decoded(uri).replace(/^file:\/\//, '') === path) return file.atimeMs;
   return undefined;
+}
+
+/** Set a file's times, by its path on the device, as the module in modules/noteriv-file-times does. */
+export function setTimesOf(path, { modified, accessed }) {
+  for (const [uri, file] of files) {
+    if (decoded(uri).replace(/^file:\/\//, '') !== path) continue;
+    if (modified !== undefined) file.mtimeMs = modified;
+    if (accessed !== undefined) file.atimeMs = accessed;
+    return true;
+  }
+  return false;
 }
 
 /** A file's bytes, or null. */

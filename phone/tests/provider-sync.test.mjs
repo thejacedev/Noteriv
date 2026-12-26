@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
+import { REQUESTS } from '@/lib/in-time';
 import * as GitSync from '@/lib/provider-sync';
 import { vaultFileUri } from '@/lib/sync-state';
 
 import { fakeGitea } from './fake-gitea.mjs';
 import { fakeGitLab } from './fake-gitlab.mjs';
 import * as FS from './fakes/file-system.mjs';
+import { device } from './fakes/file-times-native.mjs';
 
 const VAULT = 'file:///data/vaults/Notes/';
 const PROJECT = 'me/notes';
@@ -35,8 +37,11 @@ beforeEach(() => {
   globalThis.fetch = gitlab.fetch;
 });
 
+const REQUESTS_DEFAULTS = { ...REQUESTS };
+
 afterEach(() => {
   globalThis.fetch = realFetch;
+  Object.assign(REQUESTS, REQUESTS_DEFAULTS);
 });
 
 test('the provider is read from the host name, and a hint settles a host that does not say', () => {
@@ -110,7 +115,7 @@ test('the check explains a server that cannot be reached', async () => {
   // What fetch does on a phone for a refused connection, plain http on Android,
   // or a certificate the phone does not trust.
   const https = await problem('https://git.unreachable.example/me/notes.git');
-  assert.match(https, /Could not reach https:\/\/git\.unreachable\.example/);
+  assert.match(https, /Could not reach https:\/\/git\.unreachable\.example \(Network request failed\)/);
   assert.match(https, /CA certificate/);
   assert.doesNotMatch(https, /should start with https/);
 
@@ -365,4 +370,741 @@ test('Gitea: a missing branch or repository is an error, never "no files"', asyn
   const gone = await syncGitea();
   assert.match(gone.errors[0], /repository not found \(404\)/);
   assert.deepEqual(notes(), synced);
+});
+
+// What sync leaves alone. Until the state named what the server has, every
+// sync downloaded every note twice; a phone with a few hundred notes took
+// minutes, and the next sync started seconds later.
+
+const downloads = (server) => server.requests.filter((request) => request.startsWith('GET ') && request.includes('/contents/'));
+const uploads = (server) => server.requests.filter((request) => /^(PUT|POST) /.test(request));
+const state = async () => JSON.parse(await FS.readFile(vaultFileUri(VAULT, '.noteriv/sync-state.json')));
+
+test('Gitea: a sync with nothing changed downloads no note, and a change on either side moves only that note', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n', 'Ideas/Three.md': 'three\n' });
+  assert.deepEqual(await syncGitea(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(downloads(server).length, 3);
+
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(downloads(server), []);
+
+  // Changed on the server: only that note is downloaded.
+  server.commit(PROJECT, 'Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(downloads(server).map((request) => request.split('?')[0]), ['GET /api/v1/repos/me/notes/contents/Two.md']);
+  assert.equal(notes()['Two.md'], 'two, changed\n');
+
+  // Changed on the phone: uploaded over the text the server has, with nothing downloaded.
+  note('Ideas/Three.md', 'three, edited here\n');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(downloads(server), []);
+  assert.equal(repo.files.get('Ideas/Three.md'), 'three, edited here\n');
+
+  // The server named what it wrote, so the next sync has nothing to do.
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual([...downloads(server), ...uploads(server)], []);
+});
+
+test('Gitea: a note changed on both sides still keeps both, and one deleted on the server still goes', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'Plan.md': 'plan\n', 'Old.md': 'old\n' });
+  await syncGitea();
+  server.commit(PROJECT, 'Plan.md', 'plan, from the laptop\n', '2025-02-01T00:00:00Z');
+  note('Plan.md', 'plan, from the phone\n');
+  repo.files.delete('Old.md');
+
+  const pulled = await GitSync.pull(VAULT, server.token('gitea-token'), server.url(PROJECT), 'main', 'gitea');
+  assert.deepEqual(pulled.errors, []);
+  const after = notes();
+  assert.equal(after['Plan.md'], 'plan, from the phone\n');
+  assert.deepEqual(Object.entries(after).filter(([path]) => path.startsWith('Plan (conflict')).map(([, text]) => text), ['plan, from the laptop\n']);
+  assert.equal('Old.md' in after, false);
+});
+
+test('Gitea: a state saved by an older version, which names nothing, costs one download of each note, then none', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  const saved = await state();
+  delete saved.shas;
+  delete saved.head;
+  note('.noteriv/sync-state.json', JSON.stringify(saved));
+
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(downloads(server).length, 2);
+  assert.deepEqual(uploads(server), []);
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(downloads(server), []);
+});
+
+// The commit the branch is at: while it is the one the last pull went
+// through, the server has nothing new, and a sync with nothing to do is one
+// request.
+
+const BRANCH = 'GET /api/v1/repos/me/notes/branches/main';
+const treeReads = (server) => server.requests.filter((request) => request.includes('/git/trees/'));
+
+test('Gitea: a sync with nothing changed is one request, for the commit the branch is at', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Ideas/Two.md': 'two\n' });
+  await syncGitea();
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+
+  // A commit moves the branch: the tree is read again, and the note it changed downloaded.
+  server.commit(PROJECT, 'Ideas/Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.deepEqual(downloads(server).map((request) => request.split('?')[0]), ['GET /api/v1/repos/me/notes/contents/Ideas/Two.md']);
+  assert.equal(notes()['Ideas/Two.md'], 'two, changed\n');
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: a note edited on the phone is sent with one read of the tree, and the commit it makes is read once', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  note('Two.md', 'two, edited here\n');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(server.requests.map((request) => request.split('?')[0]), [BRANCH, 'GET /api/v1/repos/me/notes/git/trees/main', 'PUT /api/v1/repos/me/notes/contents/Two.md']);
+  assert.equal(repo.files.get('Two.md'), 'two, edited here\n');
+
+  // The phone's own commit moved the branch: the tree is read once more, with nothing to download.
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.deepEqual([...downloads(server), ...uploads(server)], []);
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: a note deleted on the phone comes back from the server, which did not change', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a note deleted on both sides is forgotten, and the sync after is one request again', async () => {
+  const { server, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  repo.files.delete('Two.md');
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(Object.keys((await state()).files), ['One.md']);
+  server.requests.length = 0;
+  await syncGitea();
+  assert.deepEqual(server.requests, [BRANCH]);
+});
+
+test('Gitea: notes the phone lists nowhere, in a dot folder or with an upper-case extension, do not look deleted here', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  await syncGitea();
+  assert.deepEqual(notes(), { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+
+  // Deleted here all the same, it comes back.
+  FS.deleteFile(vaultFileUri(VAULT, '.trash/Old.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['.trash/Old.md'], 'old\n');
+});
+
+test('Gitea: a note the server would not give is asked for again on the next sync, though nothing changed there', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const fetchGitea = server.fetch;
+  globalThis.fetch = (input, options) => (String(input).includes('/contents/Two.md')
+    ? Promise.resolve(new Response(JSON.stringify({ message: 'internal server error' }), { status: 500 }))
+    : fetchGitea(input, options));
+  const failed = await syncGitea();
+  assert.equal(failed.pulled, 1);
+  assert.match(failed.errors[0], /^Pull Two\.md: /);
+  assert.equal((await state()).head, undefined);
+
+  globalThis.fetch = fetchGitea;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a server that does not say which commit the branch is at still syncs, reading the tree each time', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n' });
+  const fetchGitea = server.fetch;
+  globalThis.fetch = (input, options) => (String(input).includes('/branches/')
+    ? Promise.resolve(new Response(JSON.stringify({ message: 'not found' }), { status: 404 }))
+    : fetchGitea(input, options));
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  server.commit(PROJECT, 'One.md', 'one, changed\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(treeReads(server).length, 1);
+  assert.equal(notes()['One.md'], 'one, changed\n');
+});
+
+test('Gitea: a note changed on the server after the pull is left for the next pull, not sent back as it was', async () => {
+  // As when the laptop commits while the phone asks for dates, between pull and push.
+  const { server, token, url, sync: syncGitea } = gitea();
+  const repo = server.repo(PROJECT, { 'Plan.md': 'plan\n' });
+  await syncGitea();
+  server.commit(PROJECT, 'Plan.md', 'plan, from the laptop\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await GitSync.push(VAULT, token, url, 'main', 'gitea'), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(uploads(server), []);
+  assert.equal(repo.files.get('Plan.md'), 'plan, from the laptop\n');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['Plan.md'], 'plan, from the laptop\n');
+});
+
+// With deletions sent (Settings, Sync deletions), a note deleted on the
+// phone is deleted on the server too, unless the server changed it since.
+
+const SEND_DELETIONS = { sendDeletions: true };
+
+test('Gitea: with deletions sent, a note deleted on the phone is deleted on the server, and stays deleted', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Ideas/Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Ideas/Two.md'));
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(server.requests.map((request) => request.split('?')[0]), [BRANCH, 'GET /api/v1/repos/me/notes/git/trees/main', 'DELETE /api/v1/repos/me/notes/contents/Ideas/Two.md']);
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+  assert.deepEqual(Object.keys((await state()).files), ['One.md']);
+
+  // The commit it made is read once, and then a sync is one request again.
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
+test('Gitea: with deletions sent, notes the phone lists nowhere, in a dot folder or with an upper-case extension, are not deleted on the server', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  await syncGitea();
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(server.requests, [BRANCH]);
+  server.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one, from the laptop\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one, from the laptop\n', '.trash/Old.md': 'old\n', 'Plan.MD': 'plan\n' });
+});
+
+test('Gitea: with deletions sent, a pull for a change elsewhere does not download the note deleted on the phone', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  server.commit(PROJECT, 'One.md', 'one, from the laptop\n', '2025-02-01T00:00:00Z');
+  server.requests.length = 0;
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 1, errors: [] });
+  assert.deepEqual(downloads(server).map((request) => request.split('?')[0]), ['GET /api/v1/repos/me/notes/contents/One.md']);
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one, from the laptop\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one, from the laptop\n' });
+});
+
+test('Gitea: with deletions sent, a note deleted on the phone but changed on the server since comes back changed', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  server.commit(PROJECT, 'Two.md', 'two, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['Two.md'], 'two, from the laptop\n');
+  assert.equal(repo.files.get('Two.md'), 'two, from the laptop\n');
+});
+
+test('Gitea: with deletions sent, a note changed on the server after the pull is not deleted, and comes back', async () => {
+  const { server, token, url } = gitea();
+  const repo = server.repo(PROJECT, { 'Plan.md': 'plan\n' });
+  await GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  FS.deleteFile(vaultFileUri(VAULT, 'Plan.md'));
+  server.commit(PROJECT, 'Plan.md', 'plan, from the laptop\n', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await GitSync.push(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(repo.files.get('Plan.md'), 'plan, from the laptop\n');
+  await GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  assert.equal(notes()['Plan.md'], 'plan, from the laptop\n');
+});
+
+test('Gitea: with deletions sent, a state saved by an older version, which names nothing, still deletes the note on the server', async () => {
+  const { server, token, url } = gitea();
+  const syncGitea = () => GitSync.sync(VAULT, token, url, 'main', 'gitea', undefined, SEND_DELETIONS);
+  const repo = server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  const saved = await state();
+  delete saved.shas;
+  delete saved.head;
+  note('.noteriv/sync-state.json', JSON.stringify(saved));
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(Object.fromEntries(repo.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
+test('GitLab: with deletions sent, a note deleted on the phone is deleted on the server', async () => {
+  const project = gitlab.project(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const syncGitLab = () => GitSync.sync(VAULT, api, gitlab.url(PROJECT), 'main', 'gitlab', undefined, SEND_DELETIONS);
+  await syncGitLab();
+  // Edited here first: GitLab names nothing the phone uploads, so the deletion looks at the text the server has.
+  note('Two.md', 'two, edited\n');
+  await syncGitLab();
+  FS.deleteFile(vaultFileUri(VAULT, 'Two.md'));
+  assert.deepEqual(await syncGitLab(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(Object.fromEntries(project.files), { 'One.md': 'one\n' });
+  assert.deepEqual(notes(), { 'One.md': 'one\n' });
+});
+
+test('GitLab: a sync with nothing changed is one request, for the commit the branch is at', async () => {
+  gitlab.project(PROJECT, { 'One.md': 'one\n' });
+  await sync();
+  gitlab.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(gitlab.requests, ['GET /api/v4/projects/me%2Fnotes/repository/branches/main']);
+  gitlab.commit(PROJECT, 'One.md', 'one, changed\n', '2025-02-01T00:00:00.000Z');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(notes()['One.md'], 'one, changed\n');
+});
+
+test('Gitea: a note changed on the server while sync downloads it is downloaded again once it changes back', async () => {
+  // The name kept for a note must be the name of the text the phone got,
+  // not the one the tree listed a moment before: a server that went back to
+  // the listed text would otherwise look unchanged, and the phone would keep
+  // the other text for good.
+  // Pulls alone: the push of a whole sync would look at the note again.
+  const { server, token, url } = gitea();
+  const pullGitea = () => GitSync.pull(VAULT, token, url, 'main', 'gitea');
+  server.repo(PROJECT, { 'Plan.md': 'v1\n' });
+  const fetchGitea = server.fetch;
+  let changeOnce = true;
+  globalThis.fetch = async (input, options) => {
+    if (changeOnce && String(input).includes('/contents/Plan.md')) {
+      changeOnce = false;
+      server.commit(PROJECT, 'Plan.md', 'v2\n', '2025-02-01T00:00:00Z');
+    }
+    return fetchGitea(input, options);
+  };
+  await pullGitea();
+  assert.equal(notes()['Plan.md'], 'v2\n');
+
+  server.commit(PROJECT, 'Plan.md', 'v1\n', '2025-03-01T00:00:00Z');
+  await pullGitea();
+  assert.equal(notes()['Plan.md'], 'v1\n');
+});
+
+test('Gitea: notes past the first page of the tree all arrive, and none is taken for deleted', async () => {
+  const { server, sync: syncGitea } = gitea();
+  // Pages of 4 entries, folders counted: 2 folders and 10 notes take 3 pages.
+  server.treePageSize(4);
+  const files = Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`${n < 5 ? 'Alpha' : 'Beta'}/Note ${n}.md`, `note ${n}\n`]));
+  server.repo(PROJECT, files);
+  assert.deepEqual(await syncGitea(), { pulled: 10, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), files);
+
+  // A commit while the tree is read shifts nothing: the later pages are read
+  // from the commit the first came from.
+  server.commit(PROJECT, 'Beta/Note 9.md', 'note 9, changed\n', '2025-01-20T00:00:00Z');
+  const fetchGitea = server.fetch;
+  let pages = 0;
+  server.requests.length = 0;
+  globalThis.fetch = async (input, options) => {
+    const answer = await fetchGitea(input, options);
+    if (String(input).includes('/git/trees/') && ++pages === 1) server.commit(PROJECT, 'Alpha/0 First.md', 'first\n', '2025-02-01T00:00:00Z');
+    return answer;
+  };
+  assert.deepEqual(await GitSync.pull(VAULT, server.token('gitea-token'), server.url(PROJECT), 'main', 'gitea'), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { ...files, 'Beta/Note 9.md': 'note 9, changed\n' });
+  const trees = server.requests.filter((request) => request.includes('/git/trees/'));
+  assert.equal(trees.length, 3);
+  assert.ok(trees.slice(1).every((request) => !request.includes('/git/trees/main')), trees.join('\n'));
+
+  globalThis.fetch = fetchGitea;
+  assert.equal((await syncGitea()).pulled, 1);
+  assert.equal(notes()['Alpha/0 First.md'], 'first\n');
+});
+
+test('Gitea: a tree the server keeps cutting short is an error, and no note is taken for deleted', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  server.commit(PROJECT, 'Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
+  // Says there is more, and gives nothing more.
+  const fetchGitea = server.fetch;
+  globalThis.fetch = async (input, options) => {
+    const answer = await fetchGitea(input, options);
+    if (!String(input).includes('/git/trees/')) return answer;
+    const tree = await answer.json();
+    return new Response(JSON.stringify({ ...tree, tree: tree.page === 1 ? tree.tree : null, truncated: true }), { status: 200 });
+  };
+  const result = await syncGitea();
+  assert.match(result.errors[0], /Pull failed: Failed to get repository tree: the server gave only part of the list of files/);
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a server that gives the first page of the tree whatever page is asked for is an error after the second request', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  await syncGitea();
+  server.commit(PROJECT, 'Two.md', 'two, changed\n', '2025-02-01T00:00:00Z');
+  server.treePageSize(1);
+  const fetchGitea = server.fetch;
+  globalThis.fetch = (input, options) => {
+    const url = new URL(String(input));
+    if (url.pathname.includes('/git/trees/')) url.searchParams.set('page', '1');
+    return fetchGitea(url.href, options);
+  };
+  server.requests.length = 0;
+  const result = await GitSync.pull(VAULT, server.token('gitea-token'), server.url(PROJECT), 'main', 'gitea');
+  assert.match(result.errors[0], /the server gave only part of the list of files/);
+  assert.equal(server.requests.filter((request) => request.includes('/git/trees/')).length, 2);
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+test('Gitea: a request that never gets an answer is given up, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const fetchGitea = server.fetch;
+  let hang = true;
+  globalThis.fetch = (input, options) => {
+    if (hang && String(input).includes('/contents/Two.md')) {
+      hang = false;
+      // A connection that stops answering: only the time limit ends it.
+      return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+    }
+    return fetchGitea(input, options);
+  };
+  const first = await syncGitea();
+  assert.equal(first.pulled, 1);
+  assert.deepEqual(first.errors, ['Pull Two.md: The server did not answer in time.']);
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(notes(), { 'One.md': 'one\n', 'Two.md': 'two\n' });
+});
+
+/**
+ * From the first request that `from(url, options)` picks out on, every
+ * request fails as it does on a phone that lost its connection, and is
+ * listed in `asked`.
+ */
+function connectionLost(fetchServer, from) {
+  const lost = { down: false, asked: [] };
+  globalThis.fetch = (input, options = {}) => {
+    if (!lost.down && from(String(input), options)) lost.down = true;
+    if (!lost.down) return fetchServer(input, options);
+    lost.asked.push(`${options.method ?? 'GET'} ${decodeURIComponent(new URL(String(input)).pathname)}`);
+    return Promise.reject(new TypeError('Network request failed'));
+  };
+  return lost;
+}
+
+/** A connection that stops answering: only the time limit ends it. */
+const neverAnswer = (options) => new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+
+test('Gitea: a sync that loses the server stops there with one error, and the next one goes on', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n', 'E.md': 'e\n' });
+  note('Mine.md', 'only on the phone\n');
+  const lost = connectionLost(server.fetch, (url) => url.includes('/contents/C.md'));
+  const first = await syncGitea();
+  assert.deepEqual(first, { pulled: 2, pushed: 0, errors: ['Pull failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(GitSync.describeResult(first), 'Sync failed: Could not reach the server: Network request failed. Pulled: 2, Pushed: 0');
+  // Not the notes after it, nor their dates, nor the push.
+  assert.deepEqual(lost.asked, ['GET /api/v1/repos/me/notes/contents/C.md']);
+
+  // The notes it got have their dates asked for now.
+  globalThis.fetch = server.fetch;
+  assert.deepEqual(await syncGitea(), { pulled: 3, pushed: 1, errors: [], dated: 2 });
+  assert.deepEqual(notes(), { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n', 'E.md': 'e\n', 'Mine.md': 'only on the phone\n' });
+});
+
+test('Gitea: a server that cannot be reached at all is one error, not one for pull and one for push', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n' });
+  note('Mine.md', 'only on the phone\n');
+  const lost = connectionLost(server.fetch, () => true);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: ['Pull failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked.length, 1);
+});
+
+test('Gitea: a push that loses the server stops at the first note it could not send', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n' });
+  await syncGitea();
+  for (const name of ['B.md', 'C.md', 'D.md']) note(name, `${name}\n`);
+  const lost = connectionLost(server.fetch, (url, options) => (options.method ?? 'GET') !== 'GET');
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: ['Push failed: Could not reach the server: Network request failed'], unreachable: true });
+  assert.equal(lost.asked.length, 1);
+
+  globalThis.fetch = server.fetch;
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 3, errors: [] });
+});
+
+test('Gitea: one note that gets no answer in time does not stop a sync, a second one does', async () => {
+  REQUESTS.timeout = 30;
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, { 'A.md': 'a\n', 'B.md': 'b\n', 'C.md': 'c\n', 'D.md': 'd\n' });
+  const asked = [];
+  globalThis.fetch = (input, options) => {
+    const name = String(input).match(/\/contents\/([^?]+)/)?.[1];
+    if (name) asked.push(name);
+    return name === 'B.md' || name === 'C.md' ? neverAnswer(options) : server.fetch(input, options);
+  };
+  const first = await syncGitea();
+  assert.deepEqual(first.errors, ['Pull B.md: The server did not answer in time.', 'Pull failed: The server did not answer in time.']);
+  assert.equal(first.unreachable, true);
+  assert.deepEqual(asked, ['A.md', 'B.md', 'C.md']);
+});
+
+test('GitLab: a sync with nothing changed downloads no note; one the phone uploaded is read once more, as GitLab does not name it', async () => {
+  const project = gitlab.project(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  const reads = () => gitlab.requests.filter((request) => request.startsWith('GET ') && request.includes('/raw'));
+  await sync();
+  gitlab.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(reads(), []);
+
+  note('Two.md', 'two, edited here\n');
+  gitlab.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(reads(), []);
+  assert.equal(project.files.get('Two.md'), 'two, edited here\n');
+
+  gitlab.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(reads().map((request) => request.split('?')[0]), ['GET /api/v4/projects/me%2Fnotes/repository/files/Two.md/raw']);
+  gitlab.requests.length = 0;
+  await sync();
+  assert.deepEqual(reads(), []);
+});
+
+test('GitLab: a note the phone uploaded and the server then put back as it was comes back to the phone', async () => {
+  // GitLab does not name what the phone uploads, so the name of the text
+  // before it must not be kept: the text put back would look unchanged.
+  const project = gitlab.project(PROJECT, { 'Plan.md': 'v1\n' });
+  await sync();
+  note('Plan.md', 'v2\n');
+  assert.equal((await sync()).pushed, 1);
+  gitlab.commit(PROJECT, 'Plan.md', 'v1\n', '2025-03-01T00:00:00Z');
+  assert.equal(project.files.get('Plan.md'), 'v1\n');
+  await sync();
+  assert.equal(notes()['Plan.md'], 'v1\n');
+});
+
+test('Gitea: a sync tells how far it has got, note by note and stage by stage', async () => {
+  const { server, token, url } = gitea();
+  server.repo(PROJECT, { 'One.md': 'one\n', 'Two.md': 'two\n' });
+  note('Mine.md', 'mine\n');
+  const seen = [];
+  const result = await GitSync.sync(VAULT, token, url, 'main', 'gitea', (progress) => seen.push(`${progress.stage} ${progress.done}/${progress.total}`));
+  assert.deepEqual(result, { pulled: 2, pushed: 1, errors: [] });
+  assert.deepEqual(seen, [
+    'pull 0/2', 'pull 1/2', 'pull 2/2',
+    // The two notes pull wrote get the dates of their commits.
+    'dates 0/2', 'dates 2/2',
+    // Only the note made here has anything to send.
+    'push 0/1', 'push 1/1',
+  ]);
+});
+
+// The times of notes a pull writes, from Gitea's commits (lib/commit-times.ts).
+
+const modifiedOf = (path) => FS.readFileEntry(vaultFileUri(VAULT, path)).modifiedAt;
+const accessedOf = (path) => FS.accessTimeOf(decodeURI(vaultFileUri(VAULT, path)).replace(/^file:\/\//, ''));
+
+test('Gitea: notes a pull writes get the date of their last commit as modified and of their first as made', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00+02:00');
+  server.commit(PROJECT, 'Ideas/Edited.md', 'draft\n', '2025-02-01T09:00:00Z');
+  server.commit(PROJECT, 'Ideas/Edited.md', 'final\n', '2025-03-05T10:30:00Z');
+  // More commits than three pages of 50 hold: the first is on the fourth.
+  for (let day = 1; day <= 160; day++) {
+    server.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+
+  assert.deepEqual(await syncGitea(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(modifiedOf('Ideas/Edited.md'), Date.parse('2025-03-05T10:30:00Z'));
+  assert.equal(accessedOf('Ideas/Edited.md'), Date.parse('2025-02-01T09:00:00Z'));
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 160));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+
+  // A note changed elsewhere gets the date of the change; the others keep theirs.
+  server.commit(PROJECT, 'Old.md', 'old, changed\n', '2025-06-01T00:00:00Z');
+  const edited = [modifiedOf('Ideas/Edited.md'), accessedOf('Ideas/Edited.md')];
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-06-01T00:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.deepEqual([modifiedOf('Ideas/Edited.md'), accessedOf('Ideas/Edited.md')], edited);
+});
+
+test('Gitea: on a phone that cannot set file times, as an iPhone, notes keep the time they were written', async () => {
+  device.hasModule = false;
+  try {
+    const { server, sync: syncGitea } = gitea();
+    server.repo(PROJECT, {});
+    server.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00Z');
+    await syncGitea();
+    assert.ok(modifiedOf('Old.md') > Date.parse('2025-01-10T08:00:00Z'));
+  } finally {
+    device.hasModule = true;
+  }
+});
+
+test('Gitea: notes synced before the app dated them get their dates on the next sync, once', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Downloaded.md', 'from elsewhere\n', '2025-01-10T08:00:00Z');
+  device.hasModule = false;
+  try {
+    await syncGitea();
+  } finally {
+    device.hasModule = true;
+  }
+  assert.ok(modifiedOf('Downloaded.md') > Date.parse('2025-01-10T08:00:00Z'));
+
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.equal(accessedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+});
+
+test('GitLab: notes a pull writes get the date of their last commit as modified and of their first as made', async () => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00.000+02:00');
+  gitlab.commit(PROJECT, 'Ideas/Edited.md', 'draft\n', '2025-02-01T09:00:00.000Z');
+  gitlab.commit(PROJECT, 'Ideas/Edited.md', 'final\n', '2025-03-05T10:30:00.000Z');
+  // More commits than two pages of 100 hold: the first is on the third.
+  for (let day = 1; day <= 250; day++) {
+    gitlab.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+
+  assert.deepEqual(await sync(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(modifiedOf('Ideas/Edited.md'), Date.parse('2025-03-05T10:30:00Z'));
+  assert.equal(accessedOf('Ideas/Edited.md'), Date.parse('2025-02-01T09:00:00Z'));
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 250));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+  const pages = gitlab.requests.filter((request) => request.includes('/repository/commits') && request.includes('path=Daily.md'));
+  assert.equal(pages.length, 3);
+  assert.equal(gitlab.requests.filter((request) => request.includes('/repository/commits') && request.includes('path=Old.md')).length, 1);
+});
+
+test('GitLab: notes synced before the app dated them get their dates on the next sync, once', async () => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Downloaded.md', 'from elsewhere\n', '2025-01-10T08:00:00.000Z');
+  device.hasModule = false;
+  try {
+    await sync();
+  } finally {
+    device.hasModule = true;
+  }
+  assert.ok(modifiedOf('Downloaded.md') > Date.parse('2025-01-10T08:00:00Z'));
+
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.equal(accessedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  const asked = gitlab.requests.length;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(gitlab.requests.filter((request, i) => i >= asked && request.includes('/repository/commits')).length, 0);
+});
+
+/** Let real time pass for the code under test, which waits by Date.now() before it asks again. */
+const later = (t, ms) => {
+  const now = Date.now() + ms;
+  t.mock.method(Date, 'now', () => now);
+};
+
+test('Gitea: a note whose oldest commits do not come waits with all its dates, and gets them on a sync after a while', async (t) => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Once.md', 'once\n', '2025-05-05T05:05:00Z');
+  for (let day = 1; day <= 160; day++) {
+    server.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+  // The newest page comes; the one with the oldest commits fails.
+  server.failCommits((url) => url.searchParams.get('page') === '4');
+  const before = Date.parse('2025-12-31T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Once.md'), Date.parse('2025-05-05T05:05:00Z'));
+  assert.ok(modifiedOf('Daily.md') > before);
+  assert.ok(accessedOf('Daily.md') > before);
+
+  // Not asked again straight away, even once the server works.
+  server.failCommits(() => false);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.ok(modifiedOf('Daily.md') > before);
+
+  later(t, 16 * 60_000);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 160));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+});
+
+test('GitLab: a note whose later page of commits does not come waits with all its dates, and gets them on a sync after a while', async (t) => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Once.md', 'once\n', '2025-05-05T05:05:00.000Z');
+  for (let day = 1; day <= 250; day++) {
+    gitlab.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+  gitlab.failCommits((url) => url.searchParams.get('page') === '3');
+  const before = Date.parse('2025-12-31T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Once.md'), Date.parse('2025-05-05T05:05:00Z'));
+  assert.ok(modifiedOf('Daily.md') > before);
+  assert.ok(accessedOf('Daily.md') > before);
+
+  gitlab.failCommits(() => false);
+  later(t, 16 * 60_000);
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 250));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+});
+
+test('GitLab: a file the server keeps failing for is asked about less and less often', async (t) => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Note.md', 'text\n', '2025-01-01T00:00:00.000Z');
+  gitlab.failCommits(() => true);
+  const asks = () => gitlab.requests.filter((request) => request.includes('/repository/commits')).length;
+  await sync();
+  assert.equal(asks(), 1);
+  // 15 minutes, then 30: a sync at 20 minutes after the second try asks nothing.
+  later(t, 16 * 60_000);
+  await sync();
+  assert.equal(asks(), 2);
+  t.mock.restoreAll();
+  later(t, 16 * 60_000 + 20 * 60_000);
+  await sync();
+  assert.equal(asks(), 2);
+  t.mock.restoreAll();
+  later(t, 16 * 60_000 + 31 * 60_000);
+  await sync();
+  assert.equal(asks(), 3);
 });

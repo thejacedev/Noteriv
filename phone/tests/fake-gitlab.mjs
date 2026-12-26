@@ -21,10 +21,20 @@
 //   - a project with no commits reports empty_repo and answers 404
 //     "Tree Not Found" for its tree, the status it also gives for a branch
 //     that does not exist and that a missing project gives too.
+// The commits of one file are what gitlab.com gave on 2026-12-23: newest
+// first, per_page at a time, with X-Next-Page empty on the last page and no
+// count of them; a path with no commits gives an empty list.
+// A file is listed in the tree under the sha of its Git blob, which a raw
+// file carries in X-Gitlab-Blob-Id (gitlab.com, 2026-12-23).
+import { clock } from './fakes/clock.mjs';
+import { blobSha } from './fakes/git-blob.mjs';
+
 export function fakeGitLab(origin = 'https://gitlab.example') {
   const tokens = new Map();
   const projects = new Map();
   const requests = [];
+  /** Requests for commits that fail: a test sets it to pick them out by their URL. */
+  let commitsFail = () => false;
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const insufficient = () => json(403, { error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the access token.', scope: 'api' });
@@ -62,29 +72,47 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     const asked = rest.match(/^\/repository\/branches\/([^/]+)$/);
     if (asked) {
       if (project.commits === 0 || decodeURIComponent(asked[1]) !== project.branch) return json(404, { message: '404 Branch Not Found' });
-      return json(200, { name: project.branch, default: true, protected: project.protected, can_push: mayPush });
+      return json(200, { name: project.branch, commit: { id: blobSha(JSON.stringify([project.commits, [...project.files].sort()])) }, default: true, protected: project.protected, can_push: mayPush });
     }
 
     if (rest === '/repository/tree') {
       if (project.commits === 0 || url.searchParams.get('ref') !== project.branch) return json(404, { message: '404 Tree Not Found' });
       const perPage = Number(url.searchParams.get('per_page') ?? 20);
       const page = Number(url.searchParams.get('page') ?? 1);
-      const all = [...project.files.keys()].sort().map((path) => ({ id: `sha-of-${path}`, path, type: 'blob' }));
+      const all = [...project.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, content]) => ({ id: blobSha(content), path, type: 'blob' }));
       return json(200, all.slice((page - 1) * perPage, page * perPage));
+    }
+
+    if (rest === '/repository/commits') {
+      if (commitsFail(url)) return json(500, { message: '500 Internal Server Error' });
+      const dates = url.searchParams.get('ref_name') === project.branch ? project.history.get(url.searchParams.get('path')) ?? [] : [];
+      const perPage = Number(url.searchParams.get('per_page') ?? 20);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const response = json(200, dates.slice((page - 1) * perPage, page * perPage).map((authored_date) => ({ authored_date })));
+      response.headers.set('X-Next-Page', page * perPage < dates.length ? String(page + 1) : '');
+      return response;
     }
 
     const file = rest.match(/^\/repository\/files\/([^/]+)(\/raw)?$/);
     if (!file) return json(404, { error: '404 Not Found' });
     const path = decodeURIComponent(file[1]);
     if (file[2]) {
-      return project.files.has(path) ? new Response(project.files.get(path), { status: 200 }) : json(404, { message: '404 File Not Found' });
+      if (!project.files.has(path)) return json(404, { message: '404 File Not Found' });
+      return new Response(project.files.get(path), { status: 200, headers: { 'X-Gitlab-Blob-Id': blobSha(project.files.get(path)) } });
     }
-    if (method !== 'POST' && method !== 'PUT') return json(405, { message: '405 Method Not Allowed' });
+    if (method !== 'POST' && method !== 'PUT' && method !== 'DELETE') return json(405, { message: '405 Method Not Allowed' });
     if (!canWrite) return insufficient();
     if (!mayPush) return json(403, { message: '403 Forbidden - You are not allowed to push into this branch' });
+    if (method === 'DELETE') {
+      if (!project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
+      project.files.delete(path);
+      project.commits++;
+      return new Response(null, { status: 204 });
+    }
     if (method === 'POST' && project.files.has(path)) return json(400, { message: 'A file with this name already exists' });
     if (method === 'PUT' && !project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
     project.files.set(path, JSON.parse(options.body).content);
+    project.history.set(path, [new Date(clock.now).toISOString(), ...(project.history.get(path) ?? [])]);
     project.commits++;
     return json(method === 'POST' ? 201 : 200, { file_path: path, branch: 'main' });
   }
@@ -108,12 +136,24 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
      * change that.
      */
     project(path, files, branch = 'main') {
-      const project = { files: new Map(Object.entries(files ?? {})), commits: files ? 1 : 0, branch, protected: true, public: false };
+      const project = { files: new Map(Object.entries(files ?? {})), commits: files ? 1 : 0, branch, protected: true, public: false, history: new Map() };
+      for (const file of project.files.keys()) project.history.set(file, [new Date(clock.now).toISOString()]);
       projects.set(path, project);
       return project;
     },
+    /** A commit that writes a file, authored at a time given as an ISO date. */
+    commit(projectPath, path, content, authoredDate) {
+      const project = projects.get(projectPath);
+      project.files.set(path, content);
+      project.history.set(path, [authoredDate, ...(project.history.get(path) ?? [])]);
+      project.commits++;
+    },
     remove(path) {
       projects.delete(path);
+    },
+    /** Make the requests for commits that `fails(url)` picks out fail with 500. */
+    failCommits(fails) {
+      commitsFail = fails;
     },
     url: (path) => `${origin}/${path}.git`,
   };

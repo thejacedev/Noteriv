@@ -20,10 +20,10 @@ On the desktop, Noteriv calls the system `git` binary to run standard git comman
 | List remote files | `git fetch` + local tree | `GET /repos/:owner/:repo/git/trees/:branch?recursive=1` |
 | Download a file | `git pull` | `GET /repos/:owner/:repo/contents/:path` |
 | Upload a file | `git add` + `git commit` + `git push` | `PUT /repos/:owner/:repo/contents/:path` |
-| Delete remote file | `git rm` + `git commit` + `git push` | Not supported (files persist on remote) |
+| Delete remote file | `git rm` + `git commit` + `git push` | `DELETE /repos/:owner/:repo/contents/:path`, only with **Sync deletions** on (see [Deletions](#deletions)) |
 | Authentication | `Authorization: Basic` header that git adds, set in git's environment | `Authorization: Bearer <token>` header |
 
-The trade-off is that mobile sync is slower for large vaults (each file requires an individual API request) and does not support advanced git features like branching, merging, or rebasing. It is designed for the common case: syncing a personal vault between your phone and your computer.
+The trade-off is that mobile sync moves a file at a time (each file that changed takes an API request of its own, see [SHA Caching](#sha-caching)) and does not support advanced git features like branching, merging, or rebasing. It is designed for the common case: syncing a personal vault between your phone and your computer.
 
 ## Setup
 
@@ -105,20 +105,24 @@ The token is stored in the app's per-vault configuration. It is associated with 
 The pull operation downloads files from GitHub to the local vault:
 
 1. **Detect default branch**: Queries `GET /repos/:owner/:repo` and reads the `default_branch` field (usually `main`).
-2. **Get remote tree**: Queries `GET /repos/:owner/:repo/git/trees/:branch?recursive=1` to get a flat list of all files in the repository, including their paths, types, and SHA hashes.
-3. **Filter files**: Keeps only blob (file) entries that are Markdown files (`.md` or `.markdown`) and are not inside the `.noteriv/` directory.
-4. **Compare with local**: For each remote file, checks if a local copy exists. If the local copy matches the remote content, it is skipped.
-5. **Download changed files**: For files that are new or modified, calls `GET /repos/:owner/:repo/contents/:path` to retrieve the file content (base64-encoded), decodes it, and writes it to the local filesystem.
-6. **Delete removed files**: Local files that no longer exist on the remote (excluding `.noteriv/` and `.trash/`) are deleted from the device.
+2. **See where the branch is**: Queries `GET /repos/:owner/:repo/git/ref/heads/:branch` (`/branches/:branch` on Gitea and Forgejo, `/repository/branches/:branch` on GitLab) for the commit the branch is at. If it is the commit the last pull went through, and every note that pull left is still on the phone, nothing changed on the remote since: pull stops here, and only dates the files still waiting for their dates (step 8). See [The Last Commit](#the-last-commit).
+3. **Get remote tree**: Queries `GET /repos/:owner/:repo/git/trees/:branch?recursive=1` to get a flat list of all files in the repository, including their paths, types, and SHA hashes. Gitea and Forgejo give the tree 1,000 entries at a time, folders counted; the app reads every page, the later ones from the same commit as the first. A list the server gives only part of, there or on GitHub, ends the sync with an error: read as the whole list, it would look as if the notes left out were deleted on the remote.
+4. **Filter files**: Keeps only blob (file) entries that are Markdown files (`.md` or `.markdown`) and are not inside the `.noteriv/` directory.
+5. **Compare with the last sync**: A note the remote still lists under the SHA it had at the last sync is not downloaded (see [SHA Caching](#sha-caching)). If the phone's copy has not changed since either, it is skipped; if it has, push uploads it.
+6. **Download the other files**: For files that are new or changed on the remote, or that have no SHA recorded yet, calls `GET /repos/:owner/:repo/contents/:path` to retrieve the file content (base64-encoded) and decodes it. A copy on the phone that has not changed since the last sync is replaced; if both sides changed, the remote's version is written beside the phone's as a conflict copy.
+7. **Delete removed files**: Local files that no longer exist on the remote (excluding `.noteriv/` and `.trash/`) are deleted from the device.
+8. **Date the downloaded files**: On Android, files written in step 6, and files still waiting for their dates, get the dates of their commits. See [File Dates](#file-dates).
 
 ### Push
 
 The push operation uploads local files to GitHub:
 
-1. **Get remote tree**: Same as pull -- fetches the full remote tree to know which files exist and their SHA hashes.
-2. **List local files**: Scans the vault directory for all Markdown files.
-3. **Compare with remote**: For each local file, fetches the remote version and compares content. If they match, the file is skipped.
-4. **Upload new/changed files**: For files that are new or have different content, calls `PUT /repos/:owner/:repo/contents/:path` with the base64-encoded content, the existing SHA (for updates) or no SHA (for new files), and a commit message.
+1. **List local changes**: Scans the vault for Markdown files whose text is not what the phone and the remote last agreed on: notes made or edited on the phone, and with **Sync deletions** on, notes deleted on the phone (see [Deletions](#deletions)). If there are none, push stops here, without a request. A note the phone has not changed is not sent even where the remote has changed it since: pull takes that change, and sending the phone's older copy would undo it.
+2. **Get remote tree**: Same as pull -- fetches the full remote tree to know which files exist and their SHA hashes.
+3. **Compare with remote**: A changed note the remote still lists under the SHA it had at the last sync has the text of the last sync there, so it is uploaded over it with nothing downloaded. Any other note the remote has is downloaded and compared, and skipped if they match.
+4. **Upload new/changed files**: For files that are new or have different content, calls `PUT /repos/:owner/:repo/contents/:path` with the base64-encoded content, the existing SHA (for updates) or no SHA (for new files), and a commit message. The SHA the remote gives the uploaded text is recorded for the next sync.
+
+5. **Delete what was deleted here**: With **Sync deletions** on, calls `DELETE /repos/:owner/:repo/contents/:path` for each note deleted on the phone that the remote still has as it was at the last sync.
 
 Each `PUT` request creates an individual commit on the remote with the message "Sync from Noteriv Mobile". This means a push of 10 modified files creates 10 separate commits. While this is noisier than the desktop's single-commit approach, it ensures each file change is tracked independently.
 
@@ -129,13 +133,36 @@ The `sync()` function runs a pull followed by a push:
 1. Pull all remote changes to local.
 2. Push all local changes to remote.
 
-This order (pull first) ensures that remote changes are downloaded before local changes are uploaded, reducing the chance of overwriting a remote file that was updated on another device.
+This order (pull first) ensures that remote changes are downloaded before local changes are uploaded, reducing the chance of overwriting a remote file that was updated on another device. A note changed on the remote after the pull, for instance while the phone asks for dates, is left for the next pull, since push sends only what changed on the phone. Before, push sent the phone's unchanged copy over it, and the change made elsewhere was lost from the latest version of the note.
+
+### Deletions
+
+A note deleted on the remote is deleted on the phone, unless it was edited on the phone since the last sync; then it is kept, and push sends it back.
+
+A note deleted on the phone (moved to its `.trash`) is decided by **Settings > Git Sync > Sync deletions**:
+
+- **Off** (the default): the note comes back from the remote on the next sync. The remote keeps every note the phone ever synced with it.
+- **On**: push deletes the note on the remote too, in a commit of its own. A note changed on the remote since the last sync is not deleted: the change made elsewhere wins, and the note comes back with it.
+
+The setting is for the app, not for one vault, and it does not change what happens to deletions made on the remote. A note deleted on both sides is forgotten, whichever way the setting is.
+
+Syncthing has no switch of its own for this: there it is what the folder type decides. **Sync deletions** on is what a Send & Receive folder does. Off is close to a Receive Only folder for deletions, except that the note comes back by itself, without **Revert Local Changes**.
 
 ## Auto-Sync
 
-When a GitHub repository is configured, the mobile app runs a full sync cycle every 5 seconds. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
+When a Git remote is configured, the mobile app runs a full sync cycle 5 seconds after the last one ended. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
 
-The sync is non-blocking -- it runs in the background while you continue editing. A sync indicator in the UI shows when a sync is in progress. If a sync cycle fails (network error, token expired), the error is logged but does not interrupt your workflow. The next cycle will retry.
+To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens, and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
+
+The sync is non-blocking -- it runs in the background while you continue editing. If a sync cycle fails (network error, token expired), it does not interrupt your workflow, and the next cycle will retry.
+
+### Progress and Last Sync
+
+**Settings > Git Sync** shows what a running sync is doing, with a bar for how far it has got: asking the server for its files, getting changes (each note on the server), sending changes (each note on the phone), and getting the [dates](#file-dates) of notes. Between syncs it says it is waiting for the next one. The **Sync Now** button waits while a sync runs, the automatic ones included.
+
+Below that is the **Last sync**: when it ended ("Today, 14:05", or the date for another day) and what it did, or the first thing that went wrong, in red. When the last sync failed, the time of the last one that ended without errors is shown too. Each vault keeps its own, and it is kept when the app is closed.
+
+The notes list says where the vault stands beside its count of items, with an icon: **Up to date** when the last sync ended without errors, **Sync failed** when it did not, and **Syncing** with how far the stage has got while a sync runs. A sync shows there once it has taken more than two seconds: the syncs every few seconds that have nothing to do end sooner, and do not make it flicker. Tapping it opens Settings.
 
 ## Fresh Clone
 
@@ -143,6 +170,7 @@ The "Fresh Clone" button in sync settings performs a destructive re-download of 
 
 1. **Delete all local files**: Every file and directory in the vault is deleted, except `.noteriv/` (configuration) and `.trash/` (soft-deleted files).
 2. **Download everything**: All files from the remote repository (not just Markdown -- everything) are downloaded and written to the vault directory.
+3. **Date them**: On Android, each file gets the dates of its commits. See [File Dates](#file-dates).
 
 Fresh Clone is useful when:
 
@@ -152,11 +180,40 @@ Fresh Clone is useful when:
 
 This operation is irreversible for local-only files. Any files that exist locally but not on the remote will be permanently deleted. The UI shows a confirmation dialog before proceeding.
 
+## File Dates
+
+A file the app downloads is new to the phone, so without more it would look made and changed at the moment of the download, and after a Fresh Clone every note would have the same date in the **Modified** and **Created** sort orders. On Android the app gives each file it writes from the remote, in a pull or a Fresh Clone, the times of its commits instead:
+
+- its **modified** time becomes the date of the last commit that changed it, unless it is older on the phone, or the note was edited on the phone after sync wrote it;
+- the time it was **made** becomes the date of the first commit that has it, unless the file is older on the phone. The **Created** orders take this time (see [Created Dates](../mobile/features.md#created-dates)).
+
+A time is only ever moved earlier, so a note made on the phone keeps its own times, which are a little earlier than the commits that uploaded it. A note edited while sync asks for its dates keeps the time of the edit as its modified time.
+
+The dates are author dates, so a rebase keeps them. They are taken in the order of the commits: the newest commit gives the modified time and the oldest the time it was made, so a commit made on a computer with a wrong clock somewhere in between does not move them. Dates before 1970 or more than a day in the future are skipped. A note's history starts at the commit that gave it its current name, so a renamed note gets the date of the rename. From GitHub and GitLab, a file with more than 1,000 commits gets the oldest date among its last 1,000.
+
+From GitHub the dates come from the GraphQL API, one request for every 20 files, and more for files with over 100 commits. From Gitea and Forgejo they come from the commits API, one request for each file, and two for a file with more than 50 commits. From GitLab they come from the commits API too, one request for every 100 commits of a file, so one for most notes. On iOS no dates are asked for, and files keep the time they were downloaded.
+
+Files wait for their dates in a list kept in `.noteriv/sync-state.json`, beside the record of what was last synced, and saved with it before the server is asked. A file leaves the list once the server has given its whole history, or said it has no commits, or once it is gone from the phone. A file the server could not answer for stays on the list without any of its dates, and is asked about again on a later sync: after 15 minutes, then twice as long each time, up to once a day. A request that gets no answer in 30 seconds counts as failed. Files are asked about 20 at a time, and each 20 get their dates and leave the list before the next are asked about; one sync asks about 200 files at most, and the next syncs go on with the rest. So the first sync of a large vault still ends soon, the dates show as they come, and a failed request, or the app being closed in the middle of a sync, loses no dates.
+
+Notes that an earlier version of the app downloaded have the time of the download. On the first sync with a remote and branch that keeps the list, every note already in step with the remote goes on it. So does a note with changes of its own that are not pushed yet, or in conflict, which gets only the date of its first commit.
+
+If the vault also syncs with WebDAV, that sync sees that only the times of these notes changed, and does not upload them again.
+
 ## SHA Caching
 
-To minimize redundant API requests, the mobile sync maintains an in-memory cache of file SHA hashes. The cache maps `owner/repo:path` keys to SHA values. When comparing local and remote files, the cached SHA can identify unchanged files without downloading their content.
+Git names the content of every file by its SHA, and the tree lists that SHA for every file. `.noteriv/sync-state.json` keeps, for every note, the SHA of the text the phone and the remote last agreed on, beside a hash of that text. A note the remote lists under the same SHA, whose copy on the phone still has the same hash, is unchanged on both sides, and neither pull nor push downloads it. So a sync that reads the tree makes a request for each note that changed, not for every note. The tree takes a request for every 1,000 entries on Gitea and Forgejo, and for every 100 on GitLab, and a sync with nothing to do does not read it at all (see [The Last Commit](#the-last-commit)).
 
-The cache is populated during each sync cycle when the remote tree is fetched. It is cleared when the app is restarted.
+The SHA kept is the one the server gave with the text the phone downloaded or uploaded, so a note that changed on the remote between the tree and the download is downloaded again on the next sync. GitLab does not give one for what the phone uploads, so the next sync downloads such a note once more. A state saved by a version of the app that did not keep SHAs has none, and the first sync after the update downloads every note once.
+
+Before the app kept them, every sync downloaded every note twice, once to pull it and once to see whether push had anything to send. With a few hundred notes a sync took minutes on a phone, and as the next one starts 5 seconds after, the app seemed to be syncing all the time.
+
+On GitHub, push also keeps the SHAs of the last tree in memory until the app restarts, to tell an update from a new file.
+
+## The Last Commit
+
+`.noteriv/sync-state.json` also keeps the commit the branch was at when a pull last went through every note on the remote without an error. While the branch is still at that commit, nothing changed on the remote, and the phone still has what that pull left (unless a note was deleted on the phone: pull reads the tree then, and the note comes back from the remote, unless [Sync deletions](#deletions) is on, which leaves it to push; a note deleted on both sides is forgotten there). A note the app's file list does not show, in a folder whose name starts with a dot (such as a `.trash/` committed from a desktop) or with an upper-case extension (`Plan.MD`), is looked for where pull put it, and counts as still on the phone. A pull then has nothing to get, and push has nothing to send unless a note changed on the phone, which the phone sees without asking. So a sync with nothing to do is one request, and one more for the default branch when the vault names none; before, it read the tree twice, once for pull and once for push.
+
+The commit is asked for before the tree. A commit made while the tree is read moves the branch on, and the next sync reads the tree again. A pull with an error keeps no commit, so the next sync reads the tree again and retries the notes it could not take. A push makes commits too: the sync after one reads the tree once more, and finds nothing to download. A state saved by a version of the app that did not keep the commit has none, and a server that does not say which commit the branch is at gets its tree read on every sync, as before.
 
 ## Base64 Encoding
 
@@ -173,10 +230,15 @@ interface SyncResult {
   pulled: number;   // files downloaded
   pushed: number;   // files uploaded
   errors: string[]; // error messages for failed operations
+  unreachable?: boolean; // the server could not be reached, and the sync stopped there
 }
 ```
 
-If a single file fails (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
+If a single file fails because of the server's answer (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
+
+Every request has 30 seconds to be answered in full. One that is not fails with "The server did not answer in time.", so a connection that stops answering, as a phone's can when it moves between networks, cannot hold the sync forever, nor the syncs waiting for their turn behind it.
+
+A request that gets no answer at all is different: the next ones would get none either. When the phone cannot reach the server (no network, a server name that could not be looked up for a moment, a connection refused or cut), the sync stops at that file, with one error: "Could not reach the server: ..." and what the phone said. It does not send changes or ask for dates either. What it did before that is kept, and the next sync goes on from there. A request that takes longer than 30 seconds stops the sync only when another in the same sync did too, since a long note on a slow connection can take that long. Before this, a phone that lost its connection for a moment went on to ask about every other note, each failing in turn, and the sync ended with hundreds of errors.
 
 ## Rate Limiting
 
@@ -184,8 +246,9 @@ The GitHub API has rate limits:
 
 - **Authenticated requests**: 5,000 per hour.
 - **Contents API**: Each file download or upload counts as one request.
+- **GraphQL API**: The [file dates](#file-dates) take one request per 20 files waiting for their dates, for at most 200 files a sync. GraphQL has a limit of its own, 5,000 points per hour, and each of these requests costs about one point.
 
-For a vault with 500 Markdown files, a full sync cycle makes roughly 500-1,000 API requests (tree fetch, content checks, uploads). With the default 5-second interval, this can approach the rate limit if every file changes on every cycle. In practice, most cycles transfer only a few files, so rate limits are rarely hit.
+A sync with nothing to do makes one request, for the commit the branch is at (see [The Last Commit](#the-last-commit)), and one more for the default branch when the vault names none. A sync with changes reads the tree, in pull when the remote changed and in push when the phone did, plus one request for each note that changed: a download for a note changed on the remote, an upload for one changed on the phone, and both for one changed on both sides. The first sync of a vault, or the first after updating from a version of the app that did not keep [SHAs](#sha-caching), downloads every note once: 500 requests for 500 notes.
 
 If you encounter rate limiting (`403` responses), increase the sync interval or reduce the number of files being synced.
 
