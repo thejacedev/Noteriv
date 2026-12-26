@@ -85,11 +85,11 @@ Read a web page inside Noteriv as an article and save it as a note. The reader f
 
 ### [File Recovery](./file-recovery.md)
 
-Automatic local snapshots are saved before every write, up to 50 per file. A recovery screen shows a timeline of snapshots with preview and one-click restore. No external service required.
+Automatic local snapshots are saved as you save and as you write, up to 50 per file. A recovery screen shows a timeline of snapshots with preview and one-click restore. No external service required.
 
 ### [Note History](./note-history.md)
 
-Git-based version history for individual files. View a commit timeline, read the content at any past commit, and diff between versions. Requires your vault to be a Git repository with sync enabled.
+The earlier versions of a note. The Version history side panel lists its saves and its Git commits, shows what has changed since any of them, and restores one (since 4.8.0). The Note History window has a commit timeline for vaults that are Git repositories.
 
 ## Restructuring
 
@@ -125,6 +125,12 @@ Query your vault like a database using `dataview` code blocks. Build tables, lis
 
 A `.base` file shows the files of the vault as a table, cards or a list, with filters, formulas, sorting, grouping and summaries. Bases are written as YAML text and can also be shown inside a note.
 
+## AI
+
+### [AI Chat](./ai-chat.md)
+
+Ask an AI model about the open note, or anything else, in a panel beside your notes. It works with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare, is off until you set it up, and gets a note only when you send it one.
+
 ## Quality
 
 ### [Lint](./lint.md)
@@ -136,6 +142,7 @@ A markdown linting panel checks for broken wiki-links, empty headings, duplicate
 | Action | Shortcut |
 |---|---|
 | Quick Open | `Ctrl+P` |
+| Recent Notes | `Ctrl+J` |
 | Command Palette | `Ctrl+Shift+P` |
 | Vault Search | `Ctrl+Shift+F` |
 | Daily Note | `Ctrl+D` |

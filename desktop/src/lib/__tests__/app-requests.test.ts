@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addText, freeNoteName, headingLine, linkWriteQuestion } from "../app-requests";
+import { addText, fileNameFromTitle, freeNoteName, headingLine, linkWriteQuestion } from "../app-requests";
+import { nameKey } from "../name-key";
 
 describe("addText", () => {
   it("adds at the end on a line of its own", () => {
@@ -17,12 +18,33 @@ describe("addText", () => {
   });
 });
 
+describe("fileNameFromTitle", () => {
+  it("leaves out what a file name may not hold", () => {
+    expect(fileNameFromTitle('What is a/b: "c"? [Part #1]', "Page")).toBe("What is a b c Part 1");
+    expect(fileNameFromTitle("...hidden. ", "Page")).toBe("hidden");
+    expect(fileNameFromTitle("Naïve 日本語 😀", "Page")).toBe("Naïve 日本語 😀");
+    expect(fileNameFromTitle(" ?/. ", "Page")).toBe("Page");
+  });
+
+  it("cuts a long title without cutting an emoji in two", () => {
+    expect(fileNameFromTitle("x".repeat(200), "Page")).toBe("x".repeat(100));
+    // 200 bytes, so that the name still fits with a number and ".md" behind it.
+    expect(fileNameFromTitle("😀".repeat(200), "Page")).toBe("😀".repeat(50));
+  });
+});
+
 describe("freeNoteName", () => {
   it("keeps a free name and numbers a taken one", () => {
     const taken = new Set(["Plan.md", "Plan 2.md", "Folder/Idea.md"]);
     expect(freeNoteName("New.md", (n) => taken.has(n))).toBe("New.md");
     expect(freeNoteName("Plan.md", (n) => taken.has(n))).toBe("Plan 3.md");
     expect(freeNoteName("Folder/Idea.md", (n) => taken.has(n))).toBe("Folder/Idea 2.md");
+  });
+
+  it("knows a name with its accents written another way", () => {
+    const onDisk = new Set(["Re\u0301sume\u0301.md"].map(nameKey));
+    expect(freeNoteName("R\u00e9sum\u00e9.md", (n) => onDisk.has(nameKey(n)))).toBe("R\u00e9sum\u00e9 2.md");
+    expect(freeNoteName("resume.md", (n) => onDisk.has(nameKey(n)))).toBe("resume.md");
   });
 });
 

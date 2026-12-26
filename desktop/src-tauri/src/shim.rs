@@ -170,13 +170,28 @@ pub const SHIM_JS: &str = r#"
       gitLog: function (dir, count) { return invoke("git_log", { args: { dir: dir, count: count } }); },
       gitClone: function (url, dir, vaultId) { return invoke("git_clone", { args: { url: url, dir: dir, vaultId: vaultId } }); },
       gitFileLog: function (dir, filePath) { return invoke("git_file_log", { args: { dir: dir, filePath: filePath } }); },
-      gitShowFile: function (dir, filePath, hash) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash } }); },
+      gitShowFile: function (dir, filePath, hash, blob) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash, blob: blob } }); },
 
       // ---- settings
       loadSettings: function () { return invoke("settings_load"); },
       saveSettings: function (settings) { return invoke("settings_save", { settings: settings }); },
 
       // ---- shell
+      aiKeyState: function (provider) { return invoke("ai_key_state", { provider: provider }); },
+      aiSaveKey: function (provider, key) { return invoke("ai_save_key", { provider: provider, key: key }); },
+      aiForgetKey: function (provider) { return invoke("ai_forget_key", { provider: provider }); },
+      aiModels: function (provider, account) { return invoke("ai_models", { provider: provider, account: account }); },
+      aiChat: function (question, onText) {
+        var unlisten = null;
+        var stop = function () { try { unlisten && unlisten(); } catch (e) {} };
+        return listen("ai:text", function (e) {
+          if (e.payload && e.payload.id === question.id) onText(e.payload.text);
+        }).then(function (un) {
+          unlisten = un;
+          return invoke("ai_chat", { question: question });
+        }).then(function (answer) { stop(); return answer; }, function (error) { stop(); throw error; });
+      },
+      aiStop: function (id) { return invoke("ai_stop", { id: id }); },
       openExternal: function (url) { return invoke("shell_open_external", { url: url }); },
       openPath: function (filePath) { return invoke("shell_open_path", { filePath: filePath }); },
       revealPath: function (path) { return invoke("shell_reveal_path", { path: path }); },
@@ -251,6 +266,7 @@ pub const SHIM_JS: &str = r#"
       searchInFiles: function (dir, query) { return invoke("fs_search_in_files", { args: { dir: dir, query: query } }); },
       listAllFiles: function (dir) { return invoke("fs_list_all_files", { dir: dir }); },
       vaultIndex: function (dir) { return invoke("fs_vault_index", { dir: dir }); },
+      htmlHeads: function (dir) { return invoke("fs_html_heads", { dir: dir }); },
       listVaultFiles: function (dir) { return invoke("fs_list_vault_files", { dir: dir }); },
       trashSystem: function (path) { return invoke("fs_trash_system", { path: path }); },
       importNotes: function (args) { return invoke("fs_import_notes", { args: args }); },

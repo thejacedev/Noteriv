@@ -1,10 +1,12 @@
 "use client";
 
+import { nameKey } from "@/lib/name-key";
 import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
 import { childPath, copyNameOf, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
 import { noteTitleMap, titleKey } from "@/lib/note-titles";
+import { loadHtmlTitles } from "@/lib/html-head";
 import { loadVaultIndex } from "@/lib/vault-index";
 import { existingFolderNote, folderNoteKey, folderNoteKeys, folderNoteRename } from "@/lib/folder-notes";
 import { tabKindOf } from "@/lib/tab-kind";
@@ -28,6 +30,8 @@ interface SidebarProps {
   onFileSelect: (filePath: string, how?: { newTab?: boolean; currentTab?: boolean; newNote?: boolean }) => void;
   /** Show a note in the split pane, beside the one in front (issue 110). */
   onOpenToSide?: (filePath: string) => void;
+  /** Make or choose a vault, for when there is none: a note opened by itself needs none (issue 130). */
+  onNewVault?: () => void;
   onFileDelete: (filePath: string) => void;
   onFileRename: (oldPath: string, newPath: string) => void;
   onMoveFile: (sourcePath: string, destDir: string) => void;
@@ -59,6 +63,8 @@ interface SidebarProps {
   reveal?: { path: string; tick: number } | null;
   /** List notes under their `title` property, where they have one (issue 68). */
   titleFromProperty?: boolean;
+  /** List HTML files under the title of their page, where they have one (issue 128). */
+  titleFromHtml?: boolean;
   /** Notes' icons by `titleKey` of their paths (issue 111). Null while the setting is off. */
   noteIcons?: Map<string, string> | null;
   /** The colour of each note that has one, by `titleKey` of its path, when colours are shown (issue 116). */
@@ -408,6 +414,7 @@ export default function Sidebar({
   currentFile,
   onFileSelect,
   onOpenToSide,
+  onNewVault,
   onFileDelete,
   onFileRename,
   onMoveFile,
@@ -432,6 +439,7 @@ export default function Sidebar({
   onFileSortChange,
   reveal,
   titleFromProperty = false,
+  titleFromHtml = false,
   noteIcons = null,
   noteColors = null,
   newNoteText,
@@ -468,16 +476,20 @@ export default function Sidebar({
   const [loadedTitles, setLoadedTitles] = useState<{ vaultPath: string; titles: Map<string, string> } | null>(null);
   const vaultPath = vault?.path;
   useEffect(() => {
-    if (!titleFromProperty || !vaultPath) return;
+    if (!vaultPath || (!titleFromProperty && !titleFromHtml)) return;
     let current = true;
-    loadVaultIndex(vaultPath, { fresh: true }).then((notes) => {
-      if (current) setLoadedTitles({ vaultPath, titles: noteTitleMap(notes) });
+    void Promise.all([
+      titleFromProperty ? loadVaultIndex(vaultPath, { fresh: true }).then(noteTitleMap) : null,
+      titleFromHtml ? loadHtmlTitles(vaultPath).catch(() => null) : null,
+    ]).then(([notes, pages]) => {
+      if (current) setLoadedTitles({ vaultPath, titles: new Map([...(notes ?? []), ...(pages ?? [])]) });
     });
     return () => {
       current = false;
     };
-  }, [titleFromProperty, vaultPath, refreshTrigger]);
-  const noteTitles = titleFromProperty && loadedTitles && loadedTitles.vaultPath === vaultPath ? loadedTitles.titles : null;
+  }, [titleFromProperty, titleFromHtml, vaultPath, refreshTrigger]);
+  const noteTitles =
+    (titleFromProperty || titleFromHtml) && loadedTitles && loadedTitles.vaultPath === vaultPath ? loadedTitles.titles : null;
 
   // Which folders have a note, read again whenever the list is. Nothing is
   // read while folder notes are off.
@@ -495,7 +507,7 @@ export default function Sidebar({
   const folderNoteSet = folderNotes && loadedFolderNotes && loadedFolderNotes.vaultPath === vaultPath ? loadedFolderNotes.keys : null;
 
   // Opening a folder's note also opens the folder; it never closes it.
-  const openFolderNote = useCallback((folderPath: string, notePath: string, how?: { newTab?: boolean }) => {
+  const openFolderNote = useCallback((folderPath: string, notePath: string, how?: { newTab?: boolean; currentTab?: boolean }) => {
     onFileSelect(notePath, how);
     if (!expandedFolders.includes(folderPath)) onExpandedFoldersChange([...expandedFolders, folderPath]);
   }, [onFileSelect, expandedFolders, onExpandedFoldersChange]);
@@ -953,12 +965,12 @@ export default function Sidebar({
     const folder = parentFolderOf(entry.path);
     let names: Set<string>;
     try {
-      names = new Set((await window.electronAPI.readDir(folder)).map((e) => e.name.toLowerCase()));
+      names = new Set((await window.electronAPI.readDir(folder)).map((e) => nameKey(e.name)));
     } catch {
       onStatusNote?.(`"${entry.name}" could not be copied: its folder could not be read.`);
       return;
     }
-    const copyPath = childPath(folder, copyNameOf(entry.name, (name) => names.has(name.toLowerCase())));
+    const copyPath = childPath(folder, copyNameOf(entry.name, (name) => names.has(nameKey(name))));
     if (!(await window.electronAPI.copyFile(entry.path, copyPath))) {
       onStatusNote?.(`"${entry.name}" could not be copied.`);
       return;
@@ -984,18 +996,38 @@ export default function Sidebar({
       setSelectedFiles((prev) => new Set([...prev, entry.path]));
     }
 
+    const showInFileManager = (path: string, label: string): ContextMenuItem => ({
+      label,
+      onClick: () => {
+        // Shown selected in its folder (issue 86); a failure is said, not swallowed.
+        window.electronAPI.revealPath(path).catch((e: unknown) => {
+          onStatusNote?.(`The file manager could not be opened: ${e instanceof Error ? e.message : String(e)}.`);
+        });
+      },
+    });
+
+    // A folder's note (issue 82).
+    const hasFolderNotes = folderNotes && entry.isDirectory && !isVaultRoot && !hasMultiSelect;
+    const folderNote = hasFolderNotes && folderNoteSet ? existingFolderNote(entry.path, folderNoteSet) : null;
+
     // Open a note where you say, whatever "Open notes in" says (issues 104, 105).
     // In a menu of their own, so that the first one stays short (issue 117).
-    if (!entry.isDirectory && !hasMultiSelect) {
+    // The file's place in the file manager is there too (issue 134). A folder
+    // with a note of its own has the same menu for that note (issue 155).
+    const toOpen = entry.isDirectory ? folderNote : hasMultiSelect ? null : entry.path;
+    if (toOpen) {
+      const openAs = (how: { newTab?: boolean; currentTab?: boolean }) =>
+        entry.isDirectory ? openFolderNote(entry.path, toOpen, how) : onFileSelect(toOpen, how);
       const open: ContextMenuItem[] = [
-        { label: "Open in New Tab", onClick: () => onFileSelect(entry.path, { newTab: true }) },
-        { label: "Open in Current Tab", onClick: () => onFileSelect(entry.path, { currentTab: true }) },
+        { label: "Open in New Tab", onClick: () => openAs({ newTab: true }) },
+        { label: "Open in Current Tab", onClick: () => openAs({ currentTab: true }) },
       ];
       // The split pane holds text, so a PDF or a drawing is not offered this.
-      if (onOpenToSide && !tabKindOf(entry.path)) {
-        open.push({ label: "Open to the Side", onClick: () => onOpenToSide(entry.path) });
+      if (onOpenToSide && !tabKindOf(toOpen)) {
+        open.push({ label: "Open to the Side", onClick: () => onOpenToSide(toOpen) });
       }
-      items.push({ label: /\.(md|markdown)$/i.test(entry.name) ? "Open Note" : "Open File", items: open, onClick: () => {} });
+      open.push({ label: "", separator: true, onClick: () => {} }, showInFileManager(toOpen, "Open File Location"));
+      items.push({ label: /\.(md|markdown)$/i.test(toOpen) ? "Open Note" : "Open File", items: open, onClick: () => {} });
       items.push({ label: "", separator: true, onClick: () => {} });
     }
     items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
@@ -1030,16 +1062,14 @@ export default function Sidebar({
         });
       }
     }
-    // A folder's note (issue 82): open or delete the one it has, or make one.
-    if (folderNotes && entry.isDirectory && !isVaultRoot && !hasMultiSelect) {
-      const note = folderNoteSet ? existingFolderNote(entry.path, folderNoteSet) : null;
+    // Delete the note a folder has, or make it one.
+    if (hasFolderNotes) {
       items.push({ label: "", separator: true, onClick: () => {} });
-      if (note) {
-        items.push({ label: "Open Folder Note", onClick: () => openFolderNote(entry.path, note) });
+      if (folderNote) {
         items.push({
           label: "Delete Folder Note",
           danger: true,
-          onClick: () => handleDelete({ name: fileNameOf(note), path: note, isDirectory: false }),
+          onClick: () => handleDelete({ name: fileNameOf(folderNote), path: folderNote, isDirectory: false }),
         });
       } else if (onCreateFolderNote) {
         items.push({
@@ -1074,15 +1104,10 @@ export default function Sidebar({
         onClick: () => onExportZip(entry.path, entry.isDirectory),
       });
     }
-    items.push({
-      label: entry.isDirectory ? "Open Folder Location" : "Open File Location",
-      onClick: () => {
-        // Shown selected in its folder (issue 86); a failure is said, not swallowed.
-        window.electronAPI.revealPath(entry.path).catch((e: unknown) => {
-          onStatusNote?.(`The file manager could not be opened: ${e instanceof Error ? e.message : String(e)}.`);
-        });
-      },
-    });
+    // A folder, and a file among several picked, has no Open menu to hold it.
+    if (entry.isDirectory || hasMultiSelect) {
+      items.push(showInFileManager(entry.path, entry.isDirectory ? "Open Folder Location" : "Open File Location"));
+    }
     items.push({
       label: entry.isDirectory ? "Copy Folder Path" : "Copy File Path",
       onClick: () => navigator.clipboard.writeText(entry.path),
@@ -1247,8 +1272,16 @@ export default function Sidebar({
 
         </>
       ) : (
-        <div className="flex-1 flex items-center justify-center p-6">
-          <p className="text-sm text-[var(--text-muted)] text-center">No vault selected</p>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="sidebar-empty">
+            <p>No vault open</p>
+            <p>New notes, search and most other buttons need a vault: a folder with your notes.</p>
+            {onNewVault && (
+              <button type="button" onClick={onNewVault}>
+                Choose a vault
+              </button>
+            )}
+          </div>
         </div>
       )}
 

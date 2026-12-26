@@ -61,6 +61,8 @@ Three settings in Settings > General say how a unique note is made (since 3.2.0)
 | **Folder for unique notes** | A folder inside the vault, such as `Zettel`. It is created if it does not exist. Leave it empty and a unique note goes where **New notes go** says |
 | **Template for unique notes** | A note inside the vault whose text a unique note starts with, such as `Templates/Zettel`. Leave it empty for an empty note |
 
+The folder and the template belong to the vault that is open: each vault has its own (since 4.8.0). A vault you have not set them for keeps the ones you had before the update, when every vault shared them. The name is the same in all vaults.
+
 The name is written the way Obsidian writes it. `YYYY` is the year, `MM` the month, `DD` the day, `HH` the hour, `mm` the minute and `ss` the second. Text in `[brackets]` is kept as it is:
 
 | Unique note name | A note made on 13 November 2026 at 10:45 |

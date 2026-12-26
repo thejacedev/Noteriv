@@ -24,7 +24,7 @@ import { blobSha } from './fakes/git-blob.mjs';
 // A branch, asked for by name, gives the commit it is at as `commit.id`, the
 // sha the tree names (Gitea 1.27.3, 2026-12-24), and a branch that is not
 // there is 404. Here a commit is named after the files it holds and how many
-// commits came before it.
+// commits came before it, and a file can be asked for by it as `ref` too.
 /** The server's CommitsRangeSize: the size of a page of one file's commits. */
 const COMMITS_RANGE = 50;
 
@@ -36,13 +36,18 @@ export function fakeGitea(origin = 'https://gitea.example') {
   let treePage = 1000;
   /** Every request, as "METHOD /path?query". */
   const requests = [];
-  /** The trees given out, by the sha of the commit they were read from. */
-  const trees = new Map();
+  /** The files of the commits given out, by sha. */
+  const snapshots = new Map();
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const encode = (text) => Buffer.from(text, 'utf8').toString('base64');
   const decode = (text) => Buffer.from(text, 'base64').toString('utf8');
-  const headOf = (repo) => blobSha(JSON.stringify([repo.commits, [...repo.files].sort()]));
+  /** The commit a repository is at. */
+  function headOf(repo) {
+    const sha = blobSha(JSON.stringify([repo.commits, [...repo.files].sort()]));
+    snapshots.set(sha, new Map(repo.files));
+    return sha;
+  }
 
   async function fetch(input, options = {}) {
     const url = new URL(String(input));
@@ -70,17 +75,14 @@ export function fakeGitea(origin = 'https://gitea.example') {
     const tree = rest.match(/^\/git\/trees\/([^/]+)$/);
     if (tree) {
       const ref = decodeURIComponent(tree[1]);
-      let sha = ref;
-      if (!trees.has(ref)) {
-        if (empty || ref !== repo.branch) return json(400, { message: `sha not found [${ref}]` });
-        sha = headOf(repo);
-        const folders = new Set([...repo.files.keys()].flatMap((path) => path.split('/').slice(0, -1).map((_, n, parts) => parts.slice(0, n + 1).join('/'))));
-        trees.set(sha, [
-          ...[...folders].map((path) => ({ path, type: 'tree', sha: blobSha(`folder ${path}`) })),
-          ...[...repo.files].map(([path, content]) => ({ path, type: 'blob', sha: blobSha(content) })),
-        ].sort((a, b) => (a.path < b.path ? -1 : 1)));
-      }
-      const entries = trees.get(sha);
+      if (!snapshots.has(ref) && (empty || ref !== repo.branch)) return json(400, { message: `sha not found [${ref}]` });
+      const sha = snapshots.has(ref) ? ref : headOf(repo);
+      const files = snapshots.get(sha);
+      const folders = new Set([...files.keys()].flatMap((path) => path.split('/').slice(0, -1).map((_, n, parts) => parts.slice(0, n + 1).join('/'))));
+      const entries = [
+        ...[...folders].map((path) => ({ path, type: 'tree', sha: blobSha(`folder ${path}`) })),
+        ...[...files].map(([path, content]) => ({ path, type: 'blob', sha: blobSha(content) })),
+      ].sort((a, b) => (a.path < b.path ? -1 : 1));
       const page = Number(url.searchParams.get('page') ?? 1);
       const items = entries.slice((page - 1) * treePage, page * treePage);
       return json(200, { sha, tree: items.length > 0 ? items : null, truncated: page * treePage < entries.length, page, total_count: entries.length });
@@ -100,7 +102,9 @@ export function fakeGitea(origin = 'https://gitea.example') {
     if (!contents) return json(404, { message: 'not found' });
     const path = contents[1].split('/').map(decodeURIComponent).join('/');
     if (method === 'GET') {
-      return repo.files.has(path) ? json(200, { content: encode(repo.files.get(path)), sha: blobSha(repo.files.get(path)) }) : json(404, { message: 'not found' });
+      const ref = url.searchParams.get('ref');
+      const text = (ref === null || ref === repo.branch ? repo.files : snapshots.get(ref))?.get(path);
+      return text === undefined ? json(404, { message: 'not found' }) : json(200, { content: encode(text), sha: blobSha(text) });
     }
     const body = JSON.parse(options.body);
     if (method === 'POST' && repo.files.has(path)) return json(422, { message: 'repository file already exists' });

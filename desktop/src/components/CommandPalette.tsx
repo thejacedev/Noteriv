@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { HotkeyBinding, HotkeyAction, formatHotkey } from "@/lib/hotkeys";
 import type { PluginCommand } from "@/lib/plugin-api";
+import { useReturnFocus } from "@/lib/return-focus";
 
 interface CommandPaletteProps {
   hotkeys: HotkeyBinding[];
@@ -122,6 +123,13 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
     if (el) el.scrollIntoView({ block: "nearest" });
   }, [selectedIdx]);
 
+  // Closed without a command: a command may put the keyboard somewhere itself.
+  const returnFocus = useReturnFocus();
+  const close = useCallback(() => {
+    onClose();
+    returnFocus();
+  }, [onClose, returnFocus]);
+
   const executeCommand = useCallback((item: PaletteItem) => {
     if (item.plugin) {
       onRunPluginCommand?.(item.plugin);
@@ -135,7 +143,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        close();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedIdx((i) => Math.min(i + 1, flatItems.length - 1));
@@ -149,7 +157,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
         }
       }
     },
-    [flatItems, selectedIdx, executeCommand, onClose]
+    [flatItems, selectedIdx, executeCommand, close]
   );
 
   let flatIdx = 0;
@@ -195,7 +203,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
   };
 
   return (
-    <div className="palette-overlay" onClick={onClose}>
+    <div className="palette-overlay" onClick={close}>
       <div className="palette palette-wide" onClick={(e) => e.stopPropagation()}>
         <div className="palette-input-wrap">
           <svg width="14" height="14" viewBox="0 0 16 16" className="palette-icon">

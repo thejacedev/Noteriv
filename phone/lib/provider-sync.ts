@@ -2,7 +2,7 @@ import { GitProvider } from '@/types';
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
 import * as GitHub from '@/lib/github-sync';
-import { fetchInTime, NoAnswer, ServerReach } from '@/lib/in-time';
+import { fetchInTime, NoAnswer, ServerReach, TooManyRequests, type Answer } from '@/lib/in-time';
 import { getItem, KEYS } from '@/lib/storage';
 import type { OnProgress } from '@/lib/sync-progress';
 import {
@@ -107,10 +107,14 @@ function decodeBase64(value: string): string {
   return new TextDecoder().decode(new Uint8Array(bytes));
 }
 
-function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Response> {
-  const headers = remote.provider === 'gitlab'
-    ? { 'PRIVATE-TOKEN': token, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) }
-    : { Authorization: `token ${token}`, 'Content-Type': 'application/json', ...(options.headers as Record<string, string>) };
+function api(remote: Remote, path: string, token: string, options: RequestInit = {}): Promise<Answer> {
+  const headers = {
+    ...(remote.provider === 'gitlab' ? { 'PRIVATE-TOKEN': token } : { Authorization: `token ${token}` }),
+    'Content-Type': 'application/json',
+    // An answer kept by the phone, or by a proxy in front of the server, would be from before the last change.
+    'Cache-Control': 'no-cache',
+    ...(options.headers as Record<string, string>),
+  };
   const prefix = remote.provider === 'gitlab' ? '/api/v4' : '/api/v1';
   return fetchInTime(`${remote.baseUrl}${prefix}${path}`, { ...options, headers });
 }
@@ -145,7 +149,7 @@ export function explainStatus(provider: SyncProvider, status: number, body = '')
   return `the server answered ${status}${said ? `: ${said}` : ''}.`;
 }
 
-async function refusal(remote: Remote, response: Response): Promise<string> {
+async function refusal(remote: Remote, response: Answer): Promise<string> {
   return explainStatus(remote.provider, response.status, await response.text().catch(() => ''));
 }
 
@@ -247,12 +251,17 @@ async function headOf(remote: Remote, token: string, ref: string): Promise<strin
 /** Pages of a Gitea tree read at most: 100,000 entries. */
 const TREE_PAGES = 100;
 
-/** The files on the remote, or null when the repository has no commits yet. */
-async function listFiles(remote: Remote, token: string, ref: string): Promise<RemoteFile[] | null> {
+/**
+ * The files of a branch, or null when the repository has no commits yet.
+ * With `commit` they are the files at that commit of it: GitLab gives them a
+ * page at a time, and a commit made meanwhile would move files from one page
+ * to another, where a note missed looks deleted.
+ */
+async function listFiles(remote: Remote, token: string, ref: string, commit?: string | null): Promise<RemoteFile[] | null> {
   if (remote.provider === 'gitlab') {
     const files: RemoteFile[] = [];
     for (let page = 1; ; page++) {
-      const response = await api(remote, `/projects/${encodeURIComponent(remote.project)}/repository/tree?ref=${encodeURIComponent(ref)}&recursive=true&per_page=100&page=${page}`, token);
+      const response = await api(remote, `/projects/${encodeURIComponent(remote.project)}/repository/tree?ref=${encodeURIComponent(commit ?? ref)}&recursive=true&per_page=100&page=${page}`, token);
       if (response.status === 404 && page === 1) return missingTree(remote, token, ref);
       if (!response.ok) throw new Error(`Failed to get repository tree: ${await refusal(remote, response)}`);
       const items = await response.json();
@@ -268,7 +277,7 @@ async function listFiles(remote: Remote, token: string, ref: string): Promise<Re
   // pages are asked for by the commit the first one came from, so a commit
   // made meanwhile cannot shift entries between pages.
   const files: RemoteFile[] = [];
-  let at = ref;
+  let at = commit ?? ref;
   for (let page = 1; page <= TREE_PAGES; page++) {
     const response = await api(remote, `/repos/${remote.project}/git/trees/${encodeURIComponent(at)}?recursive=1&page=${page}`, token);
     if (page === 1 && (response.status === 404 || response.status === 400)) return missingTree(remote, token, ref);
@@ -446,6 +455,7 @@ export async function checkRemote(remoteUrl: string, token: string, hint?: SyncP
     }
     return { ok: true, branch: ref };
   } catch (error) {
+    if (error instanceof TooManyRequests) return no(error.message);
     const message = error instanceof NoAnswer ? error.reason : error instanceof Error ? error.message : String(error);
     if (message.startsWith('Could not read the repository')) return no(message);
     const plainHttp = remote.baseUrl.startsWith('http://') ? ' The address should start with https://.' : '';
@@ -476,8 +486,8 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
     const ref = branchName || await branch(remote, token);
     const state = await loadSyncState(vaultPath, remoteUrl, branchName);
     const base = state.files;
-    // Asked for before the files: a commit made while they are read moves
-    // the branch on from it, and the next sync looks again.
+    // Asked for first: the list and the notes are then those of this commit. A
+    // commit made meanwhile moves the branch on, and the next sync looks again.
     const head = await headOf(remote, token, ref);
     const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
@@ -492,7 +502,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
       if (dated) result.dated = dated;
       return result;
     }
-    const listed = await listFiles(remote, token, ref);
+    const listed = await listFiles(remote, token, ref, head);
     // A repository with no commits has nothing to give and has deleted nothing:
     // leave every local note alone and let push fill it. It has none of the
     // notes the phone last agreed with it on, so the phone forgets them, and
@@ -516,7 +526,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
     // A note gone from both sides has nothing left to sync: kept, it would
     // look deleted on the phone at every sync, and send each to the tree.
     for (const path of Object.keys(base)) if (!paths.has(path) && !here.has(path)) forget(state, path);
-    const reach = new ServerReach();
+    const reach = new ServerReach(() => describeRepository(remote, token));
     let done = 0;
     onProgress?.({ stage: 'pull', done, total: files.length });
     for (const file of files) {
@@ -529,7 +539,8 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
           // The server has the text of the last sync: the phone's copy decides, with nothing to download.
           action = contentHash(local) === known ? 'skip' : 'keep-local';
         } else {
-          const remoteFile = await readRemoteFile(remote, token, ref, file.path);
+          const remoteFile = await readRemoteFile(remote, token, head ?? ref, file.path);
+          reach.answered();
           action = pullAction(local, remoteFile.content, known);
           switch (action) {
             case 'skip':
@@ -555,7 +566,7 @@ export async function pull(vaultPath: string, token: string, remoteUrl: string, 
         times?.pulled(file.path, action, known !== base[file.path]);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (reach.failed(error)) {
+        if (await reach.failed(error)) {
           result.errors.push(`Pull failed: ${message}`);
           break;
         }
@@ -604,7 +615,7 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
     }
     if (changed.length === 0) return result;
     const files = new Map(((await listFiles(remote, token, ref)) ?? []).map((file) => [file.path, file]));
-    const reach = new ServerReach();
+    const reach = new ServerReach(() => describeRepository(remote, token));
     let done = 0;
     onProgress?.({ stage: 'push', done, total: changed.length });
     for (const { path, content } of changed) {
@@ -619,10 +630,11 @@ export async function push(vaultPath: string, token: string, remoteUrl: string, 
           }
         }
         agree(state, path, content, await writeRemoteFile(remote, token, ref, path, content, existing?.sha));
+        reach.answered();
         result.pushed++;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (reach.failed(error)) {
+        if (await reach.failed(error)) {
           result.errors.push(`Push failed: ${message}`);
           break;
         }

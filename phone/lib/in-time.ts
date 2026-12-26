@@ -2,8 +2,9 @@
  * A time limit for the requests Git sync makes. React Native's fetch has none
  * of its own, and a connection that stops answering, as a phone's can when it
  * moves between networks, would hold that sync forever, and with it every
- * sync waiting for its turn. React Native's fetch hands over an answer once
- * all of it has come, so the limit covers the whole answer.
+ * sync waiting for its turn. The limit covers the whole answer: the app's
+ * fetch, which is Expo's, hands one over as soon as its headers are in, and
+ * a connection can stop answering in the middle of the text too.
  */
 
 export const REQUESTS = {
@@ -29,6 +30,19 @@ export class NoAnswer extends Error {
   }
 }
 
+/**
+ * The server answered that it got too many requests: GitHub, GitLab and
+ * Gitea all count them. It would say the same to the next one, and asking on
+ * can make the wait longer, so a sync treats it as no answer and stops.
+ */
+export class TooManyRequests extends NoAnswer {
+  constructor(status: number) {
+    super(`it got too many requests, ${status}`, false);
+    this.message = `The server says it got too many requests (${status}). The next sync tries again.`;
+    this.name = 'TooManyRequests';
+  }
+}
+
 /** A request given up, and its connection dropped, after REQUESTS.timeout. */
 export function inTime<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
@@ -43,15 +57,43 @@ export function inTime<T>(request: (signal: AbortSignal) => Promise<T>): Promise
   return Promise.race([request(controller.signal), late]).finally(() => clearTimeout(timer));
 }
 
-/** fetch, given up after REQUESTS.timeout. It fails with NoAnswer when no answer came. */
-export function fetchInTime(url: string, options: RequestInit = {}): Promise<Response> {
-  return inTime((signal) =>
-    fetch(url, { ...options, signal }).catch((error: unknown) => {
-      // fetch fails only when there is no answer; an error status is an answer.
-      throw new NoAnswer(error instanceof Error ? error.message : String(error), false);
-    }),
-  );
+/** An answer all of which has come: what sync reads of a Response. */
+export type Answer = Pick<Response, 'ok' | 'status' | 'headers' | 'text' | 'json'>;
+
+/** GitHub says it with 403 as well, and then names the wait or an allowance that is used up (its REST docs). */
+function saysTooMany({ status, headers }: Response): boolean {
+  return status === 429 || (status === 403 && (headers.has('Retry-After') || headers.get('X-RateLimit-Remaining') === '0'));
 }
+
+/**
+ * fetch and the text of its answer, given up after REQUESTS.timeout. It
+ * fails with NoAnswer when no whole answer came, and with TooManyRequests
+ * when the server takes no more requests for now.
+ */
+export function fetchInTime(url: string, options: RequestInit = {}): Promise<Answer> {
+  return inTime(async (signal) => {
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetch(url, { ...options, signal });
+      text = await response.text();
+    } catch (error) {
+      // These fail only when no whole answer came; an error status is an answer.
+      throw new NoAnswer(error instanceof Error ? error.message : String(error), false);
+    }
+    if (saysTooMany(response)) throw new TooManyRequests(response.status);
+    return {
+      ok: response.ok,
+      status: response.status,
+      headers: response.headers,
+      text: async () => text,
+      json: async () => JSON.parse(text),
+    };
+  });
+}
+
+/** This many notes in a row that get no answer in time end a pull or a push. */
+const LATE_IN_A_ROW = 5;
 
 /**
  * Whether a sync going through its notes one by one should go on asking the
@@ -61,20 +103,39 @@ export function fetchInTime(url: string, options: RequestInit = {}): Promise<Res
  * ("and 349 more") where one said it all.
  *
  * A request that could not reach the server stops the sync: the next one
- * tries again. A request that got no answer in time stops it only when
- * another one in the same sync did too: a long note on a slow connection
- * may take that long, and the notes after it should still sync, while a
- * server that has stopped answering would otherwise hold the sync for the
- * whole time limit on every note.
+ * tries again. After a note that got no answer in time the server is asked
+ * something small. If that gets no answer either, the server has stopped
+ * answering, and would hold the sync for the whole time limit on every note:
+ * the sync stops. If it does, only the note is too long for a slow
+ * connection, and the notes after it still sync, on this sync and the next
+ * ones. Several such notes in a row end the pull or the push they are in,
+ * though not the sync: a push must not wait an hour for a pull that gets
+ * nowhere.
  */
 export class ServerReach {
   private late = 0;
   /** The sync stopped because the server could not be reached. */
   lost = false;
 
-  /** After a request that failed with `error`: true when the sync should stop here. */
-  failed(error: unknown): boolean {
-    if (error instanceof NoAnswer && (!error.timedOut || ++this.late >= 2)) this.lost = true;
+  constructor(
+    /** A small request to the same server. */
+    private readonly ask: () => Promise<unknown>,
+  ) {}
+
+  /** A request for a note got its answer. */
+  answered(): void {
+    this.late = 0;
+  }
+
+  /** After a request that failed with `error`: true when the pull or push should stop here. */
+  async failed(error: unknown): Promise<boolean> {
+    if (!(error instanceof NoAnswer)) {
+      this.late = 0;
+      return false;
+    }
+    if (!error.timedOut) this.lost = true;
+    else if (++this.late >= LATE_IN_A_ROW) return true;
+    else await this.ask().catch((failure: unknown) => { this.lost = failure instanceof NoAnswer; });
     return this.lost;
   }
 }

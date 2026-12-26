@@ -236,6 +236,18 @@ describe("the app's own trash", () => {
     expect(fake.files.get(`${V}/Plan 1.md`)).toBe("old");
   });
 
+  it("restores beside a note whose accent is written the other way", async () => {
+    const deleted = `${V}/Caf\u00e9.md`;
+    const there = `${V}/Cafe\u0301.md`;
+    use({ [deleted]: "old" });
+    await trashFile(V, deleted);
+    fake.files.set(there, "new");
+    const [item] = await listTrash(V);
+    expect(await restoreFile(V, item.id)).toBe(true);
+    expect(fake.files.get(there)).toBe("new");
+    expect(fake.files.get(`${V}/Caf\u00e9 1.md`)).toBe("old");
+  });
+
   it("lists what Obsidian and the phone put in .trash, and leaves it to them", async () => {
     use({
       [`${V}/.trash/From Obsidian.md`]: "o",

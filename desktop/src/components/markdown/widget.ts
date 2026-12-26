@@ -22,10 +22,12 @@ export class RenderedMarkdownWidget extends WidgetType {
    * A player, and an embedded note with a player in it, keeps its element
    * while its markup stays the same. Every other widget is drawn anew each
    * time the note is: the editor does that on every move of the cursor,
-   * which would stop a video that is playing.
+   * which would stop a video that is playing. It would also cover a spoiler
+   * again that was just uncovered, so a widget with one in it keeps its
+   * element too (issue 158).
    */
   eq(other: RenderedMarkdownWidget) {
-    return this.media !== null && other.media === this.media && other.html === this.html && other.className === this.className;
+    return (this.media !== null || this.html.includes('class="md-spoiler"')) && other.media === this.media && other.html === this.html && other.className === this.className;
   }
   toDOM() {
     const span = document.createElement("span");

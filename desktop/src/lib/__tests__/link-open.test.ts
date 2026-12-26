@@ -124,3 +124,27 @@ describe("linkOpenTag", () => {
     expect(linkOpenTag("#Scope")).toBe('<a class="md-link" data-vault-link="#Scope">');
   });
 });
+
+describe("a click on a link in a note from outside the vault", () => {
+  const loose = (dest: string, note = "/home/me/code/README.md", vault = VAULT) => findLinkPlace(vault, NOTES, ALL, note, dest, dest);
+
+  it("leads to the file beside that note, not to one of the vault with the same name", () => {
+    expect(loose("Plan.md")).toEqual({ filePath: "/home/me/code/Plan.md", anchor: null });
+    expect(loose("Projects/Plan.md")?.filePath).toBe("/home/me/code/Projects/Plan.md");
+    expect(loose("../notes/a%20b.md#Scope")).toEqual({ filePath: "/home/me/notes/a b.md", anchor: { type: "heading", text: "Scope" } });
+    expect(loose("Plan")?.filePath).toBe("/home/me/code/Plan.md");
+    expect(loose("paper.pdf#page=3")).toEqual({ filePath: "/home/me/code/paper.pdf", anchor: null, page: 3 });
+    expect(loose("#Install")).toEqual({ filePath: "/home/me/code/README.md", anchor: { type: "heading", text: "Install" } });
+    expect(loose("docs/Plan.md", "C:\\code\\README.md", "C:\\vault")?.filePath).toBe("C:\\code\\docs\\Plan.md");
+  });
+
+  it("may name a file of the vault by its full path", () => {
+    expect(loose(`${VAULT}/Plan.md`)?.filePath).toBe(from("Plan.md"));
+  });
+
+  it("reads a wiki link that starts at the note the same way, and leaves the others alone", () => {
+    const wikiLoose = (target: string) => findLinkPlace(VAULT, NOTES, ALL, "/home/me/code/README.md", null, target);
+    expect(wikiLoose("./Plan#Scope")).toEqual({ filePath: "/home/me/code/Plan.md", anchor: { type: "heading", text: "Scope" } });
+    expect(wikiLoose("Plan")).toBeNull();
+  });
+});

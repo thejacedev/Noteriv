@@ -108,11 +108,15 @@ The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click
 
 ### Panel buttons in the title bar
 
-The buttons for the Outline, Calendar, Tags, Bookmarks and Note properties panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
+The buttons for the Version history, Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 
 On the far right of the title bar, you find the settings gear icon and the standard window controls (minimize, maximize/restore, close). On macOS, window controls appear on the left side following platform conventions.
+
+### Window size and position
+
+Since 4.8.0, the window opens with the size and place it had when you closed it, and maximized if it was. If the screen it was on is no longer connected, the window opens on one that is. Pop-out windows and full screen are not remembered. On Linux with Wayland, apps cannot choose their place, so there only the size and whether it was maximized come back. The AppImage runs through X11 and does get its place back.
 
 ## Sidebar
 
@@ -140,6 +144,7 @@ The file tree automatically refreshes when files are changed externally, such as
 Several panels can appear in the sidebar area, toggled via keyboard shortcuts or the command palette:
 
 - **Bookmarks panel** -- Shows your bookmarked notes, folders, searches and headings, in groups if you make them. It is shown whenever the vault has a bookmark. `Ctrl+Shift+B` bookmarks the current note. See [Bookmarks](../features/bookmarks.md).
+- **Version history panel** -- Lists the earlier versions of the current note: its saves, and its Git commits. Click one to see what has changed since, and to restore it. Open it with the clock button in the ribbon or the "Toggle Version History" command (since 4.8.0). See [Version History Panel](../features/note-history.md#version-history-panel).
 - **Outline panel** -- Displays a table of contents generated from headings in the current note. Click a heading to jump to it, in every view mode (up to 4.5.0 not in view mode). The heading you are at is marked as you move through the note (since 4.6.0). Toggle with the outline button in the ribbon (since 4.6.0) or `Ctrl+Shift+O`.
 - **Links panel** -- Lists the notes that link to the current note, the notes that mention it without linking, the notes it links to, and possible links. Open it with the "Toggle Backlinks" command. See [Links Panel](../features/wiki-links.md#links-panel).
 - **Footnotes panel** -- Lists the footnotes of the current note. Click one to jump to it. Open it with the "Toggle Footnotes" command. See [Footnotes](../features/footnotes.md).
@@ -147,6 +152,7 @@ Several panels can appear in the sidebar area, toggled via keyboard shortcuts or
 - **All properties panel** -- Lists every property used in the vault, with its type and the number of notes that have it. Open it with the "Toggle All Properties" command. See [Properties](../features/properties.md#all-properties-panel).
 - **Note properties panel** -- Shows the open note's properties beside it, in place of the editor above the note. Open it with the properties button in the ribbon or the "Toggle Note Properties" command. See [Properties](../features/properties.md#note-properties-panel).
 - **Calendar** -- A month of the vault: daily notes and due tasks as dots, a click opens a day's daily note, and the day's notes and tasks are listed below. Open it with the calendar button in the ribbon or the "Toggle Calendar" command. See [Daily Notes](../features/daily-notes.md#calendar).
+- **AI chat** -- A chat with an AI model of your own choice and key (since 4.7.0). Its button is in the ribbon once you have chosen a provider in Settings > AI. See [AI Chat](../features/ai-chat.md).
 - **Trash panel** -- Browse soft-deleted notes and restore them. Deleted notes are kept in the vault's `.trash/` folder.
 
 ## Editor area
@@ -170,7 +176,9 @@ To leave it out, switch off **Show inline title** in Settings > Appearance (on b
 - **Formatting toolbar** at the top of the editor with buttons for bold, italic, headings, links, lists, code, tables, and horizontal rules.
 - **Auto-save** at configurable intervals (10 seconds, 30 seconds, 1 minute, or 5 minutes). Manual save with `Ctrl+S`.
 - **Spell check** toggled on or off in settings.
-- **Vim mode** for users who prefer vim keybindings. Enable it in settings.
+- **[Vim mode](../editor/vim-mode.md)** for users who prefer Vim's keys (since 4.8.0). Switch it on in Settings > Editor.
+- **[Text direction](../editor/text-direction.md)** from right to left, for one note or for all of them (since 4.8.0).
+- **[Dragging blocks](../editor/live-mode.md#moving-blocks)** to put the parts of a note in another order, in live mode (since 4.8.0).
 - **Focus mode** (`Ctrl+Shift+D`) dims all lines except the one you are currently editing, helping you concentrate on the active sentence or paragraph.
 - **Slash commands** -- Type `/` at the start of a line to open a menu of quick insertions: headings, lists, code blocks, callouts, tables, and more.
 
@@ -179,6 +187,17 @@ To leave it out, switch off **Show inline title** in Settings > Appearance (on b
 The split editor shows two notes side by side, so you can read one while you write the other. Right-click a note in the file list and choose **Open to the Side** (since 4.5.0), or right-click a tab and choose **Open in Split**. See [Split Editor](../editor/split-editor.md).
 
 Press `Ctrl+Shift+\` to close the split and return to a single pane.
+
+### With no file open
+
+When no file is open, the editor area lists where you can go next, each with its shortcut (since 4.8.0; up to 4.7.0 it only offered a new note):
+
+- **New note** (`Ctrl+N`)
+- **Search** (`Ctrl+P`), which opens [Quick Open](../features/search.md#quick-open)
+- **Recent notes** (`Ctrl+J`), the files you last opened in this vault
+- **Daily note** (`Ctrl+D`)
+
+If you change one of these shortcuts in Settings > Shortcuts, the new one is shown. With no vault open, the list offers to open a file or a folder instead.
 
 ### Special views
 
@@ -202,6 +221,8 @@ The status bar runs along the bottom of the window and shows contextual informat
 - **Short messages**, such as how many links a rename updated.
 - **Save state** -- Whether the current note is saved, has unsaved changes, or changed on disk.
 - **Sync status** -- Shows whether the vault is synced, syncing, or has pending changes. Shown when sync is set up.
+- **Vim mode** -- The mode Vim's keys are in, while [Vim mode](../editor/vim-mode.md) is on (since 4.8.0).
+- **Text direction** -- **LTR** or **RTL**, for a note with right-to-left text. Click it to turn the note around (since 4.8.0). See [Text Direction](../editor/text-direction.md).
 - **Word count, line count and character count** for the current note. See [Word Count](../editor/index.md#word-count).
 
 ## Overlays and modals
@@ -209,6 +230,7 @@ The status bar runs along the bottom of the window and shows contextual informat
 Several UI elements appear as overlays on top of the main interface:
 
 - **Quick open** (`Ctrl+P`) -- A search dialog for fuzzy-finding files by name across the vault.
+- **Recent notes** (`Ctrl+J`) -- The files you last opened in the vault, the newest first (since 4.8.0).
 - **Command palette** (`Ctrl+Shift+P`) -- A searchable list of all available commands, grouped by category, with their keyboard shortcuts shown. Recently used commands appear at the top.
 - **Settings modal** (`Ctrl+,`) -- A multi-section settings panel covering editor preferences, appearance, sync configuration, hotkey customization, and more.
 - **Template picker** (`Ctrl+T`) -- Browse and insert note templates.
@@ -234,6 +256,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
 - **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
 - **Show inline title** (Appearance) -- The note's name above its text. On by default, since 4.6.0. See [Inline title](#inline-title).
+- **Hide properties in notes** (Appearance) -- Whether the properties above a note's text are shown: hidden while the Note properties panel shows them (the default), always hidden, or never hidden. Since 4.7.0. See [Hiding the Properties in Notes](../features/properties.md#hiding-the-properties-in-notes).
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.

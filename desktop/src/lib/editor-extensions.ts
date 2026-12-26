@@ -27,6 +27,7 @@ import {
 } from "@codemirror/language";
 import { isOutlineLine, listFoldEndBy } from "./fold-utils";
 import { hiddenUpTo, propertiesEndLine } from "./hidden-properties";
+import { runsRightToLeft } from "./direction-setting";
 
 /**
  * Several cursors at once. Alt+click adds a cursor; Shift+Alt and a drag
@@ -126,18 +127,19 @@ function isFolded(state: EditorState, from: number, to: number): boolean {
 
 /** The arrow beside a heading or list item that can be folded. */
 class FoldArrow extends WidgetType {
-  constructor(readonly folded: boolean) {
+  /** `toLeft`: in a note that runs right to left. */
+  constructor(readonly folded: boolean, readonly toLeft: boolean) {
     super();
   }
 
   eq(other: FoldArrow): boolean {
-    return other.folded === this.folded;
+    return other.folded === this.folded && other.toLeft === this.toLeft;
   }
 
   toDOM(view: EditorView): HTMLElement {
     const arrow = document.createElement("span");
     arrow.className = `cm-fold-arrow ${this.folded ? "cm-fold-closed" : "cm-fold-open"}`;
-    arrow.textContent = this.folded ? "▸" : "▾";
+    arrow.textContent = this.folded ? (this.toLeft ? "◂" : "▸") : "▾";
     arrow.title = this.folded ? "Unfold" : "Fold";
     arrow.setAttribute("role", "button");
     arrow.setAttribute("aria-label", arrow.title);
@@ -162,13 +164,14 @@ class FoldArrow extends WidgetType {
 function buildFoldArrows(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const { state } = view;
+  const toLeft = runsRightToLeft(state);
   for (const { from, to } of view.visibleRanges) {
     let pos = from;
     while (pos <= to) {
       const line = state.doc.lineAt(pos);
       const range = isOutlineLine(line.text) || line.number === 1 ? foldable(state, line.from, line.to) : null;
       if (range) {
-        const widget = new FoldArrow(isFolded(state, range.from, range.to));
+        const widget = new FoldArrow(isFolded(state, range.from, range.to), toLeft && line.text !== "---");
         builder.add(line.from, line.from, Decoration.widget({ widget, side: -1 }));
       }
       pos = line.to + 1;
@@ -193,7 +196,8 @@ const inlineFoldArrows = ViewPlugin.fromClass(
       const foldChanged = update.transactions.some((tr) =>
         tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))
       );
-      if (update.docChanged || update.viewportChanged || foldChanged) {
+      const turned = runsRightToLeft(update.startState) !== runsRightToLeft(update.state);
+      if (update.docChanged || update.viewportChanged || foldChanged || turned) {
         this.decorations = buildFoldArrows(update.view);
       }
     }
@@ -230,12 +234,12 @@ function gutterMarker(open: boolean): HTMLElement {
 
 const foldTheme = EditorView.baseTheme({
   // Takes no room, so the line's text stays where it was; the arrow hangs
-  // in the space to the left of it.
+  // in the space beside where it starts.
   ".cm-fold-arrow": {
     display: "inline-block",
     width: "0",
     position: "relative",
-    left: "-20px",
+    insetInlineStart: "-20px",
     fontSize: "13px",
     lineHeight: "1",
     verticalAlign: "middle",

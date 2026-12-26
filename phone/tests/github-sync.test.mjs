@@ -14,6 +14,7 @@ import { fakeGitHub } from './fake-github.mjs';
 import { clock } from './fakes/clock.mjs';
 import * as FS from './fakes/file-system.mjs';
 import { device } from './fakes/file-times-native.mjs';
+import { keepAnswers } from './fakes/http-cache.mjs';
 
 const VAULT = 'file:///data/vaults/My%20Notes/';
 const REPO = 'me/notes';
@@ -485,6 +486,31 @@ test('a tree GitHub gives cut short is an error, and no note is taken for delete
   assert.equal(await FS.readFile(uri('Two.md')), 'two');
 });
 
+test('a note made again on the phone after it was deleted on GitHub is uploaded', async () => {
+  github.commit(REPO, 'Today.md', 'as it was', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Today.md');
+  await sync();
+  assert.equal(await FS.readFile(uri('Today.md')), null);
+  FS.writeFile(uri('Today.md'), 'made again');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.equal(github.file(REPO, 'Today.md'), 'made again');
+});
+
+test('an answer whose text stops coming halfway is given up as well, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  let stop = true;
+  globalThis.fetch = (input, options) => {
+    if (!stop || !String(input).includes('/git/trees/')) return github.fetch(input, options);
+    stop = false;
+    // Expo's fetch hands over the answer once its headers are in; the text comes after, and here never ends.
+    return Promise.resolve(new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"tree":[')) }), { status: 200 }));
+  };
+  assert.equal((await sync()).errors[0], 'Pull failed: The server did not answer in time.');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+});
+
 // A phone that loses its connection in the middle of a sync.
 
 /** From the first request that `from(url, options)` picks out on, every request fails as without a connection, and is counted. */
@@ -527,4 +553,67 @@ test('a fresh clone that loses GitHub stops there with one error', async () => {
   const lost = connectionLost((url) => url.includes('/contents/B.md'));
   assert.deepEqual(await clone(), { pulled: 1, pushed: 0, errors: ['Fresh clone failed: Could not reach the server: Network request failed'], unreachable: true });
   assert.equal(lost.asked, 1);
+});
+
+test('GitHub: a note that gets no answer in time does not keep the others from syncing', async () => {
+  REQUESTS.timeout = 30;
+  for (const name of ['A', 'B', 'C', 'D']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  FS.writeFile(uri('Mine.md'), 'on the phone');
+  globalThis.fetch = (input, options) => (/\/contents\/[AB]\.md/.test(String(input)) ? new Promise(() => {}) : github.fetch(input, options));
+  const result = await sync();
+  assert.deepEqual(result.errors, ['Pull A.md: The server did not answer in time.', 'Pull B.md: The server did not answer in time.']);
+  assert.deepEqual([result.pulled, result.pushed, result.unreachable], [2, 1, undefined]);
+  assert.equal(github.file(REPO, 'Mine.md'), 'on the phone');
+});
+
+test('GitHub: an allowance that is used up stops a sync at once, a plain refusal does not', async () => {
+  github.commit(REPO, 'Old.md', 'old', '2025-01-01T00:00:00Z');
+  await sync();
+  for (let n = 0; n < 5; n++) FS.writeFile(uri(`N${n}.md`), `n${n}`);
+  const refuse = async (headers) => {
+    let refused = 0;
+    globalThis.fetch = (input, options = {}) => {
+      if (options.method !== 'PUT') return github.fetch(input, options);
+      refused++;
+      return Promise.resolve(new Response('{"message":"refused"}', { status: 403, headers }));
+    };
+    await sync();
+    return refused;
+  };
+  assert.equal(await refuse({ 'Retry-After': '60' }), 1);
+  assert.equal(await refuse({ 'X-RateLimit-Remaining': '0' }), 1);
+  assert.equal(await refuse({ 'X-RateLimit-Remaining': '4000' }), 5);
+});
+
+test('no request takes an answer the phone kept from before', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  const kept = keepAnswers(github.fetch);
+  globalThis.fetch = kept.fetch;
+  await sync();
+  FS.writeFile(uri('New.md'), 'made on the phone');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  // Told of the tree of a minute ago, the phone took its new note for one deleted on GitHub.
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(await FS.readFile(uri('New.md')), 'made on the phone');
+  github.commit(REPO, 'Plan.md', 'plan, from the laptop', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(await FS.readFile(uri('Plan.md')), 'plan, from the laptop');
+  assert.equal(kept.given, 0);
+});
+
+test('a pull takes the notes of one commit, and those of a commit made meanwhile with the next', async () => {
+  github.commit(REPO, 'A.md', 'a', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'B.md', 'b', '2025-01-01T00:00:00Z');
+  let changeOnce = true;
+  globalThis.fetch = (input, options) => {
+    if (changeOnce && String(input).includes('/contents/A.md')) {
+      changeOnce = false;
+      github.commit(REPO, 'B.md', 'b, changed', '2025-02-01T00:00:00Z');
+    }
+    return github.fetch(input, options);
+  };
+  await pull();
+  assert.equal(await FS.readFile(uri('B.md')), 'b');
+  await pull();
+  assert.equal(await FS.readFile(uri('B.md')), 'b, changed');
 });

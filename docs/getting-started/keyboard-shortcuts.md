@@ -49,6 +49,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | Shortcut | Action |
 |---|---|
 | `Ctrl+P` | Quick open (fuzzy file search) |
+| `Ctrl+J` | Recent notes (since 4.8.0) |
 | `Ctrl+Shift+P` | Open the command palette |
 | `Ctrl+Tab` | Switch to the next tab |
 | `Ctrl+Shift+Tab` | Switch to the previous tab |
@@ -60,6 +61,8 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 ### Navigation details
 
 **Quick open** is a fuzzy file finder that searches across all notes in your vault. Start typing any part of a filename to filter results. It matches against the full file path, so you can type folder names to narrow results. Press Enter to open the selected file.
+
+**Recent notes** lists the last 50 files you opened in this vault, the newest first, without the one that is open now. Type to filter the list. It is kept on this computer and is not synced. If you had already given `Ctrl+J` to another action, it stays with that action, and you can give Recent Notes a key of its own in Settings > Shortcuts.
 
 **Command palette** lists every available action in Noteriv, organized by category (File, Navigation, Search, View, Edit, Formatting, Sync). Each entry shows its keyboard shortcut if one is assigned. Start typing to filter commands. Recently used commands appear at the top of the list when the search field is empty, putting your most frequent actions within easy reach. Commands you pin are listed above them.
 
@@ -135,14 +138,14 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | Shortcut | Action |
 |---|---|
 | `Ctrl+I` | Toggle italic on selected text |
-| `Ctrl+K` | Insert a link |
+| `Ctrl+K` | Add a link, or change the one at the cursor |
 | `Ctrl+`` ` | Toggle inline code on selected text |
 
 ### Formatting details
 
 **Italic** wraps the selected text in `*asterisks*` (or removes them if already italic). If no text is selected, it inserts a pair of asterisks and places the cursor between them.
 
-**Insert link** wraps the selected text in markdown link syntax `[text](url)`. If no text is selected, it inserts the link template and places the cursor in the URL position.
+**Insert link** opens a dialog that asks for the link's text and its address, with the selected text filled in (since 4.7.0). Up to 4.6.0 it wrote `[text](url)` into the note for you to fill in. See [Adding a Link](../editor/formatting-toolbar.md#adding-a-link).
 
 **Inline code** wraps the selected text in backticks (or removes them if already wrapped). Useful for marking up code references, variable names, or commands inline.
 
@@ -215,6 +218,8 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Delete File | Delete the current file |
 | Bold | Toggle bold formatting |
 | Strikethrough | Toggle strikethrough formatting |
+| Underline | Toggle underline: `++text++`, or `<u>text</u>` while the Underline setting is off (since 4.8.0) |
+| Spoiler | Toggle a [spoiler](../editor/live-mode.md#spoilers), when they are switched on (since 4.8.0) |
 | Insert Image | Insert an image reference |
 | Horizontal Rule | Insert a `---` separator |
 | Code Block | Insert a fenced code block |
@@ -234,6 +239,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Plugin Manager | Browse and manage plugins |
 | CSS Snippets | Manage CSS snippets |
 | Toggle Calendar | Show or hide the calendar beside the notes (since 3.3.0; before, Calendar View opened it as a dialog) |
+| Toggle AI Chat | Show or hide the AI chat beside the notes (since 4.7.0) |
 | New Board | Create a new board file |
 | New Drawing | Create a new drawing file |
 | Insert TOC | Insert a table of contents |
@@ -258,6 +264,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Add Property to the Open Note | Add a property in the properties editor above the note |
 | Toggle All Properties | Show or hide the panel that lists every property in the vault |
 | Toggle Note Properties | Show or hide the open note's properties in a side panel (since 3.3.0) |
+| Toggle Version History | Show or hide the open note's earlier versions in a side panel (since 4.8.0) |
 | Manage Workspace Layouts | Save, load, rename and delete workspace layouts |
 | Save Workspace Layout | Save what is on screen over the current layout, or open the layouts window when there is none |
 | Create New Base | Create a `.base` file that lists the notes of the vault |

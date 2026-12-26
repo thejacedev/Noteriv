@@ -102,6 +102,12 @@ pub enum Request {
         /// The heading to go to, without its `#`. A block is `^id`.
         heading: Option<String>,
     },
+    /// Open a folder as a vault (issue 131). Only a command line can ask for
+    /// it, and "Open with" in a file manager is one: no link makes it.
+    Folder {
+        /// The folder's full path.
+        path: String,
+    },
     /// Create a note, or add to one.
     New {
         vault: Option<String>,
@@ -145,6 +151,7 @@ impl Request {
             | Request::Daily { vault }
             | Request::Unique { vault, .. }
             | Request::Search { vault, .. } => vault.as_deref(),
+            Request::Folder { .. } => None,
         }
     }
 }
@@ -370,17 +377,37 @@ fn absolute(path: &str, cwd: &Path) -> String {
         .into_owned()
 }
 
-/// The note file an argument names, if it names one that is there: a path,
-/// or the `file://` address a file manager may pass in its place.
-fn note_file(arg: &str, cwd: &Path) -> Option<String> {
-    let path = if arg.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("file:")) {
-        url::Url::parse(arg).ok()?.to_file_path().ok()?
-    } else if arg.starts_with('-') {
-        return None;
+/// Whether an argument is the `file://` address of something on this computer.
+pub fn is_file_address(arg: &str) -> bool {
+    arg.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("file:"))
+}
+
+/// The place on disk an argument names: a path, or the `file://` address a
+/// file manager may pass in its place. An option names none.
+fn place(arg: &str, cwd: &Path) -> Option<PathBuf> {
+    if is_file_address(arg) {
+        url::Url::parse(arg).ok()?.to_file_path().ok()
+    } else if arg.is_empty() || arg.starts_with('-') {
+        None
     } else {
-        cwd.join(arg)
-    };
+        Some(cwd.join(arg))
+    }
+}
+
+/// The note file an argument names, if it names one that is there.
+fn note_file(arg: &str, cwd: &Path) -> Option<String> {
+    let path = place(arg, cwd)?;
     if !is_note(&path.to_string_lossy()) || !path.is_file() {
+        return None;
+    }
+    let real = dunce::canonicalize(&path).ok()?;
+    Some(real.to_string_lossy().into_owned())
+}
+
+/// The folder an argument names, if it names one that is there.
+fn folder(arg: &str, cwd: &Path) -> Option<String> {
+    let path = place(arg, cwd)?;
+    if !path.is_dir() {
         return None;
     }
     let real = dunce::canonicalize(&path).ok()?;
@@ -1091,9 +1118,16 @@ fn vault_name(vault: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// A file or a folder that the system asks the app to open by its `file://`
+/// address, which is how macOS hands over what was opened in Finder.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn open_address(address: &str) -> Invocation {
+    launch(&[address.to_string()], Path::new(""))
+}
+
 /// A line that does not begin with a sub-command: start the app, with the
-/// link or the note file on the line if there is one. `--vault` on its own
-/// opens that vault.
+/// link, the note file or the folder on the line if there is one. `--vault`
+/// on its own opens that vault.
 fn launch(args: &[String], cwd: &Path) -> Invocation {
     if let Some(link) = args.iter().find(|arg| is_link(arg)) {
         return Invocation::Link(parse_url(link));
@@ -1115,6 +1149,13 @@ fn launch(args: &[String], cwd: &Path) -> Invocation {
             line: None,
             heading: None,
         }));
+    }
+    // With `--vault` the line has said which vault: a folder that shares its
+    // name with that vault is not meant.
+    if vault.is_none() {
+        if let Some(path) = args.iter().find_map(|arg| folder(arg, cwd)) {
+            return Invocation::App(Some(Request::Folder { path }));
+        }
     }
     Invocation::App(vault.map(|vault| Request::Open {
         vault: Some(vault),
@@ -1307,7 +1348,8 @@ Noteriv {}
 
 Usage:
   noteriv                     Start Noteriv, or bring its window to the front
-  noteriv <file.md>           Open a note file
+  noteriv <file.md>           Open a note file, in a vault or not
+  noteriv <folder>            Open a folder as a vault
   noteriv <noteriv://link>    Follow a Noteriv link
   noteriv <command> [options]
 
@@ -2077,7 +2119,53 @@ mod tests {
 
         assert_eq!(opened(&["notes.txt"]), None);
         assert_eq!(opened(&["Missing.md"]), None);
-        assert_eq!(opened(&["sub"]), None);
+    }
+
+    #[test]
+    fn a_folder_argument_opens_that_folder_as_a_vault() {
+        let dir = Scratch::new("folder-arg");
+        dir.write("My notes/Inbox.md", "x");
+        dir.write("Inbox.md", "x");
+        let opened = |line: &[&str]| match parse_args_in(&strings(line), &dir.0) {
+            Ok(Invocation::App(Some(Request::Folder { path }))) => Some(PathBuf::from(path)),
+            Ok(Invocation::App(_)) => None,
+            other => panic!("{line:?} gave {other:?}"),
+        };
+        let folder = dunce::canonicalize(dir.0.join("My notes")).unwrap();
+        assert_eq!(opened(&[folder.to_str().unwrap()]), Some(folder.clone()));
+        assert_eq!(opened(&["My notes"]), Some(folder.clone()));
+        assert_eq!(opened(&["My notes/"]), Some(folder.clone()));
+        assert_eq!(opened(&["."]), Some(dunce::canonicalize(&dir.0).unwrap()));
+        // What a file manager may pass instead of a path.
+        let address = url::Url::from_file_path(&folder).unwrap();
+        assert!(address.as_str().contains("%20"));
+        assert_eq!(opened(&[address.as_str()]), Some(folder.clone()));
+
+        // A note on the line is what is opened, and so is a named vault.
+        assert_eq!(opened(&["My notes", "Inbox.md"]), None);
+        assert_eq!(opened(&["--vault", "My notes"]), None);
+        assert_eq!(opened(&["--vault=My notes"]), None);
+        assert_eq!(opened(&["Not here"]), None);
+        assert_eq!(opened(&[""]), None);
+        assert_eq!(opened(&[]), None);
+    }
+
+    #[test]
+    fn what_finder_opens_is_the_users_own_choice_and_not_a_link() {
+        let dir = Scratch::new("finder");
+        dir.write("a b/Loose.md", "x");
+        let address = |rel: &str| url::Url::from_file_path(dunce::canonicalize(dir.0.join(rel)).unwrap()).unwrap();
+        assert!(matches!(
+            open_address(address("a b/Loose.md").as_str()),
+            Invocation::App(Some(Request::Open { path: Some(_), vault: None, .. }))
+        ));
+        assert!(matches!(
+            open_address(address("a b").as_str()),
+            Invocation::App(Some(Request::Folder { .. }))
+        ));
+        assert_eq!(open_address("file:///not/there.md"), Invocation::App(None));
+        // A link cannot ask for a folder: it has no such action, and its path must be a note.
+        assert!(parse_url("noteriv://folder?path=/tmp").is_err());
     }
 
     #[test]

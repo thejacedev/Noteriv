@@ -25,11 +25,11 @@ pub async fn window_maximize(app: tauri::AppHandle) -> bool {
     false
 }
 
+/// Closes the window that asks: the main one from its title bar, a pop-out
+/// from Vim's `:q` in it (issue 146).
 #[tauri::command]
-pub async fn window_close(app: tauri::AppHandle) {
-    if let Some(w) = main_win(&app) {
-        let _ = w.close();
-    }
+pub async fn window_close(window: tauri::WebviewWindow) {
+    let _ = window.close();
 }
 
 /// Zoom the calling window's page to `percent` (issue 78): all of it, as a

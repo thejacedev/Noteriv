@@ -1,5 +1,6 @@
 import type { InlineRenderer, InlineReplacement } from "../types";
 import { isExternalPath, parseDestination } from "@/lib/link-resolve";
+import { linkPattern } from "@/lib/link-text";
 
 function escapeAttr(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -32,16 +33,17 @@ export const linkRenderer: InlineRenderer = {
 
   find(text: string, offset: number): InlineReplacement[] {
     const results: InlineReplacement[] = [];
-    // A URL can include a parenthesized segment, such as `/article-(mcp)`.
-    // Match one balanced level instead of stopping at the first closing paren.
-    const regex = /(?<!!)\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+?)\)/g;
+    const regex = linkPattern();
     let match;
 
     while ((match = regex.exec(text)) !== null) {
+      const from = offset + match.index;
+      const open = linkOpenTag(match[2]);
       results.push({
-        from: offset + match.index,
-        to: offset + match.index + match[0].length,
-        html: `${linkOpenTag(match[2])}${match[1]}</a>`,
+        from,
+        to: from + match[0].length,
+        html: "",
+        inner: { from: from + 1, to: from + 1 + match[1].length, wrap: (html) => `${open}${html}</a>`, isLink: true },
         className: "md-link-wrapper",
       });
     }
