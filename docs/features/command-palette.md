@@ -147,6 +147,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Unfold All Headings and Lists | -- |
 | Toggle All Properties | -- |
 | Toggle Note Properties | -- |
+| Toggle Version History | -- |
 | Manage Workspace Layouts | -- |
 | Save Workspace Layout | -- |
 | Open the Note in a New Window | -- |

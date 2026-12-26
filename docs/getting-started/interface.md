@@ -108,7 +108,7 @@ The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click
 
 ### Panel buttons in the title bar
 
-The buttons for the Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
+The buttons for the Version history, Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 
@@ -144,6 +144,7 @@ The file tree automatically refreshes when files are changed externally, such as
 Several panels can appear in the sidebar area, toggled via keyboard shortcuts or the command palette:
 
 - **Bookmarks panel** -- Shows your bookmarked notes, folders, searches and headings, in groups if you make them. It is shown whenever the vault has a bookmark. `Ctrl+Shift+B` bookmarks the current note. See [Bookmarks](../features/bookmarks.md).
+- **Version history panel** -- Lists the earlier versions of the current note: its saves, and its Git commits. Click one to see what has changed since, and to restore it. Open it with the clock button in the ribbon or the "Toggle Version History" command (since 4.8.0). See [Version History Panel](../features/note-history.md#version-history-panel).
 - **Outline panel** -- Displays a table of contents generated from headings in the current note. Click a heading to jump to it, in every view mode (up to 4.5.0 not in view mode). The heading you are at is marked as you move through the note (since 4.6.0). Toggle with the outline button in the ribbon (since 4.6.0) or `Ctrl+Shift+O`.
 - **Links panel** -- Lists the notes that link to the current note, the notes that mention it without linking, the notes it links to, and possible links. Open it with the "Toggle Backlinks" command. See [Links Panel](../features/wiki-links.md#links-panel).
 - **Footnotes panel** -- Lists the footnotes of the current note. Click one to jump to it. Open it with the "Toggle Footnotes" command. See [Footnotes](../features/footnotes.md).
@@ -177,6 +178,7 @@ To leave it out, switch off **Show inline title** in Settings > Appearance (on b
 - **Spell check** toggled on or off in settings.
 - **[Vim mode](../editor/vim-mode.md)** for users who prefer Vim's keys (since 4.8.0). Switch it on in Settings > Editor.
 - **[Text direction](../editor/text-direction.md)** from right to left, for one note or for all of them (since 4.8.0).
+- **[Dragging blocks](../editor/live-mode.md#moving-blocks)** to put the parts of a note in another order, in live mode (since 4.8.0).
 - **Focus mode** (`Ctrl+Shift+D`) dims all lines except the one you are currently editing, helping you concentrate on the active sentence or paragraph.
 - **Slash commands** -- Type `/` at the start of a line to open a menu of quick insertions: headings, lists, code blocks, callouts, tables, and more.
 

@@ -83,6 +83,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Formatting toolbar**: bold, italic, headings, links, lists, code, tables, horizontal rules
 - **Auto-save**: configurable intervals (10s, 30s, 1m, 5m) or manual
 - **Spell check**: toggle on or off
+- **Drag blocks**: put paragraphs, list items and other blocks in another order by their handle (desktop)
 - **Vim mode**: optional vim keybindings (desktop)
 - **Text direction**: right to left or left to right, per note or for all notes (desktop)
 - **Focus mode**: dims every line except the active one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>
@@ -137,6 +138,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Note composer**: merge several notes, or split one by heading level
 - **Merge from the sidebar**: <kbd>Ctrl</kbd>+click several files → right-click → "Merge N Notes" to combine them with `---` separators
 - **File recovery**: automatic snapshots (up to 50 per file) with one-click restore
+- **Version history**: a side panel with a note's saves and Git commits, what has changed since each, and restore (desktop)
 - **Slide presentations**: present markdown as slides (split by `---`), with speaker notes
 - **PDF export**: export notes to PDF (desktop)
 - **.zip export**: pack a note with the files it embeds, a folder or the whole vault (desktop)

@@ -262,6 +262,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | Add Property to the Open Note | Add a property in the properties editor above the note |
 | Toggle All Properties | Show or hide the panel that lists every property in the vault |
 | Toggle Note Properties | Show or hide the open note's properties in a side panel (since 3.3.0) |
+| Toggle Version History | Show or hide the open note's earlier versions in a side panel (since 4.8.0) |
 | Manage Workspace Layouts | Save, load, rename and delete workspace layouts |
 | Save Workspace Layout | Save what is on screen over the current layout, or open the layouts window when there is none |
 | Create New Base | Create a `.base` file that lists the notes of the vault |

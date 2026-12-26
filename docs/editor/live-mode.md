@@ -173,6 +173,19 @@ The YAML block at the top of a note is not rendered as Markdown. Its values are 
 
 A fenced code block with the language `query` is replaced by the results of that search. Put the cursor inside the block to see and edit the query. See [Search Results in a Note](../features/search.md#search-results-in-a-note).
 
+## Moving Blocks
+
+In the desktop app you can drag the parts of a note into another order (since 4.8.0). Move the pointer over a paragraph, a heading, a list item, a table, a code block, a callout or any other block, and a handle of six dots appears in the margin beside it. Drag the handle: a line shows where the block will go, and it moves there when you let go. `Escape` stops the drag, and `Ctrl+Z` takes a move back.
+
+- **A list item takes everything under it along.** Dropped in another list, it gets that list's bullet or number, and numbered lists count on. A task keeps its box.
+- **Move the pointer left or right** while you drag a list item to choose how deep it goes: under the item above, or a level further out.
+- **To move several blocks together**, select them and drag the handle of one of them. They stay selected, so you can move them on. A click on a handle selects its block, and `Shift`+click selects everything up to it.
+- **A folded heading or item** moves with all that is folded into it, and stays folded.
+- **Near the top or bottom edge** the note scrolls while you drag.
+- The properties at the top of a note stay where they are.
+
+In a [right-to-left note](./text-direction.md) the handles are on the right. If you do not want them, switch off **Drag handles beside blocks** in Settings > Editor. Source mode and view mode have none.
+
 ## Cursor Behavior
 
 The cursor line always displays raw Markdown. This is a deliberate design choice:

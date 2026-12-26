@@ -105,7 +105,7 @@ With the setting on:
 - **A folder with a note has its name underlined.** While its note is open, the folder is marked as the open one.
 - **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
 - **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
-- **Right-click a folder** to open its note, delete it, or make one when it has none.
+- **Right-click a folder** to open its note, delete it, or make one when it has none. **Open Note** at the top of the menu is the same as for a file: in a new tab, in the current tab, to the side, or its place in the file manager (since 4.8.0; up to 4.7.0 it could only be opened one way).
 - **A middle click on the folder** opens its note in a new tab, whatever **Open notes in** says (since 4.4.0).
 
 Two more settings appear once it is on:

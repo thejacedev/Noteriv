@@ -89,7 +89,7 @@ Automatic local snapshots are saved before every write, up to 50 per file. A rec
 
 ### [Note History](./note-history.md)
 
-Git-based version history for individual files. View a commit timeline, read the content at any past commit, and diff between versions. Requires your vault to be a Git repository with sync enabled.
+The earlier versions of a note. The Version history side panel lists its saves and its Git commits, shows what has changed since any of them, and restores one (since 4.8.0). The Note History window has a commit timeline for vaults that are Git repositories.
 
 ## Restructuring
 

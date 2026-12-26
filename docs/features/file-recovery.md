@@ -43,6 +43,8 @@ Noteriv keeps up to **50 snapshots per file**. When a new snapshot would exceed 
 
 Noteriv can also clean up snapshots older than a configurable number of days (default: 30). This runs periodically and removes stale snapshots across all files in the vault.
 
+Since 4.8.0 the [Version history panel](./note-history.md#version-history-panel) lists the same versions beside the note, together with its Git commits.
+
 ## Recovery Screen
 
 The file recovery screen lets you browse, preview, and restore snapshots for the currently open file.
