@@ -100,6 +100,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Command | Shortcut |
 |---|---|
 | Quick Open | `Ctrl+P` |
+| Recent Notes | `Ctrl+J` |
 | Command Palette | `Ctrl+Shift+P` |
 | Next Tab | `Ctrl+Tab` |
 | Previous Tab | `Ctrl+Shift+Tab` |
@@ -133,6 +134,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Toggle Tag Pane | -- |
 | Toggle Bookmarks Pane | -- |
 | Toggle Calendar | -- |
+| Toggle AI Chat | -- |
 | Toggle Focus Mode | `Ctrl+Shift+D` |
 | Note History | -- |
 | Toggle Lint Warnings | `Ctrl+Shift+L` |
@@ -145,6 +147,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Unfold All Headings and Lists | -- |
 | Toggle All Properties | -- |
 | Toggle Note Properties | -- |
+| Toggle Version History | -- |
 | Manage Workspace Layouts | -- |
 | Save Workspace Layout | -- |
 | Open the Note in a New Window | -- |
@@ -174,6 +177,8 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Italic | `Ctrl+I` |
 | Inline Code | `` Ctrl+` `` |
 | Strikethrough | -- |
+| Underline | -- |
+| Spoiler | -- |
 | Insert Link | `Ctrl+K` |
 | Insert Image | -- |
 | Horizontal Rule | -- |

@@ -62,7 +62,7 @@ Then use `node /path/to/Noteriv/mcp/index.js` as the command instead of `npx not
 ## Works like the app
 
 - **Trash.** Deleted notes and folders go to the vault's `.trash` folder, the same trash as the app's: restore them with `restore_from_trash` or from the app's Trash, and the app empties it after 30 days.
-- **Your settings.** The server reads the app's settings (never writes them): the daily notes folder and template, where new notes go, the unique note format, folder and template, excluded files, "Fill in created and modified" and "Keep note bookmarks in the notes". Without the app's settings file the app's defaults apply.
+- **Your settings.** The server reads the app's settings (never writes them): the daily notes folder and template, where new notes go, the unique note format, and the vault's own folder and template for them, excluded files, "Fill in created and modified" and "Keep note bookmarks in the notes". Without the app's settings file the app's defaults apply.
 - **Created and modified.** With "Fill in created and modified" on, a note the server makes gets `created` and `modified`, and a note it changes gets `modified`, as in the app.
 - **Line endings.** A note with Windows line endings keeps them.
 - **Inside the vault.** Every path stays inside the vault: `../` and paths into `.git`, `.noteriv` and `.trash` are refused.

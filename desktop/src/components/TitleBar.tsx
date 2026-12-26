@@ -51,7 +51,7 @@ interface TitleBarProps {
   /** Leave the tab bar out (issue 89: hidden while fewer than two tabs are open). */
   hideTabBar?: boolean;
   /** The side panels' buttons, when they are here and not in the ribbon. The view modes are then in the middle (issue 115). */
-  panels?: Record<PanelWithButton, PanelToggle> | null;
+  panels?: Partial<Record<PanelWithButton, PanelToggle>> | null;
 }
 
 export default function TitleBar({
@@ -278,9 +278,10 @@ export default function TitleBar({
 
           {panels && (
             <>
-              {PANELS_WITH_BUTTON.map((panel) => (
-                <PanelButton key={panel} panel={panel} place="titlebar" {...panels[panel]} />
-              ))}
+              {PANELS_WITH_BUTTON.map((panel) => {
+                const toggle = panels[panel];
+                return toggle && <PanelButton key={panel} panel={panel} place="titlebar" {...toggle} />;
+              })}
               <div className="titlebar-divider" />
             </>
           )}

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { generatePublishHTML } from "@/lib/publish";
 import { mediaForPrint } from "@/lib/markdown-to-html";
 import { systemPlays } from "@/components/markdown/renderers/media-player";
+import { withoutProperties } from "@/lib/properties";
 import { noteTitleOf } from "@/lib/file-path";
 
 interface PublishPreviewProps {
@@ -56,7 +57,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
         const noteContent = await window.electronAPI.readFile(fp);
         if (noteContent) {
           const name = noteTitleOf(fp);
-          combined += `\n\n---\n\n# ${name}\n\n${noteContent}`;
+          combined += `\n\n---\n\n# ${name}\n\n${withoutProperties(noteContent)}`;
         }
       }
       setMergedContent(combined);

@@ -37,6 +37,8 @@ interface GitLogEntry {
   author: string;
   date: string;
   message: string;
+  /** Of a file's log only: Git's name for the file as it was in the commit. */
+  blob?: string;
 }
 
 interface GitHubUser {
@@ -81,6 +83,26 @@ interface SelfHostInfo {
 interface SelfHostRevision {
   revision: number;
   created: number;
+}
+
+/** Where an AI provider's key is kept: "session" is in memory only. */
+type AiKeyState = "saved" | "session" | "none" | "locked";
+
+interface AiQuestion {
+  id: string;
+  provider: string;
+  /** Cloudflare's account ID. The others take none. */
+  account: string;
+  model: string;
+  messages: { role: "system" | "user" | "assistant"; content: string }[];
+}
+
+interface AiAnswer {
+  text: string;
+  stopped: boolean;
+  cutOff: boolean;
+  /** What went wrong after a part of the answer had come. */
+  error: string | null;
 }
 
 interface ElectronAPI {
@@ -172,6 +194,8 @@ interface ElectronAPI {
   importNotes: (args: import("@/lib/importers").ImportRequest) => Promise<import("@/lib/importers").ImportOutcome>;
   /** Every note's frontmatter, tags, links and file details, in listing order. */
   vaultIndex: (dir: string) => Promise<import("@/lib/vault-index").RawNoteMeta[]>;
+  /** The start of every HTML file in the vault, up to the end of its head. */
+  htmlHeads?: (dir: string) => Promise<{ filePath: string; head: string }[]>;
   createFile: (filePath: string) => Promise<boolean>;
   deleteFile: (filePath: string) => Promise<boolean>;
   deleteDir: (dirPath: string) => Promise<boolean>;
@@ -245,7 +269,7 @@ interface ElectronAPI {
   gitLog: (dir: string, count?: number) => Promise<GitLogEntry[]>;
   gitClone: (url: string, dir: string, vaultId?: string) => Promise<boolean>;
   gitFileLog: (dir: string, filePath: string) => Promise<GitLogEntry[]>;
-  gitShowFile: (dir: string, filePath: string, hash: string) => Promise<string | null>;
+  gitShowFile: (dir: string, filePath: string, hash: string, blob?: string) => Promise<string | null>;
 
   // Settings
   loadSettings: () => Promise<Record<string, any>>;
@@ -259,6 +283,14 @@ interface ElectronAPI {
 
   // Shell
   openExternal: (url: string) => Promise<void>;
+  // The AI chat (issue 132). A key can be saved and forgotten, never read.
+  aiKeyState?: (provider: string) => Promise<AiKeyState>;
+  aiSaveKey?: (provider: string, key: string) => Promise<AiKeyState>;
+  aiForgetKey?: (provider: string) => Promise<void>;
+  aiModels?: (provider: string, account: string) => Promise<{ id: string; name: string | null }[]>;
+  /** Asks a question. `onText` gets the answer's pieces as they come; what is returned has all of it. */
+  aiChat?: (question: AiQuestion, onText: (text: string) => void) => Promise<AiAnswer>;
+  aiStop?: (id: string) => Promise<void>;
   openPath: (filePath: string) => Promise<string>;
   /** Show a file or folder in the system's file manager, selected in its folder. */
   revealPath: (path: string) => Promise<void>;

@@ -136,7 +136,7 @@ This order (pull first) ensures that remote changes are downloaded before local 
 
 When a Git remote is configured, the mobile app runs a full sync cycle 5 seconds after the last one ended. The auto-sync timer starts when you open a vault and stops when you leave the vault or close the app.
 
-To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens, and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
+To sync less often, tap **Auto-sync** in **Settings > Git Sync** and pick every 30 seconds, every minute, every 5 or 15 minutes, or every hour. The time counts from the end of the last sync, one you start with **Sync Now** included. It is checked every 5 seconds, so a sync may start up to 5 seconds sooner. Changes made on the phone go up with the next sync, so a longer time means they reach the remote later. **Off** stops the automatic syncs: the vault is still pulled when it opens (after the sync of another vault, if one is still running), and synced when you tap **Sync Now**. The choice is the same for every vault, and is kept when the app is closed.
 
 The sync is non-blocking -- it runs in the background while you continue editing. If a sync cycle fails (network error, token expired), it does not interrupt your workflow, and the next cycle will retry.
 
@@ -190,8 +190,6 @@ Git names the content of every file by its SHA, and the tree lists that SHA for 
 The SHA kept is the one the server gave with the text the phone downloaded or uploaded, so a note that changed on the remote between the tree and the download is downloaded again on the next sync. GitLab does not give one for what the phone uploads, so the next sync downloads such a note once more. A state saved by a version of the app that did not keep SHAs has none, and the first sync after the update downloads every note once.
 
 Before the app kept them, every sync downloaded every note twice, once to pull it and once to see whether push had anything to send. With a few hundred notes a sync took minutes on a phone, and as the next one starts 5 seconds after, the app seemed to be syncing all the time.
-
-On GitHub, push also keeps the SHAs of the last tree in memory until the app restarts, to tell an update from a new file.
 
 ## Base64 Encoding
 

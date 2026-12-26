@@ -47,15 +47,38 @@ A highlight can have a color, written as Obsidian writes it: a color emoji right
 | `==🟢text==` | Green |
 | `==🔵text==` | Blue |
 | `==🟣text==` | Purple |
+| `==🟤text==` | Brown (since 4.8.0) |
+| `==⚫text==` | Black (since 4.8.0) |
+| `==⚪text==` | White (since 4.8.0) |
 
-The emoji stays in the note, so the color carries over to Obsidian and back, but it is not shown where the highlight is drawn. A highlight without one keeps the theme's color. The six colors are your theme's own red, orange, yellow, green, blue and purple.
+The emoji stays in the note, so the color carries over to Obsidian and back, but it is not shown where the highlight is drawn. A highlight without one keeps the theme's color. The first six colors are your theme's own red, orange, yellow, green, blue and purple. Brown, black and white look the same in every theme. Black and white have a thin outline, so that they also show on a page of nearly the same color. Obsidian does not know those three and shows a plain highlight with the emoji in it.
 
 There are four ways to pick a color without typing an emoji:
 
-- Typing `==` that starts a highlight lists the six colors. Pick one with the arrow keys and `Enter`, or keep typing to skip it.
+- Typing `==` that starts a highlight lists the colors. Pick one with the arrow keys and `Enter`, or keep typing to skip it.
 - With the cursor in a highlight, a round swatch in its color appears before it. Click the swatch to change the color, go back to the theme's color, or remove the highlight.
 - The **Highlight** button on the [formatting toolbar](./formatting-toolbar) and **Highlight…** in the editor's right-click menu open the same colors for the selection, or for the highlight the cursor is in.
 - The **Highlight Color** command opens them at the cursor. The **Highlight** command turns a highlight on or off. Neither has a shortcut until you set one in **Settings > Shortcuts**.
+
+### Spoilers
+
+A spoiler hides text until you ask for it: `||hidden text||` is covered, and a click shows it (since 4.8.0). It is not part of Markdown, so it is off until you switch on **Spoilers** in Settings > Editor.
+
+- A click on a covered spoiler only uncovers it. A link in it is not opened, and the cursor stays where it is. After that it is text like any other.
+- It is covered again when you open the note again, and when the cursor has been in its line.
+- Both marks stand on one line, with no space just inside them, so `a || b || c` stays as it is. In code and math the bars mean nothing.
+- In a table, write each bar with a backslash: `\|\|hidden\|\|`.
+- On a published page a click shows the text for as long as you do not click somewhere else. In a PDF it is printed as ordinary text on gray, because paper cannot be clicked.
+
+A spoiler only covers the text on screen. It is in the file as you wrote it, and search, the outline and other apps show it.
+
+### Underline
+
+`++underlined text++` is underlined (since 4.8.0). This is not part of Markdown either: switch on **Underline** in Settings > Editor. With it on or off, `<u>text</u>` is underlined in live and view mode, but not on a published page or in a PDF. `++text++` is.
+
+There is no space just inside the marks, and a `++` right behind a Latin letter or a digit starts nothing, so `C++` and `i++` stay as they are.
+
+The **Spoiler** and **Underline** commands put the marks around the selected text, or take them away again. They have no shortcut until you set one in **Settings > Shortcuts**. While the Underline setting is off, that command writes `<u>`.
 
 ### Inline Code
 
@@ -72,6 +95,8 @@ Inline math (`$...$`) and display math (`$$...$$`) are rendered using KaTeX. Inl
 ### Images
 
 Image syntax (`![alt](url)`) is replaced with the actual image, rendered inline in the document. The image is sized to fit the editor width with a maximum height constraint so that a single large image does not push the rest of your content out of view. When you place your cursor on the image line, the raw syntax is revealed for editing the alt text or URL.
+
+A picture can also be a link: `[![alt](picture.png)](https://example.com)` shows the picture, and a click on it opens the address (since 4.8.0). Up to 4.7.0 the brackets and the address showed around the picture.
 
 #### Pasting and Dropping Images
 
@@ -148,7 +173,7 @@ Lines containing only `---`, `***`, or `___` are rendered as a horizontal divide
 
 ### Tables
 
-Markdown tables are rendered with aligned columns, borders, and header styling. The table remains editable -- placing your cursor on any cell reveals the raw pipe-delimited syntax for that row.
+Markdown tables are rendered with aligned columns, borders, and header styling. The table remains editable -- placing your cursor on any cell reveals the raw pipe-delimited syntax for that row. Links, footnotes, bold text and other formatting are drawn inside the cells (since 4.7.0).
 
 ### Footnotes
 
@@ -167,6 +192,20 @@ The YAML block at the top of a note is not rendered as Markdown. Its values are 
 ### Search Results
 
 A fenced code block with the language `query` is replaced by the results of that search. Put the cursor inside the block to see and edit the query. See [Search Results in a Note](../features/search.md#search-results-in-a-note).
+
+## Moving Blocks
+
+In the desktop app you can drag the parts of a note into another order (since 4.8.0). Move the pointer over a paragraph, a heading, a list item, a table, a code block, a callout or any other block, and a handle of six dots appears in the margin beside it. Drag the handle: a line shows where the block will go, and it moves there when you let go. `Escape` stops the drag, and `Ctrl+Z` takes a move back.
+
+- **A list item takes everything under it along.** Dropped in another list, it gets that list's bullet or number, and numbered lists count on. A task keeps its box.
+- **Move the pointer left or right** while you drag a list item to choose how deep it goes: under the item above, or a level further out.
+- **To move several blocks together**, select them and drag the handle of one of them. They stay selected, so you can move them on. A click on a handle selects its block, and `Shift`+click selects everything up to it.
+- **A folded heading or item** moves with all that is folded into it, and stays folded.
+- **Near the top or bottom edge** the note scrolls while you drag.
+- The properties at the top of a note stay where they are.
+- A code block without its closing fence runs to the end of the note. It stays where it is, and nothing can be dropped below it, because that would make it part of the code.
+
+In a [right-to-left note](./text-direction.md) the handles are on the right. If you do not want them, switch off **Drag handles beside blocks** in Settings > Editor. Source mode and view mode have none.
 
 ## Cursor Behavior
 

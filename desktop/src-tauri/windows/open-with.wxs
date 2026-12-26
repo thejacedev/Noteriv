@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What open-with.nsh does for the setup program, for the MSI. HKLM, because
+     Tauri's MSI is always installed for the machine. The program is named by
+     its folder: [#Path], the file's own id, lies in another component, and the
+     check the MSI gets when it is built refuses that (ICE69). -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="NoterivOpenWith" Guid="2A841869-B50C-48CF-A535-40E534AFF668">
+        <RegistryValue Root="HKLM" Key="Software\Classes\Noteriv.Markdown" Type="string" Value="Markdown file" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Noteriv.Markdown\DefaultIcon" Type="string" Value="&quot;[INSTALLDIR]noteriv.exe&quot;,0" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Noteriv.Markdown\shell\open\command" Type="string" Value="&quot;[INSTALLDIR]noteriv.exe&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.md\OpenWithProgids" Name="Noteriv.Markdown" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\.markdown\OpenWithProgids" Name="Noteriv.Markdown" Type="string" Value="" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\Noteriv" Type="string" Value="Open with Noteriv" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\Noteriv" Name="Icon" Type="string" Value="&quot;[INSTALLDIR]noteriv.exe&quot;,0" />
+        <RegistryValue Root="HKLM" Key="Software\Classes\Directory\shell\Noteriv\command" Type="string" Value="&quot;[INSTALLDIR]noteriv.exe&quot; &quot;%1&quot;" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

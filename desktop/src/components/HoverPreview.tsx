@@ -165,7 +165,7 @@ export default function HoverPreview({
         {loading ? (
           <div className="hp-loading">Loading...</div>
         ) : preview ? (
-          <pre className="hp-preview-text">{preview}</pre>
+          <pre className="hp-preview-text" dir="auto">{preview}</pre>
         ) : (
           <div className="hp-not-found">
             {filePath ? "Could not load content" : "Note not found"}

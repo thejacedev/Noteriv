@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { writeClipboard } from "@/lib/editor-clipboard";
 import { childPath } from "@/lib/file-path";
 import { linkNumber, preparePage, type PageLink } from "@/lib/html-page";
+import { applyTheme, readColor, type ThemeColors } from "@/lib/html-theme";
 import { vaultRelative } from "@/lib/vault-links";
 
 interface HtmlViewProps {
@@ -12,6 +13,8 @@ interface HtmlViewProps {
   vaultPath: string;
   onOpenFile: (filePath: string) => void;
   onOpenWeb: (url: string) => void;
+  /** Show the page in the colors of the app's theme (issue 142). */
+  matchTheme?: boolean;
 }
 
 const PICTURE_TYPES: Record<string, string> = {
@@ -22,8 +25,23 @@ const PICTURE_TYPES: Record<string, string> = {
 /** How often the frame is asked whether a link in it was clicked. */
 const LINK_CHECK_MS = 120;
 
+/** The app's colors as they are now, whatever a theme writes them as. */
+function currentTheme(): ThemeColors | null {
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  document.body.append(probe);
+  const read = (name: string) => {
+    probe.style.color = "";
+    probe.style.color = `var(${name})`;
+    return readColor(getComputedStyle(probe).color);
+  };
+  const [background, text, accent] = ["--bg-primary", "--text-primary", "--accent"].map(read);
+  probe.remove();
+  return background && text && accent ? { background, text, accent } : null;
+}
+
 /** An HTML file as a page, for reading (issue 119). Its scripts do not run. */
-export default function HtmlView({ content, filePath, vaultPath, onOpenFile, onOpenWeb }: HtmlViewProps) {
+export default function HtmlView({ content, filePath, vaultPath, onOpenFile, onOpenWeb, matchTheme = false }: HtmlViewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [page, setPage] = useState<{ address: string; links: PageLink[]; filePath: string } | null>(null);
@@ -33,6 +51,8 @@ export default function HtmlView({ content, filePath, vaultPath, onOpenFile, onO
   const placeRef = useRef<{ filePath: string; x: number; y: number } | null>(null);
   // The address the frame has finished loading.
   const loadedRef = useRef<string | null>(null);
+  /** The address of the page that is in the theme's colors: until then it is not shown in its own. */
+  const [themed, setThemed] = useState<string | null>(null);
   const opened = useRef({ onOpenFile, onOpenWeb });
   useEffect(() => { opened.current = { onOpenFile, onOpenWeb }; });
 
@@ -59,6 +79,52 @@ export default function HtmlView({ content, filePath, vaultPath, onOpenFile, onO
       if (address) URL.revokeObjectURL(address);
     };
   }, [content, filePath, vaultPath]);
+
+  // The theme's colors, as soon as the page can be read, once more when its
+  // pictures and styles from the web have arrived, and whenever the theme changes.
+  useEffect(() => {
+    if (!page || !matchTheme) return;
+    let undo: (() => void) | null = null;
+    let colors = "";
+    let frame = 0;
+    let stopped = false;
+    const apply = (again: boolean) => {
+      const doc = frameRef.current?.contentDocument;
+      if (stopped || !doc) return;
+      setThemed(page.address);
+      const theme = currentTheme();
+      if (!theme) return;
+      const now = JSON.stringify(theme);
+      if (!again && now === colors) return;
+      colors = now;
+      undo?.();
+      undo = null;
+      try {
+        undo = applyTheme(doc, theme);
+      } catch (error) {
+        console.error("This page could not be shown in the theme's colors", error);
+      }
+    };
+    const wait = () => {
+      const doc = frameRef.current?.contentDocument;
+      if (doc?.URL.startsWith(page.address) && doc.readyState !== "loading" && doc.body) {
+        apply(true);
+        if (doc.readyState !== "complete") doc.defaultView?.addEventListener("load", () => apply(true), { once: true });
+      } else {
+        frame = requestAnimationFrame(wait);
+      }
+    };
+    wait();
+    const watch = new MutationObserver(() => { if (undo) apply(false); });
+    watch.observe(document.documentElement, { attributes: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      undo?.();
+      setThemed(null);
+    };
+  }, [page, matchTheme]);
 
   // A click on a link takes the frame to the link's number: see lib/html-page.
   useEffect(() => {
@@ -163,7 +229,11 @@ export default function HtmlView({ content, filePath, vaultPath, onOpenFile, onO
           referrerPolicy="no-referrer"
           tabIndex={-1}
           onLoad={handleLoad}
-          style={dragging ? { pointerEvents: "none" } : undefined}
+          className={matchTheme ? "html-view-themed" : undefined}
+          style={{
+            pointerEvents: dragging ? "none" : undefined,
+            visibility: matchTheme && themed !== page.address ? "hidden" : undefined,
+          }}
         />
       )}
       {/* The frame would keep the window's own edge from being dragged. */}

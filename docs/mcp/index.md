@@ -9,6 +9,8 @@ Noteriv includes an MCP (Model Context Protocol) server that gives AI assistants
 
 The MCP server is published on npm as [`noteriv-mcp`](https://www.npmjs.com/package/noteriv-mcp) and can be run with a single command. It auto-discovers your vaults from the Noteriv desktop app's configuration, so there is no manual setup required in most cases.
 
+To chat with a model inside Noteriv instead, without giving it access to your vault, see [AI Chat](../features/ai-chat.md).
+
 ## What is MCP?
 
 The Model Context Protocol is an open standard created by Anthropic for connecting AI assistants to external data sources and tools. Instead of copying and pasting notes into a chat window, MCP lets an AI assistant read your notes, search your vault, create new notes, and manage your knowledge base programmatically.

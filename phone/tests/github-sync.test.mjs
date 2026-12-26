@@ -433,3 +433,28 @@ test('a tree GitHub gives cut short is an error, and no note is taken for delete
   assert.equal(await FS.readFile(uri('One.md')), 'one');
   assert.equal(await FS.readFile(uri('Two.md')), 'two');
 });
+
+test('a note made again on the phone after it was deleted on GitHub is uploaded', async () => {
+  github.commit(REPO, 'Today.md', 'as it was', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Today.md');
+  await sync();
+  assert.equal(await FS.readFile(uri('Today.md')), null);
+  FS.writeFile(uri('Today.md'), 'made again');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.equal(github.file(REPO, 'Today.md'), 'made again');
+});
+
+test('an answer whose text stops coming halfway is given up as well, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  let stop = true;
+  globalThis.fetch = (input, options) => {
+    if (!stop || !String(input).includes('/git/trees/')) return github.fetch(input, options);
+    stop = false;
+    // Expo's fetch hands over the answer once its headers are in; the text comes after, and here never ends.
+    return Promise.resolve(new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"tree":[')) }), { status: 200 }));
+  };
+  assert.equal((await sync()).errors[0], 'Pull failed: The server did not answer in time.');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+});

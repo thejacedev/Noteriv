@@ -2,8 +2,9 @@
  * A time limit for the requests Git sync makes. React Native's fetch has none
  * of its own, and a connection that stops answering, as a phone's can when it
  * moves between networks, would hold that sync forever, and with it every
- * sync waiting for its turn. React Native's fetch hands over an answer once
- * all of it has come, so the limit covers the whole answer.
+ * sync waiting for its turn. The limit covers the whole answer: the app's
+ * fetch, which is Expo's, hands one over as soon as its headers are in, and
+ * a connection can stop answering in the middle of the text too.
  */
 
 export const REQUESTS = {
@@ -25,7 +26,20 @@ export function inTime<T>(request: (signal: AbortSignal) => Promise<T>): Promise
   return Promise.race([request(controller.signal), late]).finally(() => clearTimeout(timer));
 }
 
-/** fetch, given up after REQUESTS.timeout. */
-export function fetchInTime(url: string, options: RequestInit = {}): Promise<Response> {
-  return inTime((signal) => fetch(url, { ...options, signal }));
+/** An answer all of which has come: what sync reads of a Response. */
+export type Answer = Pick<Response, 'ok' | 'status' | 'headers' | 'text' | 'json'>;
+
+/** fetch and the text of its answer, given up after REQUESTS.timeout. */
+export function fetchInTime(url: string, options: RequestInit = {}): Promise<Answer> {
+  return inTime(async (signal) => {
+    const response = await fetch(url, { ...options, signal });
+    const text = await response.text();
+    return {
+      ok: response.ok,
+      status: response.status,
+      headers: response.headers,
+      text: async () => text,
+      json: async () => JSON.parse(text),
+    };
+  });
 }
