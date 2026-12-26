@@ -253,6 +253,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [workspace, vault]);
 
+  /**
+   * Show what a Git sync changed. Pulled changes include notes deleted on
+   * the remote; refresh so the list doesn't keep offering a note that no
+   * longer exists. A newer version of the open note has to reach the editor
+   * too, or the next edit would write the old text back over it. Notes that
+   * got the dates of their commits move in the date orders.
+   */
+  const showGitChanges = useCallback(async (result: GitSync.SyncResult, vaultPath: string | null | undefined) => {
+    if (result.pulled > 0 && vaultPath) await takeOpenNoteFromDisk(vaultPath);
+    if (result.pulled > 0 || result.dated) refreshFiles();
+  }, [takeOpenNoteFromDisk, refreshFiles]);
+
   // Auto-pull from the configured forge when vault opens.
   useEffect(() => {
     if (!vault?.gitRemote || vault.selfHost || hasPulledOnOpen.current) return;
@@ -267,17 +279,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         console.log('[Noteriv] Auto-pulling from remote...');
         const result = await GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider);
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
-        if (result.pulled > 0) {
-          await takeOpenNoteFromDisk(vault.path);
-          refreshFiles();
-        }
+        await showGitChanges(result, vault.path);
       } catch (err) {
         console.warn('[Noteriv] Auto-pull failed:', err);
       } finally {
         syncInFlight.current = false;
       }
     })();
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, takeOpenNoteFromDisk, refreshFiles]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, showGitChanges]);
 
   // Auto-sync every 5 seconds (pull + push if changes)
   useEffect(() => {
@@ -301,14 +310,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (result.errors.length > 0) {
           console.warn('[Noteriv] Sync errors:', result.errors);
         }
-        // Pulled changes include notes deleted on the remote; refresh so the
-        // list doesn't keep offering a note that no longer exists. A newer
-        // version of the open note has to reach the editor too, or the next
-        // edit would write the old text back over it.
-        if (result.pulled > 0) {
-          await takeOpenNoteFromDisk(vault.path);
-          refreshFiles();
-        }
+        await showGitChanges(result, vault.path);
       } catch {
       } finally {
         syncInFlight.current = false;
@@ -321,7 +323,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         autoSyncTimer.current = null;
       }
     };
-  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, takeOpenNoteFromDisk, refreshFiles]);
+  }, [vault?.id, vault?.gitRemote, vault?.gitBranch, vault?.gitProvider, vault?.path, vault?.selfHost, flushFile, showGitChanges]);
 
   /**
    * A Git sync that a screen asks for. It takes its turn like every other
@@ -342,16 +344,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Sync compares what is on disk, so the open note's latest text goes there first.
       flushFile();
       const result = await work();
-      const path = vaultPathRef.current;
-      if (result.pulled > 0 && path) {
-        await takeOpenNoteFromDisk(path);
-        refreshFiles();
-      }
+      await showGitChanges(result, vaultPathRef.current);
       return result;
     } finally {
       syncInFlight.current = false;
     }
-  }, [flushFile, takeOpenNoteFromDisk, refreshFiles]);
+  }, [flushFile, showGitChanges]);
 
   /**
    * One WebDAV sync of a vault. Only one sync of any kind runs at a time:

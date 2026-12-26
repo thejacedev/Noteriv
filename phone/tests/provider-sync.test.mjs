@@ -7,6 +7,7 @@ import { vaultFileUri } from '@/lib/sync-state';
 import { fakeGitea } from './fake-gitea.mjs';
 import { fakeGitLab } from './fake-gitlab.mjs';
 import * as FS from './fakes/file-system.mjs';
+import { device } from './fakes/file-times-native.mjs';
 
 const VAULT = 'file:///data/vaults/Notes/';
 const PROJECT = 'me/notes';
@@ -365,4 +366,182 @@ test('Gitea: a missing branch or repository is an error, never "no files"', asyn
   const gone = await syncGitea();
   assert.match(gone.errors[0], /repository not found \(404\)/);
   assert.deepEqual(notes(), synced);
+});
+
+// The times of notes a pull writes, from Gitea's commits (lib/commit-times.ts).
+
+const modifiedOf = (path) => FS.readFileEntry(vaultFileUri(VAULT, path)).modifiedAt;
+const accessedOf = (path) => FS.accessTimeOf(decodeURI(vaultFileUri(VAULT, path)).replace(/^file:\/\//, ''));
+
+test('Gitea: notes a pull writes get the date of their last commit as modified and of their first as made', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00+02:00');
+  server.commit(PROJECT, 'Ideas/Edited.md', 'draft\n', '2025-02-01T09:00:00Z');
+  server.commit(PROJECT, 'Ideas/Edited.md', 'final\n', '2025-03-05T10:30:00Z');
+  // More commits than three pages of 50 hold: the first is on the fourth.
+  for (let day = 1; day <= 160; day++) {
+    server.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+
+  assert.deepEqual(await syncGitea(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(modifiedOf('Ideas/Edited.md'), Date.parse('2025-03-05T10:30:00Z'));
+  assert.equal(accessedOf('Ideas/Edited.md'), Date.parse('2025-02-01T09:00:00Z'));
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 160));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+
+  // A note changed elsewhere gets the date of the change; the others keep theirs.
+  server.commit(PROJECT, 'Old.md', 'old, changed\n', '2025-06-01T00:00:00Z');
+  const edited = [modifiedOf('Ideas/Edited.md'), accessedOf('Ideas/Edited.md')];
+  assert.deepEqual(await syncGitea(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-06-01T00:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.deepEqual([modifiedOf('Ideas/Edited.md'), accessedOf('Ideas/Edited.md')], edited);
+});
+
+test('Gitea: on a phone that cannot set file times, as an iPhone, notes keep the time they were written', async () => {
+  device.hasModule = false;
+  try {
+    const { server, sync: syncGitea } = gitea();
+    server.repo(PROJECT, {});
+    server.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00Z');
+    await syncGitea();
+    assert.ok(modifiedOf('Old.md') > Date.parse('2025-01-10T08:00:00Z'));
+  } finally {
+    device.hasModule = true;
+  }
+});
+
+test('Gitea: notes synced before the app dated them get their dates on the next sync, once', async () => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Downloaded.md', 'from elsewhere\n', '2025-01-10T08:00:00Z');
+  device.hasModule = false;
+  try {
+    await syncGitea();
+  } finally {
+    device.hasModule = true;
+  }
+  assert.ok(modifiedOf('Downloaded.md') > Date.parse('2025-01-10T08:00:00Z'));
+
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.equal(accessedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+});
+
+test('GitLab: notes a pull writes get the date of their last commit as modified and of their first as made', async () => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Old.md', 'old\n', '2025-01-10T08:00:00.000+02:00');
+  gitlab.commit(PROJECT, 'Ideas/Edited.md', 'draft\n', '2025-02-01T09:00:00.000Z');
+  gitlab.commit(PROJECT, 'Ideas/Edited.md', 'final\n', '2025-03-05T10:30:00.000Z');
+  // More commits than two pages of 100 hold: the first is on the third.
+  for (let day = 1; day <= 250; day++) {
+    gitlab.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+
+  assert.deepEqual(await sync(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(accessedOf('Old.md'), Date.parse('2025-01-10T06:00:00Z'));
+  assert.equal(modifiedOf('Ideas/Edited.md'), Date.parse('2025-03-05T10:30:00Z'));
+  assert.equal(accessedOf('Ideas/Edited.md'), Date.parse('2025-02-01T09:00:00Z'));
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 250));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+  const pages = gitlab.requests.filter((request) => request.includes('/repository/commits') && request.includes('path=Daily.md'));
+  assert.equal(pages.length, 3);
+  assert.equal(gitlab.requests.filter((request) => request.includes('/repository/commits') && request.includes('path=Old.md')).length, 1);
+});
+
+test('GitLab: notes synced before the app dated them get their dates on the next sync, once', async () => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Downloaded.md', 'from elsewhere\n', '2025-01-10T08:00:00.000Z');
+  device.hasModule = false;
+  try {
+    await sync();
+  } finally {
+    device.hasModule = true;
+  }
+  assert.ok(modifiedOf('Downloaded.md') > Date.parse('2025-01-10T08:00:00Z'));
+
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  assert.equal(accessedOf('Downloaded.md'), Date.parse('2025-01-10T08:00:00Z'));
+  const asked = gitlab.requests.length;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(gitlab.requests.filter((request, i) => i >= asked && request.includes('/repository/commits')).length, 0);
+});
+
+/** Let real time pass for the code under test, which waits by Date.now() before it asks again. */
+const later = (t, ms) => {
+  const now = Date.now() + ms;
+  t.mock.method(Date, 'now', () => now);
+};
+
+test('Gitea: a note whose oldest commits do not come waits with all its dates, and gets them on a sync after a while', async (t) => {
+  const { server, sync: syncGitea } = gitea();
+  server.repo(PROJECT, {});
+  server.commit(PROJECT, 'Once.md', 'once\n', '2025-05-05T05:05:00Z');
+  for (let day = 1; day <= 160; day++) {
+    server.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+  // The newest page comes; the one with the oldest commits fails.
+  server.failCommits((url) => url.searchParams.get('page') === '4');
+  const before = Date.parse('2025-12-31T00:00:00Z');
+  assert.deepEqual(await syncGitea(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Once.md'), Date.parse('2025-05-05T05:05:00Z'));
+  assert.ok(modifiedOf('Daily.md') > before);
+  assert.ok(accessedOf('Daily.md') > before);
+
+  // Not asked again straight away, even once the server works.
+  server.failCommits(() => false);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [] });
+  assert.ok(modifiedOf('Daily.md') > before);
+
+  later(t, 16 * 60_000);
+  assert.deepEqual(await syncGitea(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 160));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+});
+
+test('GitLab: a note whose later page of commits does not come waits with all its dates, and gets them on a sync after a while', async (t) => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Once.md', 'once\n', '2025-05-05T05:05:00.000Z');
+  for (let day = 1; day <= 250; day++) {
+    gitlab.commit(PROJECT, 'Daily.md', `day ${day}\n`, new Date(Date.UTC(2024, 0, day)).toISOString());
+  }
+  gitlab.failCommits((url) => url.searchParams.get('page') === '3');
+  const before = Date.parse('2025-12-31T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(modifiedOf('Once.md'), Date.parse('2025-05-05T05:05:00Z'));
+  assert.ok(modifiedOf('Daily.md') > before);
+  assert.ok(accessedOf('Daily.md') > before);
+
+  gitlab.failCommits(() => false);
+  later(t, 16 * 60_000);
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [], dated: 1 });
+  assert.equal(modifiedOf('Daily.md'), Date.UTC(2024, 0, 250));
+  assert.equal(accessedOf('Daily.md'), Date.UTC(2024, 0, 1));
+});
+
+test('GitLab: a file the server keeps failing for is asked about less and less often', async (t) => {
+  gitlab.project(PROJECT, {});
+  gitlab.commit(PROJECT, 'Note.md', 'text\n', '2025-01-01T00:00:00.000Z');
+  gitlab.failCommits(() => true);
+  const asks = () => gitlab.requests.filter((request) => request.includes('/repository/commits')).length;
+  await sync();
+  assert.equal(asks(), 1);
+  // 15 minutes, then 30: a sync at 20 minutes after the second try asks nothing.
+  later(t, 16 * 60_000);
+  await sync();
+  assert.equal(asks(), 2);
+  t.mock.restoreAll();
+  later(t, 16 * 60_000 + 20 * 60_000);
+  await sync();
+  assert.equal(asks(), 2);
+  t.mock.restoreAll();
+  later(t, 16 * 60_000 + 31 * 60_000);
+  await sync();
+  assert.equal(asks(), 3);
 });

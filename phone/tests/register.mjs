@@ -1,11 +1,10 @@
 // Lets `node --test` load the app's TypeScript sources without a bundler or a
 // test framework. "@/..." imports resolve the way the app resolves them, the
 // modules that only exist on a phone (the file system, key-value storage,
-// Expo's fetch, the store of client certificates and file access times) are
-// swapped for stand-ins, and .ts files are compiled
-// with the TypeScript that is already a dev dependency. That covers .tsx
-// too, so a component that needs no phone (context/AppContext.tsx) can be
-// run as it is.
+// Expo's fetch, the store of client certificates and the native file times)
+// are swapped for stand-ins, and .ts files are compiled with the TypeScript
+// that is already a dev dependency. That covers .tsx too, so a component
+// that needs no phone (context/AppContext.tsx) can be run as it is.
 //
 // Needs Node 22.15 or later, for module.registerHooks.
 import { existsSync, readFileSync } from 'node:fs';

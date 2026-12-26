@@ -392,6 +392,37 @@ test('a note saved again with the same text is not sent again', async () => {
   assert.equal(await a.text('Note.md'), 'edit');
 });
 
+test('notes Git sync gave earlier times are not sent again, and what changed on the server still arrives', async () => {
+  // The docs allow Git sync and WebDAV on one vault. Git sync gives the
+  // notes it downloads the dates of their commits (lib/commit-times.ts):
+  // only their times change, which must not look like an edit here.
+  const a = phone('a');
+  const b = phone('b');
+  a.write('Kept.md', 'kept');
+  a.write('Gone.md', 'gone');
+  a.write('Changed.md', 'before');
+  await a.clean();
+  await b.clean();
+
+  for (const rel of ['Kept.md', 'Gone.md', 'Changed.md']) {
+    const when = Date.parse('2025-01-01T00:00:00Z');
+    FS.setTimesOf(decodeURI(a.uri(rel)).replace(/^file:\/\//, ''), { modified: when, accessed: when });
+  }
+  pause();
+  b.remove('Gone.md');
+  b.write('Changed.md', 'after!');
+  await b.clean();
+
+  const puts = server.log.filter((r) => r.method === 'PUT').length;
+  // Downloaded and trashed as if the times had not changed: no upload, no conflict.
+  assert.deepEqual(counts(await a.clean()), [0, 1, 1, 0]);
+  assert.equal(server.log.filter((r) => r.method === 'PUT').length, puts);
+  assert.equal(await a.text('Changed.md'), 'after!');
+  assert.deepEqual(a.trash(), ['Gone.md']);
+  assert.deepEqual(server.tree('Notes'), ['Changed.md', 'Kept.md']);
+  await a.idle();
+});
+
 test('a same-length edit made straight after an upload still reaches other phones', async () => {
   // A server that tells versions apart only by the second and the size.
   server = fakeWebDav({ etags: false });

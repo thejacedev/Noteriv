@@ -21,10 +21,17 @@
 //   - a project with no commits reports empty_repo and answers 404
 //     "Tree Not Found" for its tree, the status it also gives for a branch
 //     that does not exist and that a missing project gives too.
+// The commits of one file are what gitlab.com gave on 2026-12-23: newest
+// first, per_page at a time, with X-Next-Page empty on the last page and no
+// count of them; a path with no commits gives an empty list.
+import { clock } from './fakes/clock.mjs';
+
 export function fakeGitLab(origin = 'https://gitlab.example') {
   const tokens = new Map();
   const projects = new Map();
   const requests = [];
+  /** Requests for commits that fail: a test sets it to pick them out by their URL. */
+  let commitsFail = () => false;
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const insufficient = () => json(403, { error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the access token.', scope: 'api' });
@@ -73,6 +80,16 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
       return json(200, all.slice((page - 1) * perPage, page * perPage));
     }
 
+    if (rest === '/repository/commits') {
+      if (commitsFail(url)) return json(500, { message: '500 Internal Server Error' });
+      const dates = url.searchParams.get('ref_name') === project.branch ? project.history.get(url.searchParams.get('path')) ?? [] : [];
+      const perPage = Number(url.searchParams.get('per_page') ?? 20);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const response = json(200, dates.slice((page - 1) * perPage, page * perPage).map((authored_date) => ({ authored_date })));
+      response.headers.set('X-Next-Page', page * perPage < dates.length ? String(page + 1) : '');
+      return response;
+    }
+
     const file = rest.match(/^\/repository\/files\/([^/]+)(\/raw)?$/);
     if (!file) return json(404, { error: '404 Not Found' });
     const path = decodeURIComponent(file[1]);
@@ -85,6 +102,7 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     if (method === 'POST' && project.files.has(path)) return json(400, { message: 'A file with this name already exists' });
     if (method === 'PUT' && !project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
     project.files.set(path, JSON.parse(options.body).content);
+    project.history.set(path, [new Date(clock.now).toISOString(), ...(project.history.get(path) ?? [])]);
     project.commits++;
     return json(method === 'POST' ? 201 : 200, { file_path: path, branch: 'main' });
   }
@@ -108,12 +126,24 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
      * change that.
      */
     project(path, files, branch = 'main') {
-      const project = { files: new Map(Object.entries(files ?? {})), commits: files ? 1 : 0, branch, protected: true, public: false };
+      const project = { files: new Map(Object.entries(files ?? {})), commits: files ? 1 : 0, branch, protected: true, public: false, history: new Map() };
+      for (const file of project.files.keys()) project.history.set(file, [new Date(clock.now).toISOString()]);
       projects.set(path, project);
       return project;
     },
+    /** A commit that writes a file, authored at a time given as an ISO date. */
+    commit(projectPath, path, content, authoredDate) {
+      const project = projects.get(projectPath);
+      project.files.set(path, content);
+      project.history.set(path, [authoredDate, ...(project.history.get(path) ?? [])]);
+      project.commits++;
+    },
     remove(path) {
       projects.delete(path);
+    },
+    /** Make the requests for commits that `fails(url)` picks out fail with 500. */
+    failCommits(fails) {
+      commitsFail = fails;
     },
     url: (path) => `${origin}/${path}.git`,
   };

@@ -18,8 +18,11 @@
  * it was made, unless its file was replaced since, as when sync downloads it
  * again. Once a session the file's times are looked at again, and a date
  * later than one of them moves back to it: a file cannot be younger than
- * a time it already had. Edits only make a file's times later, so they do
- * not change its date, and a rename in the app takes the date along.
+ * a time it already had. Git sync gives the files it downloads the times of
+ * their commits (lib/commit-times.ts) and has them looked at again then, so
+ * such a note gets the date of its first commit at once. Edits only make a
+ * file's times later, so they do not change its date, and a rename in the
+ * app takes the date along.
  */
 
 import * as FS from '@/lib/file-system';
@@ -42,7 +45,7 @@ function earliest(...values: (number | undefined)[]): number | undefined {
 
 /** The earliest time the device has for a file: its creation, modification or access time. */
 function earliestFileTime(uri: string, entry: { createdAt?: number; modifiedAt?: number }): number | undefined {
-  return earliest(entry.createdAt, entry.modifiedAt, accessTime(displayPath(uri).replace(/^file:\/\//, '')));
+  return earliest(entry.createdAt, entry.modifiedAt, accessTime(uri));
 }
 
 const PROPERTY_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
@@ -164,6 +167,18 @@ export class CreatedDates {
     if (key === null || (this.dates.has(key) && this.checked.has(key))) return false;
     this.checked.add(key);
     return this.see(entry.path, earliestFileTime(entry.path, entry));
+  }
+
+  /**
+   * Look at a file's times again now: sync just gave it earlier ones. A
+   * file the record does not have yet is left for its folder's listing,
+   * which also reads its `created` property. True when its date changed.
+   */
+  recheck(uri: string): boolean {
+    const key = this.key(uri);
+    if (key === null || !this.dates.has(key)) return false;
+    const entry = FS.readFileEntry(uri);
+    return entry !== null && this.see(uri, earliestFileTime(uri, entry));
   }
 
   /** A file or folder renamed in the app: its dates go with it to the new name. */

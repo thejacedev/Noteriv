@@ -12,12 +12,26 @@ import * as FS from '@/lib/file-system';
 
 const STATE_FILE = '.noteriv/sync-state.json';
 
-interface StoredState {
-  remote: string;
+/** What a Git sync of a vault keeps between runs, for one remote and branch. */
+export interface SyncState {
+  /** A hash of the text each note had when local and remote last agreed. */
   files: Record<string, string>;
+  /**
+   * Files waiting for the dates of their commits (lib/commit-times.ts).
+   * Missing when the state was saved by a version of the app that did not
+   * date files, or on a phone that cannot set file times.
+   */
+  waiting?: Record<string, WaitingFile>;
 }
 
-export type SyncBase = Record<string, string>;
+/** A file waiting for the dates of its commits. */
+export interface WaitingFile {
+  /** Its modification time when it went on the list. Null for a note with changes of its own, which keeps that time whatever it is. */
+  modified: number | null;
+  /** How many times the server could not answer for it, and when to ask again. */
+  tries?: number;
+  next?: number;
+}
 
 /** FNV-1a over UTF-16 code units, plus the length. Only used to detect change. */
 export function contentHash(content: string): string {
@@ -33,21 +47,21 @@ function stateKey(remote: string, branch?: string): string {
   return `${remote.trim()}#${branch ?? ''}`;
 }
 
-/** The last-synced hashes for this vault, or none if it last synced elsewhere. */
-export async function loadSyncBase(vaultPath: string, remote: string, branch?: string): Promise<SyncBase> {
-  const raw = await FS.readFile(vaultFileUri(vaultPath, STATE_FILE));
-  if (!raw) return {};
+/** What the last sync of this vault left, or an empty state if it last synced elsewhere. */
+export async function loadSyncState(vaultPath: string, remote: string, branch?: string): Promise<SyncState> {
   try {
-    const state = JSON.parse(raw) as StoredState;
-    return state.remote === stateKey(remote, branch) && state.files ? state.files : {};
+    const saved = JSON.parse((await FS.readFile(vaultFileUri(vaultPath, STATE_FILE))) ?? 'null');
+    if (saved?.remote === stateKey(remote, branch) && saved.files && typeof saved.files === 'object') {
+      return saved.waiting && typeof saved.waiting === 'object' ? { files: saved.files, waiting: saved.waiting } : { files: saved.files };
+    }
   } catch {
-    return {};
+    // A state that cannot be read counts as none.
   }
+  return { files: {} };
 }
 
-export function saveSyncBase(vaultPath: string, remote: string, branch: string | undefined, files: SyncBase): void {
-  const state: StoredState = { remote: stateKey(remote, branch), files };
-  FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify(state));
+export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
+  FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
 }
 
 /**

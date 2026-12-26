@@ -118,6 +118,28 @@ test('a date later than one of the file\'s times moves back to it, once a sessio
   assert.equal(await dateFolder(dates, VAULT, FS.readDir(VAULT, true)), false);
 });
 
+test('a file sync gives earlier times is looked at again at once when sync asks, and one without a date is left for its listing', async () => {
+  FS.writeFile(uri('Cloned.md'), 'one');
+  const dates = await loadCreatedDates(VAULT);
+  await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
+  const downloaded = dates.get(uri('Cloned.md'));
+  // Given the times of its commits, as lib/commit-times.ts does.
+  const firstCommit = downloaded - 86_400_000;
+  FS.setTimesOf('/data/vaults/My Notes/Cloned.md', { modified: firstCommit + 3_600_000, accessed: firstCommit });
+  // Looked at once this session already: a listing alone leaves it.
+  assert.equal(await dateFolder(dates, VAULT, FS.readDir(VAULT, true)), false);
+  assert.equal(dates.recheck(uri('Cloned.md')), true);
+  assert.equal(dates.get(uri('Cloned.md')), firstCommit);
+
+  // A note sync just wrote has no date yet: its listing gives it one, from its property too.
+  FS.writeFile(uri('New.md'), '---\ncreated: 2020-05-01\n---\n');
+  FS.setTimesOf('/data/vaults/My Notes/New.md', { accessed: firstCommit });
+  assert.equal(dates.recheck(uri('New.md')), false);
+  assert.equal(dates.get(uri('New.md')), undefined);
+  await dateFolder(dates, VAULT, FS.readDir(VAULT, true));
+  assert.equal(dates.get(uri('New.md')), new Date(2020, 4, 1).getTime());
+});
+
 test('a created property later than the file\'s own times does not win over them', async () => {
   FS.writeFile(uri('Stamped later.md'), '---\ncreated: 2099-01-01\n---\n');
   const dates = await loadCreatedDates(VAULT);
