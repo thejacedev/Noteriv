@@ -5,7 +5,7 @@ order: 5
 
 # Mobile Sync
 
-For end-to-end encrypted sync with your own Notervv server, see [SelfHost setup](./selfhost-sync.md). You can set up a phone and a computer using the apps’ settings screens. The desktop app has it since 4.3.0; the phone app gets it in its next release.
+For end-to-end encrypted sync with your own Notervv server, see [SelfHost setup](./selfhost-sync.md). You can set up a phone and a computer using the apps’ settings screens. The desktop app has it since 4.3.0 and the phone app since 1.5.0.
 
 The Noteriv mobile app (iOS and Android, built with React Native and Expo) supports vault synchronization with GitHub, GitLab, Gitea, and Forgejo repositories, and with a WebDAV server (since 1.2.0, see [WebDAV Sync](#webdav-sync)). Most of this page is about the Git providers.
 
@@ -153,11 +153,15 @@ The notes list says where the vault stands beside its count of items, with an ic
 
 ## Fresh Clone
 
-The "Fresh Clone" button in sync settings performs a destructive re-download of the entire vault from GitHub:
+The "Fresh Clone" button in sync settings takes every note anew from GitHub, whatever the phone has:
 
-1. **Delete all local files**: Every file and directory in the vault is deleted, except `.noteriv/` (configuration) and `.trash/` (soft-deleted files).
-2. **Download everything**: All files from the remote repository (not just Markdown -- everything) are downloaded and written to the vault directory.
-3. **Date them**: On Android, each file gets the dates of its commits. See [File Dates](#file-dates).
+1. **Download**: Every note in the repository is downloaded and takes the place of the phone's. Changes you have not synced are lost. Pictures and other files are downloaded when the phone does not have them, up to 25 MB each.
+2. **Clear the rest**: Once every note is here, notes that are not on GitHub go to the trash. If one could not be downloaded, they stay.
+3. **Date them**: On Android, each downloaded file gets the dates of its commits. See [File Dates](#file-dates).
+
+Pictures and other files already on the phone stay as they are: Git sync sends only notes, so the phone may have the only copy. If the connection is lost on the way, the notes not downloaded yet keep their text and the next sync goes on as usual.
+
+Up to version 1.4.0 Fresh Clone deleted everything in the vault first, pictures included, and could not download pictures again.
 
 Fresh Clone is useful when:
 
@@ -165,7 +169,7 @@ Fresh Clone is useful when:
 - You want to start fresh on a new device.
 - You accidentally deleted files locally and want to restore from the remote.
 
-This operation is irreversible for local-only files. Any files that exist locally but not on the remote will be permanently deleted. The UI shows a confirmation dialog before proceeding.
+The app asks before it starts.
 
 ## File Dates
 

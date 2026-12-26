@@ -52,6 +52,7 @@ The mobile app includes the following features, each adapted for touch interacti
 | Publish HTML | Export any note as a standalone HTML page using your current theme colors |
 | Note history | View the git commit history of a note and diff any two versions side by side |
 | GitHub sync | Push and pull your vault to a GitHub repository using the GitHub REST API |
+| SelfHost sync | Sync a vault, encrypted on the phone, with your own Notervv SelfHost server (since 1.5.0) |
 | Themes | Choose from 10 built-in themes and community themes, with 8 accent colors, or follow the phone's light and dark setting |
 | Templates | Insert pre-built note templates into new or existing notes |
 | Note composer | Merge multiple notes into one, or split a note at a heading |
@@ -126,6 +127,8 @@ The sync engine handles:
 - **Auto-sync** at the configured interval when the app is in the foreground.
 
 WebDAV sync (since 1.2.0) connects a vault to Nextcloud, ownCloud, a NAS or any other WebDAV server, and can share a remote folder with the desktop app. It is set up under **WebDAV Sync** in Settings: see [Mobile Sync](../sync/mobile-sync.md#webdav-sync). A folder the desktop app encrypted cannot be used on the phone yet.
+
+SelfHost sync (since 1.5.0) connects a vault to your own Notervv server. Files and their names are encrypted on the phone before they are sent. It is set up under **Notervv SelfHost** in Settings: see [Notervv SelfHost](../sync/selfhost-sync.md).
 
 Folder sync (Dropbox/Drive) is a desktop-only feature due to platform limitations.
 

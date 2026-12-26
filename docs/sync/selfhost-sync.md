@@ -7,7 +7,7 @@ order: 7
 
 Connect a desktop vault and a phone through your own Notervv SelfHost server. Each device encrypts the files and their names before uploading them. The server stores encrypted revisions. It can still see sizes, timing, revision numbers and which encrypted objects are reused.
 
-The desktop app has SelfHost since 4.3.0; the phone app gets it in its next release. The server is open source at [thejacedev/notervv-selfhost](https://github.com/thejacedev/notervv-selfhost), with setup steps for Docker Compose and Railway.
+The desktop app has SelfHost since 4.3.0 and the phone app since 1.5.0. The server is open source at [thejacedev/notervv-selfhost](https://github.com/thejacedev/notervv-selfhost), with setup steps for Docker Compose and Railway.
 
 ## Connect your computer
 
