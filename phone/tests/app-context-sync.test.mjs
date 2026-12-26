@@ -199,8 +199,9 @@ test('the pull of a vault that just got its remote waits for the sync that conne
   assert.deepEqual(result.errors, []);
   assert.equal(result.pulled, 3);
   assert.deepEqual(Object.keys(notes()).sort(), ['Note.md', 'Second.md', 'Third.md']);
-  // One sync reads each note twice (once to pull it, once to see it needs no
-  // upload). A pull running beside it would read them a third time.
+  // One sync reads each note once, to pull it; push then knows from the
+  // tree that the server has what the phone has. A pull running beside it
+  // would read them a second time.
   const reads = gitlab.requests.filter((request) => request.startsWith('GET ') && request.includes('/raw'));
-  assert.equal(reads.length, 6, reads.join('\n'));
+  assert.equal(reads.length, 3, reads.join('\n'));
 });

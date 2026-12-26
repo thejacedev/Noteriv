@@ -1,13 +1,18 @@
-import { CommitTimes, historyOf, inTime, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
+import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
 import * as FS from '@/lib/file-system';
+import { fetchInTime, type Answer } from '@/lib/in-time';
 import {
+  agree,
   conflictCopyPath,
   contentHash,
+  forget,
   loadSyncState,
   pullAction,
   saveSyncState,
+  type PullAction,
   type SyncState,
   shouldDeleteLocal,
+  unchangedOnServer,
   vaultFileUri,
   vaultRelativePath,
 } from '@/lib/sync-state';
@@ -38,13 +43,6 @@ interface GitHubFileContent {
   size: number;
   content: string;
   encoding: string;
-}
-
-// Cache of remote file shas keyed by "owner/repo:path"
-const shaCache = new Map<string, string>();
-
-function shaCacheKey(owner: string, repo: string, path: string): string {
-  return `${owner}/${repo}:${path}`;
 }
 
 // --- Base64 helpers for React Native ---
@@ -124,14 +122,14 @@ async function ghFetch(
   path: string,
   token: string,
   options: RequestInit = {}
-): Promise<Response> {
+): Promise<Answer> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github.v3+json',
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> ?? {}),
   };
-  return fetch(`${API_BASE}${path}`, {
+  return fetchInTime(`${API_BASE}${path}`, {
     ...options,
     headers,
   });
@@ -160,6 +158,9 @@ async function getTree(
   );
   if (!res.ok) throw new Error(`Failed to get tree: ${res.status}`);
   const data = await res.json();
+  // GitHub gives at most 100,000 entries and says `truncated` (its REST
+  // docs). Part of the list would read as notes deleted on the server.
+  if (data.truncated) throw new Error('Failed to get tree: GitHub gave only part of the list of files.');
   return data.tree ?? [];
 }
 
@@ -236,12 +237,10 @@ async function historyPage(
   });
   const query = `query(${params.join(', ')}) { repository(owner: $owner, name: $name) { object(expression: $ref) { ... on Commit { ${fields.join(' ')} } } } }`;
   try {
-    return await inTime(async (signal) => {
-      const res = await ghFetch('/graphql', token, { method: 'POST', body: JSON.stringify({ query, variables }), signal });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.data?.repository?.object ?? null;
-    });
+    const res = await ghFetch('/graphql', token, { method: 'POST', body: JSON.stringify({ query, variables }) });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.data?.repository?.object ?? null;
   } catch {
     return null;
   }
@@ -345,11 +344,6 @@ export async function pull(
         !shouldSkipPath(item.path)
     );
 
-    // Update sha cache
-    for (const item of remoteFiles) {
-      shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
-    }
-
     // Apply deletions made on the remote, but never delete a note that is new
     // or edited on this device: push uploads those.
     const remotePathSet = new Set(remoteFiles.map((f) => f.path));
@@ -361,7 +355,7 @@ export async function pull(
       const localContent = await FS.readFile(file.filePath);
       if (shouldDeleteLocal(localContent, base[rel])) {
         FS.deleteFile(file.filePath);
-        delete base[rel];
+        forget(state, rel);
         result.pulled++;
       }
     }
@@ -372,31 +366,37 @@ export async function pull(
       try {
         const localPath = vaultFileUri(vaultPath, item.path);
         const localContent = await FS.readFile(localPath);
-        const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
-        const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
         const known = base[item.path];
-        const action = pullAction(localContent, remoteContent, known);
+        let action: PullAction;
+        if (localContent !== null && unchangedOnServer(state, item.path, item.sha)) {
+          // GitHub has the text of the last sync: the phone's copy decides, with nothing to download.
+          action = contentHash(localContent) === known ? 'skip' : 'keep-local';
+        } else {
+          const remoteFile = await getFileContent(owner, repo, item.path, token, branchName);
+          const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
+          action = pullAction(localContent, remoteContent, known);
 
-        switch (action) {
-          case 'skip':
-            base[item.path] = contentHash(remoteContent);
-            break;
-          case 'take-remote':
-            FS.writeFile(localPath, remoteContent);
-            base[item.path] = contentHash(remoteContent);
-            result.pulled++;
-            break;
-          case 'keep-local':
-            break;
-          case 'conflict': {
-            // Edited on both sides since the last sync: keep this device's
-            // version in place and the remote's alongside it.
-            const copy = vaultFileUri(vaultPath, conflictCopyPath(item.path));
-            if ((await FS.readFile(copy)) === null) {
-              FS.writeFile(copy, remoteContent);
+          switch (action) {
+            case 'skip':
+              agree(state, item.path, remoteContent, remoteFile.sha);
+              break;
+            case 'take-remote':
+              FS.writeFile(localPath, remoteContent);
+              agree(state, item.path, remoteContent, remoteFile.sha);
               result.pulled++;
+              break;
+            case 'keep-local':
+              break;
+            case 'conflict': {
+              // Edited on both sides since the last sync: keep this device's
+              // version in place and the remote's alongside it.
+              const copy = vaultFileUri(vaultPath, conflictCopyPath(item.path));
+              if ((await FS.readFile(copy)) === null) {
+                FS.writeFile(copy, remoteContent);
+                result.pulled++;
+              }
+              break;
             }
-            break;
           }
         }
         times?.pulled(item.path, action, known !== base[item.path]);
@@ -446,10 +446,7 @@ export async function push(
     const tree = await getTree(owner, repo, branchName, token);
     const remoteFileMap = new Map<string, string>(); // path -> sha
     for (const item of tree) {
-      if (item.type === 'blob') {
-        remoteFileMap.set(item.path, item.sha);
-        shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
-      }
+      if (item.type === 'blob') remoteFileMap.set(item.path, item.sha);
     }
 
     // List all local markdown files
@@ -464,25 +461,31 @@ export async function push(
         const localContent = await FS.readFile(file.filePath);
         if (localContent === null) continue;
 
-        const remoteSha = remoteFileMap.get(relPath) ??
-          shaCache.get(shaCacheKey(owner, repo, relPath));
+        const remoteSha = remoteFileMap.get(relPath);
 
         if (remoteSha) {
           // File exists on remote - check if content differs
           try {
-            const remoteFile = await getFileContent(
-              owner,
-              repo,
-              relPath,
-              token,
-              branchName
-            );
-            const remoteContent = base64Decode(
-              remoteFile.content.replace(/\n/g, '')
-            );
-            if (remoteContent === localContent) {
-              base[relPath] = contentHash(localContent);
-              continue; // Same content, skip
+            let currentSha = remoteSha;
+            if (unchangedOnServer(state, relPath, remoteSha)) {
+              // GitHub has the text of the last sync, so the phone's copy differs from it only if it changed here.
+              if (contentHash(localContent) === base[relPath]) continue;
+            } else {
+              const remoteFile = await getFileContent(
+                owner,
+                repo,
+                relPath,
+                token,
+                branchName
+              );
+              const remoteContent = base64Decode(
+                remoteFile.content.replace(/\n/g, '')
+              );
+              if (remoteContent === localContent) {
+                agree(state, relPath, localContent, remoteFile.sha);
+                continue; // Same content, skip
+              }
+              currentSha = remoteFile.sha;
             }
             // Update remote file
             const { sha } = await putFileContent(
@@ -491,11 +494,10 @@ export async function push(
               relPath,
               localContent,
               token,
-              remoteFile.sha,
+              currentSha,
               'Sync from Noteriv Mobile'
             );
-            shaCache.set(shaCacheKey(owner, repo, relPath), sha);
-            base[relPath] = contentHash(localContent);
+            agree(state, relPath, localContent, sha);
             result.pushed++;
           } catch (err) {
             result.errors.push(
@@ -514,8 +516,7 @@ export async function push(
               undefined,
               'Sync from Noteriv Mobile'
             );
-            shaCache.set(shaCacheKey(owner, repo, relPath), sha);
-            base[relPath] = contentHash(localContent);
+            agree(state, relPath, localContent, sha);
             result.pushed++;
           } catch (err) {
             result.errors.push(
@@ -592,7 +593,6 @@ export async function freshClone(
     );
     console.log('[FreshClone] Remote files to download:', remoteFiles.length);
     const state: SyncState = { files: {} };
-    const clonedBase = state.files;
     const times = CommitTimes.of(vaultPath, state);
 
     for (const item of remoteFiles) {
@@ -603,9 +603,8 @@ export async function freshClone(
         const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
         const ok = FS.writeFile(localPath, remoteContent);
         console.log('[FreshClone] Write result:', ok);
-        shaCache.set(shaCacheKey(owner, repo, item.path), item.sha);
         if (ok) times?.wrote(item.path);
-        if (ok && isMarkdownFile(item.path)) clonedBase[item.path] = contentHash(remoteContent);
+        if (ok && isMarkdownFile(item.path)) agree(state, item.path, remoteContent, remoteFile.sha);
         result.pulled++;
       } catch (err) {
         console.log('[FreshClone] Error downloading:', item.path, err);

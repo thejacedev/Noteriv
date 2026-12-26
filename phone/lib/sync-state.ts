@@ -9,6 +9,12 @@ import * as FS from '@/lib/file-system';
 // last agreed on. Pull only applies a remote deletion or change to a note that
 // hasn't been edited on this device since then; anything else is kept for
 // push, and edits on both sides keep both versions.
+//
+// It also records the name the server gives that content, so that a sync
+// does not download notes that have not changed (see `shas` below). Before
+// it did, every sync downloaded every note twice, once to pull it and once
+// to see whether push had anything to send: with a few hundred notes a phone
+// took minutes, and the next sync started a few seconds later.
 
 const STATE_FILE = '.noteriv/sync-state.json';
 
@@ -16,6 +22,14 @@ const STATE_FILE = '.noteriv/sync-state.json';
 export interface SyncState {
   /** A hash of the text each note had when local and remote last agreed. */
   files: Record<string, string>;
+  /**
+   * The name the server gives that text, per note: the sha of its Git blob,
+   * which the server lists for every file. A note the server still lists
+   * under that name has not changed there since, and is not downloaded. A
+   * note without one, as in a state saved by an older version of the app, is
+   * downloaded and compared, and gets one.
+   */
+  shas?: Record<string, string>;
   /**
    * Files waiting for the dates of their commits (lib/commit-times.ts).
    * Missing when the state was saved by a version of the app that did not
@@ -52,7 +66,10 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
   try {
     const saved = JSON.parse((await FS.readFile(vaultFileUri(vaultPath, STATE_FILE))) ?? 'null');
     if (saved?.remote === stateKey(remote, branch) && saved.files && typeof saved.files === 'object') {
-      return saved.waiting && typeof saved.waiting === 'object' ? { files: saved.files, waiting: saved.waiting } : { files: saved.files };
+      const state: SyncState = { files: saved.files };
+      if (saved.shas && typeof saved.shas === 'object') state.shas = saved.shas;
+      if (saved.waiting && typeof saved.waiting === 'object') state.waiting = saved.waiting;
+      return state;
     }
   } catch {
     // A state that cannot be read counts as none.
@@ -62,6 +79,33 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
 
 export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
   FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+}
+
+/**
+ * Local and remote now agree on a note's text, which the server names `sha`.
+ * Without a name (GitLab does not give one for what the phone uploads) the
+ * note is downloaded once on the next sync to learn it.
+ */
+export function agree(state: SyncState, path: string, content: string, sha: string | undefined): void {
+  state.files[path] = contentHash(content);
+  const shas = state.shas ?? (state.shas = {});
+  if (sha) shas[path] = sha;
+  else delete shas[path];
+}
+
+/** A note is gone from both sides. */
+export function forget(state: SyncState, path: string): void {
+  delete state.files[path];
+  if (state.shas) delete state.shas[path];
+}
+
+/**
+ * Whether the server still has the text local and remote last agreed on: it
+ * lists the note under the name it gave that text. Then neither pull nor
+ * push needs to download the note to know what to do with it.
+ */
+export function unchangedOnServer(state: SyncState, path: string, sha: string | undefined): boolean {
+  return sha !== undefined && state.files[path] !== undefined && state.shas?.[path] === sha;
 }
 
 /**

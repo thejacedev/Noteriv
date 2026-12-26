@@ -1,10 +1,12 @@
 // Sync with GitHub (lib/github-sync.ts) against a GitHub in memory: the
-// times the files it downloads get from their commits.
+// times the files it downloads get from their commits, and what it leaves
+// alone.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { DATING } from '@/lib/commit-times';
 import * as GitHub from '@/lib/github-sync';
+import { REQUESTS } from '@/lib/in-time';
 import { dateFolder, forgetCreatedDates, loadCreatedDates } from '@/lib/created-dates';
 import { vaultFileUri } from '@/lib/sync-state';
 
@@ -36,11 +38,13 @@ beforeEach(() => {
 });
 
 const DATING_DEFAULTS = { ...DATING };
+const REQUESTS_DEFAULTS = { ...REQUESTS };
 
 afterEach(() => {
   globalThis.fetch = realFetch;
   github.releaseHung();
   Object.assign(DATING, DATING_DEFAULTS);
+  Object.assign(REQUESTS, REQUESTS_DEFAULTS);
 });
 
 const clone = () => GitHub.freshClone(VAULT, token, github.remote(REPO), 'main');
@@ -218,7 +222,7 @@ test('a sync closed while it waited for dates leaves its files on the list, and 
 });
 
 test('a request for dates that never gets an answer is given up, and the sync ends', async () => {
-  DATING.requestTimeout = 30;
+  REQUESTS.timeout = 30;
   github.commit(REPO, 'Old.md', 'old', '2025-01-01T00:00:00Z');
   await clone();
   github.commit(REPO, 'New.md', 'new', '2025-06-01T00:00:00Z');
@@ -349,4 +353,96 @@ test('a note with changes of its own on the first sync that dates notes gets the
   assert.equal(accessed('Mine.md'), at('2025-01-10T08:00:00Z'));
   // Only the access time changed, and the Created order has it at once.
   assert.equal(dates.get(uri('Mine.md')), at('2025-01-10T08:00:00Z'));
+});
+
+// What sync leaves alone: a note unchanged on both sides is not downloaded.
+
+const reads = () => github.requests.filter((request) => request.startsWith('GET ') && request.includes('/contents/'));
+const writes = () => github.requests.filter((request) => request.startsWith('PUT '));
+
+test('a sync with nothing changed downloads no note, and an edit moves only that note', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Ideas/Three.md', 'three', '2025-01-01T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 3, pushed: 0, errors: [] });
+  assert.equal(reads().length, 3);
+
+  github.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual(reads(), []);
+
+  // Changed on GitHub: only that note is downloaded.
+  github.commit(REPO, 'Two.md', 'two, changed', '2025-02-01T00:00:00Z');
+  github.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.deepEqual(reads().map((request) => request.split('?')[0]), ['GET /repos/me/notes/contents/Two.md']);
+  assert.equal(await FS.readFile(uri('Two.md')), 'two, changed');
+
+  // Changed on the phone: uploaded over the text GitHub has, with nothing downloaded.
+  FS.writeFile(uri('Ideas/Three.md'), 'three, edited here');
+  github.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.deepEqual(reads(), []);
+  assert.equal(github.file(REPO, 'Ideas/Three.md'), 'three, edited here');
+
+  github.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual([...reads(), ...writes()], []);
+});
+
+test('a sync after a fresh clone downloads no note', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Ideas/Two.md', 'two', '2025-01-01T00:00:00Z');
+  await clone();
+  github.requests.length = 0;
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.deepEqual([...reads(), ...writes()], []);
+});
+
+test('a note changed on GitHub and on the phone still keeps both', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  await sync();
+  github.commit(REPO, 'Plan.md', 'plan, from the laptop', '2025-02-01T00:00:00Z');
+  FS.writeFile(uri('Plan.md'), 'plan, from the phone');
+  await pull();
+  const copies = Object.keys(FS.snapshot(VAULT)).filter((path) => path.startsWith('Plan (conflict'));
+  assert.equal(copies.length, 1);
+  assert.equal(await FS.readFile(uri('Plan.md')), 'plan, from the phone');
+  assert.equal(await FS.readFile(uri(copies[0])), 'plan, from the laptop');
+});
+
+test('a tree GitHub gives cut short is an error, and no note is taken for deleted', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  await sync();
+  github.truncateTrees();
+  const result = await sync();
+  assert.match(result.errors[0], /Pull failed: Failed to get tree: GitHub gave only part of the list of files/);
+  assert.equal(await FS.readFile(uri('One.md')), 'one');
+  assert.equal(await FS.readFile(uri('Two.md')), 'two');
+});
+
+test('a note made again on the phone after it was deleted on GitHub is uploaded', async () => {
+  github.commit(REPO, 'Today.md', 'as it was', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Today.md');
+  await sync();
+  assert.equal(await FS.readFile(uri('Today.md')), null);
+  FS.writeFile(uri('Today.md'), 'made again');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.equal(github.file(REPO, 'Today.md'), 'made again');
+});
+
+test('an answer whose text stops coming halfway is given up as well, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  let stop = true;
+  globalThis.fetch = (input, options) => {
+    if (!stop || !String(input).includes('/git/trees/')) return github.fetch(input, options);
+    stop = false;
+    // Expo's fetch hands over the answer once its headers are in; the text comes after, and here never ends.
+    return Promise.resolve(new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"tree":[')) }), { status: 200 }));
+  };
+  assert.equal((await sync()).errors[0], 'Pull failed: The server did not answer in time.');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
 });

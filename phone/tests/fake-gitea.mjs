@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 import { clock } from './fakes/clock.mjs';
+import { blobSha } from './fakes/git-blob.mjs';
 
 // A Gitea that lives in memory, for the endpoints the phone app calls. The
 // statuses and bodies are the ones a real Gitea 28.4 gave when the same
@@ -14,6 +15,12 @@ import { clock } from './fakes/clock.mjs';
 // The commits of one file are what gitea.com (Gitea 29.0) and Codeberg
 // (Forgejo 17) gave on 2026-12-22: newest first, in pages of 50 whatever
 // `limit` asks for, with X-Total-Count counting them all.
+// The tree is what Gitea 1.27.3 and 28.5 and Codeberg gave on 2026-12-23:
+// recursive, folders listed as entries of their own, 1000 entries a page
+// with `truncated` while there are more and a null tree past the last page,
+// and `sha` naming the commit it was read from, by which the later pages can
+// be asked for too. A file is listed under the sha of its Git blob, which the
+// contents API gives too, and a write answers with the blob's new sha.
 /** The server's CommitsRangeSize: the size of a page of one file's commits. */
 const COMMITS_RANGE = 50;
 
@@ -22,6 +29,11 @@ export function fakeGitea(origin = 'https://gitea.example') {
   const repos = new Map();
   /** Requests for commits that fail: a test sets it to pick them out by their URL. */
   let commitsFail = () => false;
+  let treePage = 1000;
+  /** Every request, as "METHOD /path?query". */
+  const requests = [];
+  /** The trees given out, by the sha of the commit they were read from. */
+  const trees = new Map();
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const encode = (text) => Buffer.from(text, 'utf8').toString('base64');
@@ -30,6 +42,7 @@ export function fakeGitea(origin = 'https://gitea.example') {
   async function fetch(input, options = {}) {
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
+    requests.push(`${method} ${url.pathname}${url.search}`);
     if (url.origin !== origin) throw new TypeError('Network request failed');
     const token = (options.headers?.Authorization ?? '').replace(/^token /, '');
     if (!tokens.has(token)) return json(401, { message: 'invalid username, password or token' });
@@ -46,8 +59,20 @@ export function fakeGitea(origin = 'https://gitea.example') {
     const tree = rest.match(/^\/git\/trees\/([^/]+)$/);
     if (tree) {
       const ref = decodeURIComponent(tree[1]);
-      if (empty || ref !== repo.branch) return json(400, { message: `sha not found [${ref}]` });
-      return json(200, { tree: [...repo.files.keys()].sort().map((path) => ({ path, type: 'blob', sha: `sha-of-${path}` })) });
+      let sha = ref;
+      if (!trees.has(ref)) {
+        if (empty || ref !== repo.branch) return json(400, { message: `sha not found [${ref}]` });
+        sha = blobSha(JSON.stringify([...repo.files].sort()));
+        const folders = new Set([...repo.files.keys()].flatMap((path) => path.split('/').slice(0, -1).map((_, n, parts) => parts.slice(0, n + 1).join('/'))));
+        trees.set(sha, [
+          ...[...folders].map((path) => ({ path, type: 'tree', sha: blobSha(`folder ${path}`) })),
+          ...[...repo.files].map(([path, content]) => ({ path, type: 'blob', sha: blobSha(content) })),
+        ].sort((a, b) => (a.path < b.path ? -1 : 1)));
+      }
+      const entries = trees.get(sha);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      const items = entries.slice((page - 1) * treePage, page * treePage);
+      return json(200, { sha, tree: items.length > 0 ? items : null, truncated: page * treePage < entries.length, page, total_count: entries.length });
     }
 
     if (rest === '/commits' && url.searchParams.has('path')) {
@@ -64,19 +89,21 @@ export function fakeGitea(origin = 'https://gitea.example') {
     if (!contents) return json(404, { message: 'not found' });
     const path = contents[1].split('/').map(decodeURIComponent).join('/');
     if (method === 'GET') {
-      return repo.files.has(path) ? json(200, { content: encode(repo.files.get(path)), sha: `sha-of-${path}` }) : json(404, { message: 'not found' });
+      return repo.files.has(path) ? json(200, { content: encode(repo.files.get(path)), sha: blobSha(repo.files.get(path)) }) : json(404, { message: 'not found' });
     }
     const body = JSON.parse(options.body);
     if (method === 'POST' && repo.files.has(path)) return json(422, { message: 'repository file already exists' });
-    if (method === 'PUT' && body.sha !== `sha-of-${path}`) return json(422, { message: 'sha does not match' });
-    repo.files.set(path, decode(body.content));
+    if (method === 'PUT' && (!repo.files.has(path) || body.sha !== blobSha(repo.files.get(path)))) return json(422, { message: 'sha does not match' });
+    const content = decode(body.content);
+    repo.files.set(path, content);
     repo.history.set(path, [new Date(clock.now).toISOString(), ...(repo.history.get(path) ?? [])]);
     repo.committed = true;
-    return json(method === 'POST' ? 201 : 200, { content: { path } });
+    return json(method === 'POST' ? 201 : 200, { content: { path, sha: blobSha(content) } });
   }
 
   return {
     fetch,
+    requests,
     token(name) {
       tokens.add(name);
       return name;
@@ -102,6 +129,10 @@ export function fakeGitea(origin = 'https://gitea.example') {
     /** Make the requests for commits that `fails(url)` picks out fail with 500. */
     failCommits(fails) {
       commitsFail = fails;
+    },
+    /** Give the tree this many entries a page instead of 1000. */
+    treePageSize(size) {
+      treePage = size;
     },
     url: (path) => `${origin}/${path}.git`,
   };
