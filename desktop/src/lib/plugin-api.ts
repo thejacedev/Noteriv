@@ -10,6 +10,7 @@ import {
   type CodeBlockProcessor,
   type CodeBlockProcessorContext,
 } from "./markdown-code-block-registry";
+import { vaultRelative } from "./vault-links";
 export type { CodeBlockProcessor, CodeBlockProcessorContext };
 
 // ─── Types ───
@@ -137,12 +138,29 @@ interface PluginConfig {
   enabled: string[];
 }
 
+/**
+ * What the api handed to a plugin still reaches. A plugin that is stopped can
+ * leave a timer or a promise behind that goes on calling it: by then another
+ * vault may be open, and its notes are not that plugin's to read or change.
+ */
+interface PluginReach {
+  /** The window: the editor, the plugin's commands and panels, events and notices. */
+  app: boolean;
+  /** The vault's files. Kept a little longer, until `onUnload` is through, so that it can save. */
+  files: boolean;
+}
+
 const APP_VERSION = "1.3.0";
 const PLUGINS_DIR = ".noteriv/plugins";
 const CONFIG_FILE = ".noteriv/plugin-config.json";
 
 // ─── Plugin Manager ───
 
+/**
+ * The plugins of one vault. When another vault is opened this manager is
+ * closed and that vault gets one of its own (see PluginHost), so nothing a
+ * plugin still has under way can end up in the wrong vault.
+ */
 export class PluginManager {
   private plugins: Map<string, PluginInstance> = new Map();
   private commands: Map<string, PluginCommand> = new Map();
@@ -152,9 +170,14 @@ export class PluginManager {
   private eventHandlers: Map<string, Set<(...args: any[]) => void>> = new Map();
   private noticeHandler: ((msg: string, dur?: number) => void) | null = null;
   private uiChangeHandler: (() => void) | null = null;
+  private closed = false;
+  /** Of each plugin whose code has run and that was not stopped since. */
+  private reaches: Map<string, PluginReach> = new Map();
+  /** How often each plugin was asked to load or to stop: a load that is still reading files sees that it is out of date. */
+  private asked: Map<string, number> = new Map();
 
   constructor(
-    private vaultPath: string,
+    readonly vaultPath: string,
     private getEditorState: () => EditorState | null
   ) {}
 
@@ -164,6 +187,17 @@ export class PluginManager {
 
   private notifyUIChange(): void {
     if (this.uiChangeHandler) this.uiChangeHandler();
+  }
+
+  private ask(id: string): number {
+    const count = (this.asked.get(id) ?? 0) + 1;
+    this.asked.set(id, count);
+    return count;
+  }
+
+  /** A file as plugins name it: from the vault's folder, with "/". One from outside the vault keeps its full path. */
+  pluginPath(filePath: string): string {
+    return vaultRelative(this.vaultPath, filePath) ?? filePath;
   }
 
   // ── Installed plugins ──
@@ -251,9 +285,12 @@ export class PluginManager {
 
   // ── Load plugin ──
 
+  /** Runs a plugin. One that runs already is stopped first, so there is never a second copy of it. */
   async loadPlugin(id: string): Promise<void> {
-    if (!window.electronAPI) return;
+    if (!window.electronAPI || this.closed) return;
     const pluginDir = `${this.vaultPath}/${PLUGINS_DIR}/${id}`;
+    const ask = this.ask(id);
+    const outdated = () => this.closed || this.asked.get(id) !== ask;
 
     try {
       // Read manifest
@@ -271,8 +308,13 @@ export class PluginManager {
         throw new Error(`Main file "${manifest.main}" not found for plugin "${id}"`);
       }
 
+      if (outdated()) return;
+      if (this.reaches.has(id)) await this.stopPlugin(id);
+      if (outdated()) return;
+
       // Create the API for this plugin
-      const api = this.createAPI(id);
+      const reach: PluginReach = { app: true, files: true };
+      const api = this.createAPI(id, reach);
 
       // Execute in sandboxed context using Function constructor.
       // The plugin code should assign onLoad and onUnload to module.exports or exports.
@@ -285,6 +327,7 @@ export class PluginManager {
       ].join("\n");
 
       let pluginExports: any;
+      this.reaches.set(id, reach);
       try {
         const factory = new Function(wrappedCode);
         pluginExports = factory();
@@ -307,9 +350,12 @@ export class PluginManager {
       if (instance.onLoad) {
         await instance.onLoad();
       }
+      if (outdated()) return;
 
+      this.notifyUIChange();
       this.emit("plugin-loaded", id);
     } catch (err: any) {
+      if (outdated()) return;
       // Store a failed instance with the error
       const existing = this.plugins.get(id);
       const manifest = existing?.manifest || {
@@ -326,22 +372,34 @@ export class PluginManager {
         loaded: false,
         error: err.message || "Unknown error loading plugin",
       });
+      this.notifyUIChange();
     }
   }
 
   // ── Unload plugin ──
 
   async unloadPlugin(id: string): Promise<void> {
+    this.ask(id);
+    await this.stopPlugin(id);
+  }
+
+  /**
+   * Everything the plugin put in the window is gone when this returns, before
+   * the first await: only an `onUnload` that takes its time is waited for.
+   */
+  private async stopPlugin(id: string): Promise<void> {
     const plugin = this.plugins.get(id);
     if (!plugin) return;
+    const reach = this.reaches.get(id);
+    this.reaches.delete(id);
 
+    let ending: void | Promise<void> = undefined;
     try {
-      if (plugin.loaded && plugin.onUnload) {
-        await plugin.onUnload();
-      }
+      if (plugin.loaded) ending = plugin.onUnload?.();
     } catch {
       // Ignore errors during unload
     }
+    if (reach) reach.app = false;
 
     // Remove all registrations from this plugin (prefixed with pluginId)
     const prefix = `${id}:`;
@@ -382,6 +440,13 @@ export class PluginManager {
     plugin.error = undefined;
 
     this.notifyUIChange();
+    if (!reach) return;
+    try {
+      await ending;
+    } catch {
+      // Ignore errors during unload
+    }
+    reach.files = false;
     this.emit("plugin-unloaded", id);
   }
 
@@ -419,6 +484,8 @@ export class PluginManager {
       }
     }
 
+    // A newer version of a plugin that is running takes its place at once.
+    if (this.plugins.get(manifest.id)?.loaded) await this.loadPlugin(manifest.id);
     return manifest;
   }
 
@@ -440,31 +507,40 @@ export class PluginManager {
     }
 
     this.plugins.delete(id);
+    this.notifyUIChange();
   }
 
   // ── Create Plugin API ──
 
-  private createAPI(pluginId: string): PluginAPI {
+  private createAPI(pluginId: string, reach: PluginReach): PluginAPI {
     const manager = this;
     const prefix = `${pluginId}:`;
+    const files = () => (reach.files ? window.electronAPI : undefined);
+    const editorState = () => (reach.app ? manager.getEditorState() : null);
+    const whileRunning = <A extends unknown[]>(call: (...args: A) => void) => (...args: A): void => {
+      if (reach.app) call(...args);
+    };
 
     return {
       vault: {
         read: async (path: string): Promise<string | null> => {
-          if (!window.electronAPI) return null;
+          const api = files();
+          if (!api) return null;
           const fullPath = `${manager.vaultPath}/${path}`;
-          return window.electronAPI.readFile(fullPath);
+          return api.readFile(fullPath);
         },
         write: async (path: string, content: string): Promise<boolean> => {
-          if (!window.electronAPI) return false;
+          const api = files();
+          if (!api) return false;
           const fullPath = `${manager.vaultPath}/${path}`;
-          return window.electronAPI.writeFile(fullPath, content);
+          return api.writeFile(fullPath, content);
         },
         list: async (dir?: string): Promise<{ path: string; name: string; isDir: boolean }[]> => {
-          if (!window.electronAPI) return [];
+          const api = files();
+          if (!api) return [];
           const fullPath = dir ? `${manager.vaultPath}/${dir}` : manager.vaultPath;
           try {
-            const entries = await window.electronAPI.readDir(fullPath);
+            const entries = await api.readDir(fullPath);
             return entries.map((e) => ({
               path: dir ? `${dir}/${e.name}` : e.name,
               name: e.name,
@@ -475,64 +551,66 @@ export class PluginManager {
           }
         },
         exists: async (path: string): Promise<boolean> => {
-          if (!window.electronAPI) return false;
+          const api = files();
+          if (!api) return false;
           const fullPath = `${manager.vaultPath}/${path}`;
-          const content = await window.electronAPI.readFile(fullPath);
+          const content = await api.readFile(fullPath);
           return content !== null;
         },
         delete: async (path: string): Promise<boolean> => {
-          if (!window.electronAPI) return false;
+          const api = files();
+          if (!api) return false;
           const fullPath = `${manager.vaultPath}/${path}`;
-          return window.electronAPI.deleteFile(fullPath);
+          return api.deleteFile(fullPath);
         },
       },
 
       ui: {
-        addCommand: (cmd: PluginCommand) => {
+        addCommand: whileRunning((cmd: PluginCommand) => {
           const fullId = `${prefix}${cmd.id}`;
           manager.commands.set(fullId, { ...cmd, id: fullId });
           manager.notifyUIChange();
-        },
-        removeCommand: (id: string) => {
+        }),
+        removeCommand: whileRunning((id: string) => {
           manager.commands.delete(`${prefix}${id}`);
           manager.notifyUIChange();
-        },
-        addStatusBarItem: (item: StatusBarItem) => {
+        }),
+        addStatusBarItem: whileRunning((item: StatusBarItem) => {
           const fullId = `${prefix}${item.id}`;
           manager.statusBarItems.set(fullId, { ...item, id: fullId });
           manager.notifyUIChange();
-        },
-        removeStatusBarItem: (id: string) => {
+        }),
+        removeStatusBarItem: whileRunning((id: string) => {
           manager.statusBarItems.delete(`${prefix}${id}`);
           manager.notifyUIChange();
-        },
-        addSidebarPanel: (panel: SidebarPanel) => {
+        }),
+        addSidebarPanel: whileRunning((panel: SidebarPanel) => {
           const fullId = `${prefix}${panel.id}`;
           manager.sidebarPanels.set(fullId, { ...panel, id: fullId });
           manager.notifyUIChange();
-        },
-        removeSidebarPanel: (id: string) => {
+        }),
+        removeSidebarPanel: whileRunning((id: string) => {
           manager.sidebarPanels.delete(`${prefix}${id}`);
           manager.notifyUIChange();
-        },
-        addSettingsTab: (tab: SettingsTab) => {
+        }),
+        addSettingsTab: whileRunning((tab: SettingsTab) => {
           const fullId = `${prefix}${tab.id}`;
           manager.settingsTabs.set(fullId, { ...tab, id: fullId });
           manager.notifyUIChange();
-        },
-        removeSettingsTab: (id: string) => {
+        }),
+        removeSettingsTab: whileRunning((id: string) => {
           manager.settingsTabs.delete(`${prefix}${id}`);
           manager.notifyUIChange();
-        },
-        showNotice: (message: string, duration?: number) => {
+        }),
+        showNotice: whileRunning((message: string, duration?: number) => {
           if (manager.noticeHandler) {
             manager.noticeHandler(message, duration);
           }
-        },
+        }),
       },
 
       events: {
-        on: (event: PluginEvent, handler: (...args: any[]) => void) => {
+        on: whileRunning((event: PluginEvent, handler: (...args: any[]) => void) => {
           const key = `${prefix}${event}`;
           if (!manager.eventHandlers.has(event)) {
             manager.eventHandlers.set(event, new Set());
@@ -543,57 +621,61 @@ export class PluginManager {
             manager.eventHandlers.set(key, new Set());
           }
           manager.eventHandlers.get(key)!.add(handler);
-        },
-        off: (event: PluginEvent, handler: (...args: any[]) => void) => {
+        }),
+        off: whileRunning((event: PluginEvent, handler: (...args: any[]) => void) => {
           const key = `${prefix}${event}`;
           manager.eventHandlers.get(event)?.delete(handler);
           manager.eventHandlers.get(key)?.delete(handler);
-        },
-        emit: (event: PluginEvent, ...args: any[]) => {
+        }),
+        emit: whileRunning((event: PluginEvent, ...args: any[]) => {
           manager.emit(event, ...args);
-        },
+        }),
       },
 
       editor: {
         getContent: (): string | null => {
-          const state = manager.getEditorState();
+          const state = editorState();
           return state?.content ?? null;
         },
         setContent: (content: string) => {
-          const state = manager.getEditorState();
+          const state = editorState();
           state?.setContent(content);
         },
         insertAtCursor: (text: string) => {
-          const state = manager.getEditorState();
+          const state = editorState();
           state?.insertAtCursor(text);
         },
         getSelection: (): string => {
-          const state = manager.getEditorState();
+          const state = editorState();
           return state?.getSelection() ?? "";
         },
         replaceSelection: (text: string) => {
-          const state = manager.getEditorState();
+          const state = editorState();
           state?.replaceSelection(text);
         },
         getCursorPosition: (): { line: number; ch: number } => {
-          const state = manager.getEditorState();
+          const state = editorState();
           return state?.getCursorPosition() ?? { line: 0, ch: 0 };
         },
       },
 
       markdown: {
-        registerCodeBlockProcessor: (language: string, processor: CodeBlockProcessor) => {
+        registerCodeBlockProcessor: whileRunning((language: string, processor: CodeBlockProcessor) => {
           registerCodeBlockProcessor(pluginId, language, processor);
-        },
-        unregisterCodeBlockProcessor: (language: string) => {
+        }),
+        unregisterCodeBlockProcessor: whileRunning((language: string) => {
           unregisterCodeBlockProcessor(pluginId, language);
-        },
+        }),
       },
 
       app: {
         version: APP_VERSION,
         vaultPath: manager.vaultPath,
-        currentFile: manager.getEditorState()?.currentFile ?? null,
+        // Asked for each time: the plugin outlives the note that is open when it starts.
+        get currentFile() {
+          const open = editorState()?.currentFile;
+          return open ? manager.pluginPath(open) : null;
+        },
       },
     };
   }
@@ -650,8 +732,10 @@ export class PluginManager {
     const manifests = await this.getInstalledPlugins();
     const enabledIds = await this.getEnabledPluginIds();
 
-    // Pre-populate the plugins map with all installed plugins
+    // Pre-populate the plugins map with all installed plugins. One that runs
+    // is left as it is: this is also how a plugin just installed gets listed.
     for (const manifest of manifests) {
+      if (this.plugins.get(manifest.id)?.loaded) continue;
       const isEnabled = enabledIds.includes(manifest.id);
       this.plugins.set(manifest.id, {
         manifest,
@@ -659,23 +743,77 @@ export class PluginManager {
         loaded: false,
       });
     }
+    this.notifyUIChange();
 
     // Load enabled plugins
     for (const id of enabledIds) {
-      if (manifests.some((m) => m.id === id)) {
+      if (manifests.some((m) => m.id === id) && !this.plugins.get(id)?.loaded) {
         await this.loadPlugin(id);
       }
     }
   }
 
-  // ── Unload all ──
+  // ── Leave the vault ──
 
-  async unloadAll(): Promise<void> {
-    for (const [id, plugin] of this.plugins) {
-      if (plugin.loaded) {
-        await this.unloadPlugin(id);
-      }
-    }
+  /** Stops every plugin, for good: a closed manager loads nothing any more. */
+  async close(): Promise<void> {
+    this.closed = true;
+    this.uiChangeHandler = null;
+    this.noticeHandler = null;
+    await Promise.all(Array.from(this.plugins.keys(), (id) => this.unloadPlugin(id)));
+  }
+}
+
+// ─── Plugin Host ───
+
+/** What the window does for plugins. */
+export interface PluginPage {
+  editorState: () => EditorState | null;
+  /** The open vault's plugins, or what they show in the window, changed. */
+  changed: () => void;
+  notice: (message: string, duration?: number) => void;
+}
+
+/** How long the plugins of a vault may take to stop before those of the next one start anyway. */
+const STOP_WAIT = 2000;
+
+/** Keeps the plugins of the open vault running, and no others. */
+export class PluginHost {
+  /** The open vault's plugins. Null while no vault is open. */
+  manager: PluginManager | null = null;
+  private page: PluginPage | null = null;
+  private stopping: Promise<unknown> = Promise.resolve();
+  private started: Promise<void> = Promise.resolve();
+
+  connect(page: PluginPage): void {
+    this.page = page;
+  }
+
+  /** Another vault is open, or none (null). Settles once that vault's plugins are loaded. */
+  openVault(vaultPath: string | null): Promise<void> {
+    if ((this.manager?.vaultPath ?? null) === vaultPath) return this.started;
+    const left = this.manager?.close();
+    if (left) this.stopping = Promise.all([this.stopping, left]);
+
+    const next = vaultPath === null ? null : new PluginManager(vaultPath, () => this.page?.editorState() ?? null);
+    this.manager = next;
+    next?.setUIChangeHandler(() => this.page?.changed());
+    next?.setNoticeHandler((message, duration) => this.page?.notice(message, duration));
+    this.page?.changed();
+    this.started = next ? this.start(next) : Promise.resolve();
+    return this.started;
+  }
+
+  // The same plugin can be in both vaults, and tidy up something of the page
+  // that its other copy uses as well: so the old one goes first.
+  private async start(manager: PluginManager): Promise<void> {
+    await Promise.race([this.stopping, new Promise((resolve) => setTimeout(resolve, STOP_WAIT))]);
+    if (this.manager === manager) await manager.loadAllEnabled();
+  }
+
+  /** Tells the plugins about a file. `file-open` has null when the last tab was closed. */
+  fileEvent(event: "file-open" | "file-save", filePath: string | null): void {
+    this.manager?.emit(event, filePath === null ? null : this.manager.pluginPath(filePath));
   }
 }
 

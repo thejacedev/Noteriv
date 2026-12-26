@@ -173,7 +173,7 @@ import {
 import { getRandomNote } from "@/lib/random-note";
 import { exportToPDF } from "@/lib/pdf-export";
 import { saveSnapshot } from "@/lib/file-recovery";
-import { PluginManager, type PluginInstance, type PluginCommand, type StatusBarItem, type SidebarPanel, type SettingsTab } from "@/lib/plugin-api";
+import { PluginHost, type PluginInstance, type PluginCommand, type StatusBarItem, type SidebarPanel, type SettingsTab } from "@/lib/plugin-api";
 import PluginSidebarPanel, { PluginPanelIcon } from "@/components/PluginSidebarPanel";
 import { applyThemeById } from "@/lib/theme-utils";
 import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
@@ -266,6 +266,9 @@ function newNoteText(filePath: string, text: string, on: boolean): string {
   return on && takesDateProperties(filePath) && !isBoardContent(text) ? withCreatedProperties(text, new Date()) : text;
 }
 
+/** The plugins of the open vault. There is one main window, and pop-out windows have none. */
+const plugins = new PluginHost();
+
 /**
  * Write a tab's text, unless its file is no longer what the tab was loaded
  * from. `written` is what went to disk, which is what the tab is saved as.
@@ -274,7 +277,15 @@ async function writeTabGuarded(tab: TabState, content: string) {
   const written = textForDisk(tab, content);
   const baseHash = await hashContent(tab.savedContent);
   const result = await window.electronAPI.writeFileGuarded(tab.filePath, written, baseHash);
+  if (result.status === "written") plugins.fileEvent("file-save", tab.filePath);
   return { ...result, written };
+}
+
+/** Write a note's text over whatever its file holds: asked for by name, or after the user said so. */
+async function writeNote(filePath: string, written: string): Promise<boolean> {
+  const done = await window.electronAPI.writeFile(filePath, written);
+  if (done) plugins.fileEvent("file-save", filePath);
+  return done;
 }
 
 /**
@@ -541,7 +552,6 @@ function Home() {
     settingsTabs: SettingsTab[];
   }>({ commands: [], statusBarItems: [], sidebarPanels: [], settingsTabs: [] });
   const [openPluginPanels, setOpenPluginPanels] = useState<string[]>([]);
-  const pluginManagerRef = useRef<PluginManager | null>(null);
 
   // Editor view ref (for formatting commands)
   const editorViewRef = useRef<EditorView | null>(null);
@@ -606,10 +616,10 @@ function Home() {
   // A short message in the status bar, such as how many links a rename updated.
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const statusNoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showStatusNote = useCallback((message: string) => {
+  const showStatusNote = useCallback((message: string, duration = 8000) => {
     if (statusNoteTimerRef.current) clearTimeout(statusNoteTimerRef.current);
     setStatusNote(message);
-    statusNoteTimerRef.current = setTimeout(() => setStatusNote(null), 8000);
+    statusNoteTimerRef.current = setTimeout(() => setStatusNote(null), duration);
   }, []);
   // The dialog that asks for a link's text and address (issue 133), and the
   // place in the note the link goes to.
@@ -914,6 +924,16 @@ function Home() {
     activeTabRef.current = activeTab;
   });
 
+  // What the plugins hear about the open note. Another note in front is not
+  // a change of its text. After the effect above, so that they read the new one.
+  const toldPluginsRef = useRef<{ tab: string | null; content: string }>({ tab: null, content: "" });
+  useEffect(() => {
+    const before = toldPluginsRef.current;
+    toldPluginsRef.current = { tab: activeTab, content };
+    if (before.tab !== activeTab) plugins.fileEvent("file-open", activeTab);
+    else if (before.content !== content) plugins.manager?.emit("editor-change");
+  }, [activeTab, content]);
+
   // The web page reader: the address it shows ("" while it waits for one)
   // and the tab it was opened over. It shows only while that tab is in
   // front, so choosing another tab puts the notes back.
@@ -1203,51 +1223,6 @@ function Home() {
           refreshSnippets(snips);
         } catch {}
 
-        // Initialize plugin manager
-        try {
-          const pm = new PluginManager(vault.path, () => {
-            const view = editorViewRef.current;
-            return {
-              content: contentRef.current,
-              currentFile: activeTabRef.current,
-              insertAtCursor: (text: string) => {
-                if (!view) return;
-                const pos = view.state.selection.main.head;
-                view.dispatch({ changes: { from: pos, insert: text } });
-              },
-              getSelection: () => {
-                if (!view) return "";
-                return view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
-              },
-              replaceSelection: (text: string) => {
-                if (!view) return;
-                view.dispatch(view.state.replaceSelection(text));
-              },
-              getCursorPosition: () => {
-                if (!view) return { line: 0, ch: 0 };
-                const pos = view.state.selection.main.head;
-                const line = view.state.doc.lineAt(pos);
-                return { line: line.number, ch: pos - line.from };
-              },
-              setContent: (newContent: string) => {
-                if (!view) return;
-                view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: newContent } });
-              },
-            };
-          });
-          pm.setUIChangeHandler(() =>
-            setPluginUI({
-              commands: pm.getCommands(),
-              statusBarItems: pm.getStatusBarItems(),
-              sidebarPanels: pm.getSidebarPanels(),
-              settingsTabs: pm.getSettingsTabs(),
-            })
-          );
-          pluginManagerRef.current = pm;
-          await pm.loadAllEnabled();
-          setPluginInstances(pm.getPlugins());
-        } catch {}
-
         // The theme again, now that the vault is known: it can be one of the vault's own.
         try {
           const own = startTheme && vault.id === startVaultId ? startTheme : vaultThemeFrom(await window.electronAPI.loadSettings(), vault.id);
@@ -1287,7 +1262,7 @@ function Home() {
   }, [appState, settings.followSystemTheme, activeVault?.path]);
 
   // ============================================================
-  // Re-apply theme & snippets after app is ready
+  // Re-apply theme after app is ready
   // (guards against Next.js hydration clearing injected styles)
   // ============================================================
 
@@ -1295,19 +1270,75 @@ function Home() {
     if (appState !== "app") return;
     // Re-apply theme
     void applyThemeById(themeToShow(settings, systemScheme()), activeVault?.path);
-    // Re-apply CSS snippets
-    if (cssSnippets.length > 0) {
-      refreshSnippets(cssSnippets);
-    }
-    // Re-load enabled plugins
-    const pm = pluginManagerRef.current;
-    if (pm) {
-      pm.loadAllEnabled().then(() => {
-        setPluginInstances(pm.getPlugins());
-      }).catch(() => {});
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appState]);
+
+  // ============================================================
+  // Each vault has its own CSS snippets and plugins. They follow the open
+  // vault however it was opened: at the start, by a switch, as a new one.
+  // Up to 4.7.0 those of the vault from the start stayed.
+  // ============================================================
+
+  const openVaultPath = appState === "app" ? activeVault?.path ?? null : null;
+  useEffect(() => {
+    let left = false;
+    void (async () => {
+      const snippets = openVaultPath ? await loadSnippets(openVaultPath).catch(() => []) : [];
+      if (left) return;
+      setCSSSnippets(snippets);
+      refreshSnippets(snippets);
+    })();
+    return () => { left = true; };
+  }, [openVaultPath]);
+
+  useEffect(() => {
+    plugins.connect({
+      editorState: () => {
+        const view = editorViewRef.current;
+        return {
+          content: contentRef.current,
+          currentFile: activeTabRef.current,
+          insertAtCursor: (text: string) => {
+            if (!view) return;
+            const pos = view.state.selection.main.head;
+            view.dispatch({ changes: { from: pos, insert: text } });
+          },
+          getSelection: () => {
+            if (!view) return "";
+            return view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+          },
+          replaceSelection: (text: string) => {
+            if (!view) return;
+            view.dispatch(view.state.replaceSelection(text));
+          },
+          getCursorPosition: () => {
+            if (!view) return { line: 0, ch: 0 };
+            const pos = view.state.selection.main.head;
+            const line = view.state.doc.lineAt(pos);
+            return { line: line.number, ch: pos - line.from };
+          },
+          setContent: (newContent: string) => {
+            if (!view) return;
+            view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: newContent } });
+          },
+        };
+      },
+      changed: () => {
+        const pm = plugins.manager;
+        setPluginInstances(pm?.getPlugins() ?? []);
+        setPluginUI({
+          commands: pm?.getCommands() ?? [],
+          statusBarItems: pm?.getStatusBarItems() ?? [],
+          sidebarPanels: pm?.getSidebarPanels() ?? [],
+          settingsTabs: pm?.getSettingsTabs() ?? [],
+        });
+      },
+      notice: (message, duration) => showStatusNote(String(message), duration && duration > 0 ? duration : 4000),
+    });
+  }, [showStatusNote]);
+  useEffect(() => {
+    void plugins.openVault(openVaultPath);
+  }, [openVaultPath]);
 
   // ============================================================
   // Auto-save every 30s
@@ -1596,7 +1627,7 @@ function Home() {
       const written = textForDisk(tab, content);
       if (tab.externalConflict) {
         const overwrite = await confirmOverwrite(tab);
-        if (!overwrite || !await window.electronAPI.writeFile(tab.filePath, written)) return false;
+        if (!overwrite || !await writeNote(tab.filePath, written)) return false;
       } else {
         const result = await writeTabGuarded(tab, content);
         if (result.status !== "written") {
@@ -2192,7 +2223,7 @@ function Home() {
       }
       const text = textForDisk(tab, content);
       const result = tab.externalConflict
-        ? { status: await window.electronAPI.writeFile(tab.filePath, text) ? "written" : "error" }
+        ? { status: await writeNote(tab.filePath, text) ? "written" : "error" }
         : await writeTabGuarded(tab, content);
       if (result.status === "written") {
         written.set(tab.filePath, { text, content });
@@ -2876,7 +2907,7 @@ function Home() {
     // the tab is saved as.
     const written = textForDisk(currentTab, stamped);
     const result = overwriteConflict
-      ? { status: await window.electronAPI.writeFile(currentTab.filePath, written) ? "written" : "error" }
+      ? { status: await writeNote(currentTab.filePath, written) ? "written" : "error" }
       : await writeTabGuarded(currentTab, stamped);
     if (result.status === "written") {
       if (stamped !== contentToSave) showModifiedStamp(currentTab.filePath, when);
@@ -2914,7 +2945,7 @@ function Home() {
     const contentToSave = currentTab?.content || "";
     // The copy keeps the line endings of the note it is a copy of.
     const written = currentTab ? textForDisk(currentTab, contentToSave) : contentToSave;
-    const success = await window.electronAPI.writeFile(filePath, written);
+    const success = await writeNote(filePath, written);
     if (success) {
       // Replace current tab or add new
       if (currentTab) {
@@ -4164,7 +4195,7 @@ function Home() {
         }
       }
 
-      for (const cmd of pluginManagerRef.current?.getCommands() ?? []) {
+      for (const cmd of plugins.manager?.getCommands() ?? []) {
         if (cmd.hotkey && matchesHotkey(e, cmd.hotkey)) {
           e.preventDefault();
           runPluginCommand(cmd);
@@ -5015,34 +5046,23 @@ function Home() {
       {/* Plugin manager */}
       {showPluginManager && activeVault && (
         <PluginManagerModal
+          key={activeVault.path}
           vaultPath={activeVault.path}
           plugins={pluginInstances}
           onTogglePlugin={async (id, enabled) => {
-            const pm = pluginManagerRef.current;
-            if (pm) {
-              await pm.setPluginEnabled(id, enabled);
-              setPluginInstances(pm.getPlugins());
-            }
+            await plugins.manager?.setPluginEnabled(id, enabled);
           }}
           onInstallPlugin={async () => {
-            if (!window.electronAPI) return;
-            const folder = await window.electronAPI.openFolder();
-            if (!folder) return;
-            const pm = pluginManagerRef.current;
-            if (pm) {
-              try {
-                await pm.installPlugin(folder);
-                await pm.loadAllEnabled();
-                setPluginInstances(pm.getPlugins());
-              } catch {}
-            }
+            const pm = plugins.manager;
+            const folder = await window.electronAPI?.openFolder();
+            if (!folder || !pm) return;
+            try {
+              await pm.installPlugin(folder);
+              await pm.loadAllEnabled();
+            } catch {}
           }}
           onUninstallPlugin={async (id) => {
-            const pm = pluginManagerRef.current;
-            if (pm) {
-              await pm.uninstallPlugin(id);
-              setPluginInstances(pm.getPlugins());
-            }
+            await plugins.manager?.uninstallPlugin(id);
           }}
           onClose={() => setShowPluginManager(false)}
         />
@@ -5051,6 +5071,7 @@ function Home() {
       {/* CSS Snippets */}
       {showCSSSnippets && activeVault && (
         <CSSSnippets
+          key={activeVault.path}
           vaultPath={activeVault.path}
           snippets={cssSnippets}
           onSnippetsChange={(snips) => {
