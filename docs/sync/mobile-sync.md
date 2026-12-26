@@ -206,12 +206,15 @@ interface SyncResult {
   pulled: number;   // files downloaded
   pushed: number;   // files uploaded
   errors: string[]; // error messages for failed operations
+  unreachable?: boolean; // the server could not be reached, and the sync stopped there
 }
 ```
 
-If a single file fails (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
+If a single file fails because of the server's answer (e.g., a 404 for a file that was deleted between tree fetch and content fetch), the sync continues with the remaining files. The total pulled/pushed counts and any error messages are available for display in the UI.
 
 Every request has 30 seconds to be answered in full. One that is not fails with "The server did not answer in time.", so a connection that stops answering, as a phone's can when it moves between networks, cannot hold the sync forever, nor the syncs waiting for their turn behind it.
+
+A request that gets no answer at all is different: the next ones would get none either. When the phone cannot reach the server (no network, a server name that could not be looked up for a moment, a connection refused or cut), the sync stops at that file, with one error: "Could not reach the server: ..." and what the phone said. It does not send changes or ask for dates either. What it did before that is kept, and the next sync goes on from there. A note that takes longer than 30 seconds is different again: a long note on a slow connection can take that long, and the notes after it should still sync. So the app then asks the server something small. If that gets no answer either, the server has stopped answering, and the sync stops. If it does, the sync goes on with the next note, and tries this one again on the next sync. Five notes in a row that take too long end the pull or the push they are in, but changes made on the phone are still sent after such a pull. Before this, a phone that lost its connection for a moment went on to ask about every other note, each failing in turn, and the sync ended with hundreds of errors.
 
 ## Rate Limiting
 
@@ -223,7 +226,7 @@ The GitHub API has rate limits:
 
 A full sync cycle makes two to four requests (the tree, and the default branch when the vault names none, for pull and for push) plus one for each note that changed: a download for a note changed on the remote, an upload for one changed on the phone, and both for one changed on both sides. The first sync of a vault, or the first after updating from a version of the app that did not keep [SHAs](#sha-caching), downloads every note once: 500 requests for 500 notes.
 
-If you encounter rate limiting (`403` responses), increase the sync interval or reduce the number of files being synced.
+When the server says it got too many requests (`429`, or GitHub's `403` with a `Retry-After` header or no requests left), the sync stops there with one error instead of asking about every other note, and the next one tries again. If you see it often, increase the sync interval or reduce the number of files being synced.
 
 ## Skipped Paths
 
