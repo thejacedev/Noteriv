@@ -269,7 +269,7 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
                   </>
                 ) : (
                   <>
-                    <p>Chat with an AI model about your notes, with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare.</p>
+                    <p>Chat with an AI model about your notes, with a key of your own from Google Gemini, Groq, OpenRouter, TrustedRouter or Cloudflare.</p>
                     <button type="button" className="ai-setup-btn" onClick={onOpenSettings}>{provider ? "Choose a model" : "Set up"}</button>
                   </>
                 )}

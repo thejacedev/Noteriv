@@ -13,6 +13,7 @@ You bring a key of your own from one of these:
 | Google Gemini | [aistudio.google.com](https://aistudio.google.com/apikey) |
 | Groq | [console.groq.com](https://console.groq.com/keys) |
 | OpenRouter | [openrouter.ai](https://openrouter.ai/settings/keys) |
+| TrustedRouter | [trustedrouter.com](https://trustedrouter.com/console/api-keys?utm_source=noteriv) |
 | Cloudflare Workers AI | The Workers AI page of the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai), which also shows your account ID |
 
 What a model costs, and how much you may use it for free, is up to the provider.

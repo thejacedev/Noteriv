@@ -12,7 +12,7 @@
 import { withoutExtraMarks } from "./extra-marks";
 import { markdownToHTML, MEDIA_ELEMENT } from "./markdown-to-html";
 
-export type AiProviderId = "gemini" | "groq" | "openrouter" | "cloudflare";
+export type AiProviderId = "gemini" | "groq" | "openrouter" | "trustedrouter" | "cloudflare";
 
 export interface AiProvider {
   id: AiProviderId;
@@ -27,6 +27,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   { id: "gemini", name: "Google Gemini", keyPage: "https://aistudio.google.com/apikey", example: "gemini-…" },
   { id: "groq", name: "Groq", keyPage: "https://console.groq.com/keys", example: "llama-…" },
   { id: "openrouter", name: "OpenRouter", keyPage: "https://openrouter.ai/settings/keys", example: "provider/model" },
+  { id: "trustedrouter", name: "TrustedRouter", keyPage: "https://trustedrouter.com/console/api-keys?utm_source=noteriv", example: "provider/model" },
   { id: "cloudflare", name: "Cloudflare Workers AI", keyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", example: "@cf/…" },
 ];
 

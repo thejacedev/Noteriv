@@ -144,7 +144,7 @@ describe("the conversations on this computer", () => {
 });
 
 it("every provider has a page to make a key on", () => {
-  expect(AI_PROVIDERS.map((p) => p.id)).toEqual(["gemini", "groq", "openrouter", "cloudflare"]);
+  expect(AI_PROVIDERS.map((p) => p.id)).toEqual(["gemini", "groq", "openrouter", "trustedrouter", "cloudflare"]);
   for (const provider of AI_PROVIDERS) expect(new URL(provider.keyPage).protocol).toBe("https:");
   expect(aiProvider("")).toBeNull();
 });

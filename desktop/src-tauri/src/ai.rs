@@ -10,11 +10,12 @@
 //!
 //! Nothing here can touch a note. The model gets text and gives text.
 //!
-//! All four providers speak the same protocol, the one of OpenAI's chat
+//! All five providers speak the same protocol, the one of OpenAI's chat
 //! completions, streamed as server-sent events:
 //! - Gemini: ai.google.dev/gemini-api/docs/openai
 //! - Groq: console.groq.com/docs/openai
 //! - OpenRouter: openrouter.ai/docs/api-reference/overview
+//! - TrustedRouter: trustedrouter.com/docs
 //! - Cloudflare: developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility
 
 use serde::{Deserialize, Serialize};
@@ -38,12 +39,13 @@ enum Provider {
     Gemini,
     Groq,
     OpenRouter,
+    TrustedRouter,
     Cloudflare,
 }
 
 impl Provider {
     fn parse(id: &str) -> Result<Self, String> {
-        [Self::Gemini, Self::Groq, Self::OpenRouter, Self::Cloudflare]
+        [Self::Gemini, Self::Groq, Self::OpenRouter, Self::TrustedRouter, Self::Cloudflare]
             .into_iter()
             .find(|provider| provider.id() == id)
             .ok_or_else(|| "Choose an AI provider in Settings first.".to_string())
@@ -54,6 +56,7 @@ impl Provider {
             Self::Gemini => "gemini",
             Self::Groq => "groq",
             Self::OpenRouter => "openrouter",
+            Self::TrustedRouter => "trustedrouter",
             Self::Cloudflare => "cloudflare",
         }
     }
@@ -63,6 +66,7 @@ impl Provider {
             Self::Gemini => "Google Gemini",
             Self::Groq => "Groq",
             Self::OpenRouter => "OpenRouter",
+            Self::TrustedRouter => "TrustedRouter",
             Self::Cloudflare => "Cloudflare Workers AI",
         }
     }
@@ -74,7 +78,7 @@ impl Provider {
         if self == Self::Cloudflare && !(account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit())) {
             return Err("Enter your Cloudflare account ID in Settings: 32 letters and digits.".into());
         }
-        // A stand-in for the four, for trying the chat without a key. No
+        // A stand-in for the five, for trying the chat without a key. No
         // release is built with this feature.
         #[cfg(feature = "ai-test-server")]
         if let Ok(server) = std::env::var("NOTERIV_AI_TEST_SERVER") {
@@ -84,6 +88,7 @@ impl Provider {
             Self::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai".into(),
             Self::Groq => "https://api.groq.com/openai/v1".into(),
             Self::OpenRouter => "https://openrouter.ai/api/v1".into(),
+            Self::TrustedRouter => "https://api.trustedrouter.com/v1".into(),
             Self::Cloudflare => format!("https://api.cloudflare.com/client/v4/accounts/{account}/ai"),
         })
     }
@@ -100,6 +105,16 @@ impl Provider {
             Self::Cloudflare => format!("{base}/models/search?task=Text%20Generation&per_page=100"),
             _ => format!("{base}/models"),
         }
+    }
+
+    /// The headers a request goes out with besides the key. TrustedRouter
+    /// is told the app's name, which is all it learns about the app.
+    fn headers(self) -> reqwest::header::HeaderMap {
+        let mut headers = reqwest::header::HeaderMap::new();
+        if self == Self::TrustedRouter {
+            headers.insert("x-title", reqwest::header::HeaderValue::from_static("Noteriv"));
+        }
+        headers
     }
 }
 
@@ -287,13 +302,21 @@ pub struct Model {
 }
 
 /// Kinds of model that hold no conversation, by a word in their name. The
-/// lists have no field for it that all four share.
+/// lists have no field for it that all five share.
 const NOT_FOR_CHAT: [&str; 9] =
     ["embed", "whisper", "-tts", "imagen", "veo-", "aqa", "rerank", "lyria", "-image"];
 
+/// Whether a model writes text. OpenRouter and TrustedRouter say what a
+/// model gives; where a list does not, it is taken to.
+fn writes_text(model: &Value) -> bool {
+    model["architecture"]["output_modalities"]
+        .as_array()
+        .map_or(true, |kinds| kinds.iter().any(|kind| kind == "text"))
+}
+
 /// The models in a provider's list, in alphabetical order.
 fn models_in(body: &Value) -> Vec<Model> {
-    // `data[].id` for three of them, `result[].name` for Cloudflare.
+    // `data[].id` for four of them, `result[].name` for Cloudflare.
     let (list, field) = match body.get("data") {
         Some(list) => (list, "id"),
         None => (&body["result"], "name"),
@@ -302,6 +325,7 @@ fn models_in(body: &Value) -> Vec<Model> {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|model| writes_text(model))
         .filter_map(|model| {
             // Gemini lists "models/gemini-…" and takes "gemini-…".
             let id = model.get(field)?.as_str()?.trim_start_matches("models/").to_string();
@@ -328,6 +352,7 @@ pub async fn ai_models(provider: String, account: String) -> Result<Vec<Model>, 
     let key = key(provider).await?;
     let response = client()?
         .get(provider.models_address(&base))
+        .headers(provider.headers())
         .header(reqwest::header::AUTHORIZATION, authorization(&key)?)
         .send()
         .await
@@ -503,6 +528,7 @@ async fn ask(
 ) -> Result<Answer, String> {
     let request = client()?
         .post(address)
+        .headers(provider.headers())
         .header(reqwest::header::AUTHORIZATION, authorization(key)?)
         .json(&body_for(provider, question))
         .send();
@@ -598,7 +624,7 @@ mod tests {
     #[test]
     fn each_provider_has_one_address_and_cloudflares_takes_only_an_account_id() {
         let account = "023e105f4ecef8ad9ca31a8372d0c353";
-        for id in ["gemini", "groq", "openrouter", "cloudflare"] {
+        for id in ["gemini", "groq", "openrouter", "trustedrouter", "cloudflare"] {
             let provider = Provider::parse(id).unwrap();
             let base = provider.base(account).unwrap();
             for address in [provider.chat_address(&base), provider.models_address(&base)] {
@@ -606,7 +632,8 @@ mod tests {
                 assert_eq!(url.scheme(), "https");
                 let host = url.host_str().unwrap();
                 assert!(
-                    ["generativelanguage.googleapis.com", "api.groq.com", "openrouter.ai", "api.cloudflare.com"].contains(&host),
+                    ["generativelanguage.googleapis.com", "api.groq.com", "openrouter.ai", "api.trustedrouter.com", "api.cloudflare.com"]
+                        .contains(&host),
                     "{host}"
                 );
             }
@@ -678,6 +705,22 @@ mod tests {
         assert_eq!(named[0], Model { id: "a/a".into(), name: None });
         assert_eq!(named[1], Model { id: "z/b:free".into(), name: Some("Z: B (free)".into()) });
         assert!(ids(json!({"oops": 1})).is_empty());
+        // A router's list says what each model gives.
+        let gives = |id: &str, kinds: Value| json!({"id": id, "architecture": {"output_modalities": kinds}});
+        assert_eq!(
+            ids(json!({"data": [gives("a/chat", json!(["text"])), gives("a/film", json!(["video"])), gives("a/both", json!(["image", "text"]))]})),
+            ["a/both", "a/chat"]
+        );
+    }
+
+    #[test]
+    fn only_trustedrouter_is_told_the_name_of_the_app() {
+        for id in ["gemini", "groq", "openrouter", "cloudflare"] {
+            assert!(Provider::parse(id).unwrap().headers().is_empty(), "{id}");
+        }
+        let headers = Provider::parse("trustedrouter").unwrap().headers();
+        assert_eq!(headers.len(), 1);
+        assert_eq!(headers["x-title"], "Noteriv");
     }
 
     #[test]
@@ -693,6 +736,7 @@ mod tests {
         assert_eq!(body_for(Provider::Gemini, &question("gemini")), plain);
         assert_eq!(body_for(Provider::Groq, &question("groq")), plain);
         assert_eq!(body_for(Provider::OpenRouter, &question("openrouter")), plain);
+        assert_eq!(body_for(Provider::TrustedRouter, &question("trustedrouter")), plain);
         assert_eq!(body_for(Provider::Cloudflare, &question("cloudflare"))["max_tokens"], 2048);
     }
 

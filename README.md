@@ -270,7 +270,7 @@ Or run `npx noteriv-mcp` yourself. It finds your active vault from the Noteriv c
 - **Soft delete**: deleted notes go to `.noteriv/trash/` and can be restored from the app
 - **MCP resources**: notes are also exposed as `note:///` resources
 
-The desktop app also has an [AI chat](docs/features/ai-chat.md) beside your notes, off by default. It works with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare, gets a note only when you send it one, and cannot change any.
+The desktop app also has an [AI chat](docs/features/ai-chat.md) beside your notes, off by default. It works with a key of your own from Google Gemini, Groq, OpenRouter, TrustedRouter or Cloudflare, gets a note only when you send it one, and cannot change any.
 
 ## 📦 Install
 
