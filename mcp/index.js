@@ -10874,103 +10874,6 @@ function textDirectionOf(value) {
   return value === "rtl" ? "rtl" : "ltr";
 }
 
-// ../desktop/src/lib/settings.ts
-var DEFAULT_SETTINGS = {
-  autoSaveInterval: 30,
-  spellCheck: false,
-  accentColor: "#89b4fa",
-  fontSize: 15,
-  lineHeight: 1.75,
-  editorFont: "JetBrains Mono",
-  textFont: "Inter",
-  tabSize: 4,
-  textDirection: "ltr",
-  vimMode: false,
-  blockHandles: true,
-  spoilers: false,
-  underlineMarks: false,
-  gitSyncInterval: 5,
-  syncOnSave: false,
-  pullOnOpen: true,
-  commitMessageFormat: "Sync {date} {time}",
-  extraSyncProvider: "none",
-  folderSync: { targetPath: "", direction: "both" },
-  webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
-  syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
-  theme: "catppuccin-mocha",
-  followSystemTheme: false,
-  lightTheme: "catppuccin-latte",
-  darkTheme: "catppuccin-mocha",
-  autoUpdate: true,
-  autoCollapseSidebar: true,
-  sidebarCollapseWidth: 800,
-  updateLinksOnRename: true,
-  linkFormat: "shortest",
-  useWikilinks: true,
-  newNoteLocation: "root",
-  newNoteFolder: "",
-  uniqueNoteFolder: "",
-  uniqueNoteFormat: "YYYYMMDDHHmm",
-  uniqueNoteTemplate: "",
-  interfaceZoom: 100,
-  hideSingleTabBar: false,
-  inlineTitle: true,
-  hideProperties: "auto",
-  panelButtonsInTitleBar: false,
-  openNotesIn: "newTab",
-  bookmarksInNotes: false,
-  dailyNoteFolder: "Daily",
-  dailyNoteTemplate: "",
-  attachmentFolder: "attachments",
-  excludedFiles: "",
-  deletedFiles: "noteriv",
-  fileSort: "manual",
-  autoRevealFile: false,
-  titleFromProperty: false,
-  titleFromHtml: false,
-  htmlMatchTheme: false,
-  aiProvider: "",
-  aiModels: {},
-  aiCloudflareAccount: "",
-  noteIcons: false,
-  noteColors: false,
-  dateProperties: false,
-  openLinksInReader: false,
-  checkParentTasks: false,
-  checkChildTasks: false,
-  folderNotes: false,
-  folderNoteAutoCreate: false,
-  folderNoteTemplate: "",
-  secondCalendar: ""
-};
-function mergeSettings(saved) {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...saved,
-    // A choice saved before a kind was added keeps the default for that kind.
-    syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...saved.syncFilter ?? {} },
-    textDirection: textDirectionOf(saved.textDirection),
-    // A value this version does not know is as good as none.
-    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto"
-  };
-}
-
-// ../desktop/src/lib/vault-unique-notes.ts
-function isObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function pickVaultUniqueNotes(settings) {
-  return { uniqueNoteFolder: settings.uniqueNoteFolder, uniqueNoteTemplate: settings.uniqueNoteTemplate };
-}
-function vaultUniqueNotesFrom(stored, vaultId) {
-  const shared = pickVaultUniqueNotes(mergeSettings(stored));
-  const all = stored.vaultUniqueNotes;
-  const entry = vaultId && isObject(all) ? all[vaultId] : void 0;
-  if (!isObject(entry)) return shared;
-  const text = (key2) => typeof entry[key2] === "string" ? entry[key2] : shared[key2];
-  return { uniqueNoteFolder: text("uniqueNoteFolder"), uniqueNoteTemplate: text("uniqueNoteTemplate") };
-}
-
 // ../desktop/src/lib/properties.ts
 var import_yaml = __toESM(require_dist());
 
@@ -11047,6 +10950,163 @@ function deleteProperty(content, key2) {
   return edit(content, (doc) => {
     doc.delete(key2);
   });
+}
+
+// ../desktop/src/lib/date-properties.ts
+var CREATED_PROPERTY = "created";
+function modifiedPropertyOf(saved) {
+  if (saved.modifiedProperty === "updated" || saved.modifiedProperty === "modified") return saved.modifiedProperty;
+  return saved.dateProperties === true ? "modified" : "updated";
+}
+function dateStampOf(settings) {
+  return settings.dateProperties ? settings.modifiedProperty : null;
+}
+var pad = (n) => String(n).padStart(2, "0");
+function propertyTime(when) {
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
+}
+function takesDateProperties(filePath) {
+  return /\.(md|markdown)$/i.test(filePath) && !/\.board\.md$/i.test(filePath);
+}
+function has(content, key2) {
+  return readProperties(content).some((p) => p.key === key2);
+}
+function nameIn(content, name) {
+  return name === "updated" && !has(content, "updated") && has(content, "modified") ? "modified" : name;
+}
+function orAsItIs(content, stamp) {
+  try {
+    return stamp();
+  } catch {
+    return content;
+  }
+}
+function withCreatedProperties(content, when, name) {
+  return orAsItIs(content, () => {
+    if (hasInvalidProperties(content)) return content;
+    const time = propertyTime(when);
+    let next = content;
+    if (!has(next, CREATED_PROPERTY)) next = setProperty(next, CREATED_PROPERTY, time);
+    const modified = nameIn(next, name);
+    if (!has(next, modified)) next = setProperty(next, modified, time);
+    return next;
+  });
+}
+function withModifiedProperty(content, when, name) {
+  return orAsItIs(content, () => {
+    if (hasInvalidProperties(content)) return content;
+    const time = propertyTime(when);
+    const modified = nameIn(content, name);
+    const current = readProperties(content).find((p) => p.key === modified);
+    if (current && current.value === time) return content;
+    return setProperty(content, modified, time);
+  });
+}
+
+// ../desktop/src/lib/week-start.ts
+function weekStartOf(value) {
+  return value === "monday" || value === "saturday" || value === "auto" ? value : "sunday";
+}
+
+// ../desktop/src/lib/settings.ts
+var DEFAULT_SETTINGS = {
+  autoSaveInterval: 30,
+  spellCheck: false,
+  accentColor: "#89b4fa",
+  fontSize: 15,
+  lineHeight: 1.75,
+  editorFont: "JetBrains Mono",
+  textFont: "Inter",
+  tabSize: 4,
+  textDirection: "ltr",
+  vimMode: false,
+  blockHandles: true,
+  spoilers: false,
+  underlineMarks: false,
+  gitSyncInterval: 5,
+  syncOnSave: false,
+  pullOnOpen: true,
+  commitMessageFormat: "Sync {date} {time}",
+  extraSyncProvider: "none",
+  folderSync: { targetPath: "", direction: "both" },
+  webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
+  syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
+  theme: "catppuccin-mocha",
+  followSystemTheme: false,
+  lightTheme: "catppuccin-latte",
+  darkTheme: "catppuccin-mocha",
+  autoUpdate: true,
+  autoCollapseSidebar: true,
+  sidebarCollapseWidth: 800,
+  updateLinksOnRename: true,
+  linkFormat: "shortest",
+  useWikilinks: true,
+  newNoteLocation: "root",
+  newNoteFolder: "",
+  uniqueNoteFolder: "",
+  uniqueNoteFormat: "YYYYMMDDHHmm",
+  uniqueNoteTemplate: "",
+  interfaceZoom: 100,
+  hideSingleTabBar: false,
+  inlineTitle: true,
+  hideProperties: "auto",
+  panelButtonsInTitleBar: false,
+  openNotesIn: "newTab",
+  bookmarksInNotes: false,
+  dailyNoteFolder: "Daily",
+  dailyNoteTemplate: "",
+  attachmentFolder: "attachments",
+  excludedFiles: "",
+  deletedFiles: "noteriv",
+  fileSort: "manual",
+  autoRevealFile: false,
+  titleFromProperty: false,
+  titleFromHtml: false,
+  htmlMatchTheme: false,
+  aiProvider: "",
+  aiModels: {},
+  aiCloudflareAccount: "",
+  noteIcons: false,
+  noteColors: false,
+  dateProperties: false,
+  modifiedProperty: "updated",
+  openLinksInReader: false,
+  checkParentTasks: false,
+  checkChildTasks: false,
+  folderNotes: false,
+  folderNoteAutoCreate: false,
+  folderNoteTemplate: "",
+  secondCalendar: "",
+  weekStart: "sunday"
+};
+function mergeSettings(saved) {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    // A choice saved before a kind was added keeps the default for that kind.
+    syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...saved.syncFilter ?? {} },
+    textDirection: textDirectionOf(saved.textDirection),
+    modifiedProperty: modifiedPropertyOf(saved),
+    weekStart: weekStartOf(saved.weekStart),
+    // A value this version does not know is as good as none.
+    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto"
+  };
+}
+
+// ../desktop/src/lib/vault-unique-notes.ts
+function isObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function pickVaultUniqueNotes(settings) {
+  return { uniqueNoteFolder: settings.uniqueNoteFolder, uniqueNoteTemplate: settings.uniqueNoteTemplate };
+}
+function vaultUniqueNotesFrom(stored, vaultId) {
+  const shared = pickVaultUniqueNotes(mergeSettings(stored));
+  const all = stored.vaultUniqueNotes;
+  const entry = vaultId && isObject(all) ? all[vaultId] : void 0;
+  if (!isObject(entry)) return shared;
+  const text = (key2) => typeof entry[key2] === "string" ? entry[key2] : shared[key2];
+  return { uniqueNoteFolder: text("uniqueNoteFolder"), uniqueNoteTemplate: text("uniqueNoteTemplate") };
 }
 
 // ../desktop/src/lib/vault-paths.ts
@@ -11254,7 +11314,7 @@ var LOCALIZED = {
   LLLL: "dddd, MMMM D, YYYY h:mm A"
 };
 var FORMAT_TOKEN = /\[([^\]]*)\]|LTS|LT|LLLL|LLL|LL|L|YYYY|YY|Qo|Q|MMMM|MMM|MM|Mo|M|DDDD|DDDo|DDD|DD|Do|D|dddd|ddd|dd|do|d|E|HH|H|hh|h|kk|k|mm|m|ss|s|SSS|SS|S|A|a|ZZ|Z|X|x|GGGG|GG|gggg|gg|WW|Wo|W|ww|wo|w/g;
-function pad(value, width) {
+function pad2(value, width) {
   const text = String(Math.abs(Math.trunc(value))).padStart(width, "0");
   return value < 0 ? `-${text}` : text;
 }
@@ -11286,7 +11346,7 @@ function zoneText(d, separator) {
   const offset = -d.getTimezoneOffset();
   const sign = offset < 0 ? "-" : "+";
   const abs = Math.abs(offset);
-  return `${sign}${pad(Math.floor(abs / 60), 2)}${separator}${pad(abs % 60, 2)}`;
+  return `${sign}${pad2(Math.floor(abs / 60), 2)}${separator}${pad2(abs % 60, 2)}`;
 }
 function formatDate(ms, format) {
   const d = new Date(ms);
@@ -11297,9 +11357,9 @@ function formatDate(ms, format) {
     const hours12 = d.getHours() % 12 || 12;
     switch (token) {
       case "YYYY":
-        return pad(d.getFullYear(), 4);
+        return pad2(d.getFullYear(), 4);
       case "YY":
-        return pad(d.getFullYear() % 100, 2);
+        return pad2(d.getFullYear() % 100, 2);
       case "Q":
         return String(Math.floor(d.getMonth() / 3) + 1);
       case "Qo":
@@ -11309,19 +11369,19 @@ function formatDate(ms, format) {
       case "MMM":
         return MONTHS[d.getMonth()].slice(0, 3);
       case "MM":
-        return pad(d.getMonth() + 1, 2);
+        return pad2(d.getMonth() + 1, 2);
       case "Mo":
         return ordinal(d.getMonth() + 1);
       case "M":
         return String(d.getMonth() + 1);
       case "DDDD":
-        return pad(dayOfYear(d), 3);
+        return pad2(dayOfYear(d), 3);
       case "DDDo":
         return ordinal(dayOfYear(d));
       case "DDD":
         return String(dayOfYear(d));
       case "DD":
-        return pad(d.getDate(), 2);
+        return pad2(d.getDate(), 2);
       case "Do":
         return ordinal(d.getDate());
       case "D":
@@ -11339,29 +11399,29 @@ function formatDate(ms, format) {
       case "E":
         return String(d.getDay() || 7);
       case "HH":
-        return pad(d.getHours(), 2);
+        return pad2(d.getHours(), 2);
       case "H":
         return String(d.getHours());
       case "hh":
-        return pad(hours12, 2);
+        return pad2(hours12, 2);
       case "h":
         return String(hours12);
       case "kk":
-        return pad(d.getHours() || 24, 2);
+        return pad2(d.getHours() || 24, 2);
       case "k":
         return String(d.getHours() || 24);
       case "mm":
-        return pad(d.getMinutes(), 2);
+        return pad2(d.getMinutes(), 2);
       case "m":
         return String(d.getMinutes());
       case "ss":
-        return pad(d.getSeconds(), 2);
+        return pad2(d.getSeconds(), 2);
       case "s":
         return String(d.getSeconds());
       case "SSS":
-        return pad(d.getMilliseconds(), 3);
+        return pad2(d.getMilliseconds(), 3);
       case "SS":
-        return pad(Math.floor(d.getMilliseconds() / 10), 2);
+        return pad2(Math.floor(d.getMilliseconds() / 10), 2);
       case "S":
         return String(Math.floor(d.getMilliseconds() / 100));
       case "A":
@@ -11377,21 +11437,21 @@ function formatDate(ms, format) {
       case "x":
         return String(ms);
       case "GGGG":
-        return pad(weekOf(d, 1, 4).year, 4);
+        return pad2(weekOf(d, 1, 4).year, 4);
       case "GG":
-        return pad(weekOf(d, 1, 4).year % 100, 2);
+        return pad2(weekOf(d, 1, 4).year % 100, 2);
       case "gggg":
-        return pad(weekOf(d, 0, 1).year, 4);
+        return pad2(weekOf(d, 0, 1).year, 4);
       case "gg":
-        return pad(weekOf(d, 0, 1).year % 100, 2);
+        return pad2(weekOf(d, 0, 1).year % 100, 2);
       case "WW":
-        return pad(weekOf(d, 1, 4).week, 2);
+        return pad2(weekOf(d, 1, 4).week, 2);
       case "Wo":
         return ordinal(weekOf(d, 1, 4).week);
       case "W":
         return String(weekOf(d, 1, 4).week);
       case "ww":
-        return pad(weekOf(d, 0, 1).week, 2);
+        return pad2(weekOf(d, 0, 1).week, 2);
       case "wo":
         return ordinal(weekOf(d, 0, 1).week);
       case "w":
@@ -11451,9 +11511,9 @@ function templatePath(vaultPath, template) {
   if (!clean) return null;
   return `${vaultPath}/${/\.(md|markdown)$/i.test(clean) ? clean : `${clean}.md`}`;
 }
-var pad2 = (n, width = 2) => String(n).padStart(width, "0");
+var pad3 = (n, width = 2) => String(n).padStart(width, "0");
 function timestampName(date) {
-  return pad2(date.getFullYear(), 4) + pad2(date.getMonth() + 1) + pad2(date.getDate()) + pad2(date.getHours()) + pad2(date.getMinutes());
+  return pad3(date.getFullYear(), 4) + pad3(date.getMonth() + 1) + pad3(date.getDate()) + pad3(date.getHours()) + pad3(date.getMinutes());
 }
 var UNIQUE_NOTE_FORMAT = "YYYYMMDDHHmm";
 function uniqueNoteName(date, format) {
@@ -11602,46 +11662,6 @@ function dailyTemplateName(setting, dateStr, now = /* @__PURE__ */ new Date()) {
   return setting.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (whole, name) => {
     if (name === "dddd") return vars.weekday;
     return known[name.toLowerCase()] ?? whole;
-  });
-}
-
-// ../desktop/src/lib/date-properties.ts
-var CREATED_PROPERTY = "created";
-var MODIFIED_PROPERTY = "modified";
-var pad3 = (n) => String(n).padStart(2, "0");
-function propertyTime(when) {
-  return `${when.getFullYear()}-${pad3(when.getMonth() + 1)}-${pad3(when.getDate())}T${pad3(when.getHours())}:${pad3(when.getMinutes())}`;
-}
-function takesDateProperties(filePath) {
-  return /\.(md|markdown)$/i.test(filePath) && !/\.board\.md$/i.test(filePath);
-}
-function has(content, key2) {
-  return readProperties(content).some((p) => p.key === key2);
-}
-function orAsItIs(content, stamp) {
-  try {
-    return stamp();
-  } catch {
-    return content;
-  }
-}
-function withCreatedProperties(content, when) {
-  return orAsItIs(content, () => {
-    if (hasInvalidProperties(content)) return content;
-    const time = propertyTime(when);
-    let next = content;
-    if (!has(next, CREATED_PROPERTY)) next = setProperty(next, CREATED_PROPERTY, time);
-    if (!has(next, MODIFIED_PROPERTY)) next = setProperty(next, MODIFIED_PROPERTY, time);
-    return next;
-  });
-}
-function withModifiedProperty(content, when) {
-  return orAsItIs(content, () => {
-    if (hasInvalidProperties(content)) return content;
-    const time = propertyTime(when);
-    const current = readProperties(content).find((p) => p.key === MODIFIED_PROPERTY);
-    if (current && current.value === time) return content;
-    return setProperty(content, MODIFIED_PROPERTY, time);
   });
 }
 
@@ -12294,12 +12314,14 @@ function excludedTest(settings) {
   return (relPath) => patterns.length > 0 && isExcludedPath(relPath, patterns);
 }
 function newNoteText(settings, full, text) {
-  return settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) ? withCreatedProperties(text, /* @__PURE__ */ new Date()) : text;
+  const stamp = dateStampOf(settings);
+  return stamp && takesDateProperties(full) && !isBoardContent(text) ? withCreatedProperties(text, /* @__PURE__ */ new Date(), stamp) : text;
 }
 function savedText(settings, full, next, before) {
   let text = next;
-  if (settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
-    text = withModifiedProperty(text, /* @__PURE__ */ new Date());
+  const stamp = dateStampOf(settings);
+  if (stamp && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
+    text = withModifiedProperty(text, /* @__PURE__ */ new Date(), stamp);
   }
   return withLineEndingsOf(text, before);
 }
@@ -12403,7 +12425,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     { name: "set_vault_path", description: "Set a custom vault path (for vaults not in Noteriv config)", inputSchema: { type: "object", properties: { path: { type: "string", description: "Absolute path to vault directory" } }, required: ["path"] } },
     // --- Notes ---
     { name: "read_note", description: "Read a note's full content by relative path", inputSchema: { type: "object", properties: { path: PATH }, required: ["path"] } },
-    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and modified' setting on, a new note gets created and modified properties and a changed one gets modified.", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
+    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and updated' setting on, a new note gets created and updated properties and a changed one gets a new updated (or modified, where that is the name picked in the app or already in the note).", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
     { name: "append_to_note", description: "Append text to the end of an existing note", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Text to append" } }, required: ["path", "content"] } },
     { name: "create_note", description: "Make a new note named `name`, where the app's 'New notes go' setting puts new notes (or in `folder`). Refuses a name that is taken. Optionally starts from a template note.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Note name, without .md" }, content: { type: "string", description: "Optional text (after the template's, if one is given)" }, folder: { type: "string", description: "Optional folder inside the vault" }, template: { type: "string", description: "Optional template note, e.g. 'Templates/Meeting'. {{date}}, {{time}}, {{datetime}}, {{title}}, {{weekday}}, {{month}}, {{year}} are filled in." } }, required: ["name"] } },
     { name: "create_unique_note", description: "Make a unique note named from the time (Zettelkasten style), with the app's unique note settings: name format, folder and template", inputSchema: { type: "object", properties: { content: { type: "string", description: "Optional text (after the template's, if one is set)" } } } },

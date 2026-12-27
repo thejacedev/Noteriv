@@ -5,7 +5,7 @@ import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import Editor from "@/components/Editor";
 import { isBoardContent } from "@/lib/board-utils";
-import { takesDateProperties, withModifiedProperty } from "@/lib/date-properties";
+import { dateStampOf, takesDateProperties, withModifiedProperty, type ModifiedProperty } from "@/lib/date-properties";
 import { propertiesAdded } from "@/lib/editor-extensions";
 import { hasProperties } from "@/lib/frontmatter-block";
 import { changeBetween } from "@/lib/replace-document";
@@ -57,22 +57,24 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     [path]
   );
 
-  // "Fill in created and modified" (issue 69): a save here sets the note's
-  // modified property, as a save in the main window does.
-  const datePropertiesRef = useRef(false);
+  // "Fill in created and updated" (issue 69): a save here sets the date the
+  // note was last changed, as a save in the main window does. Null while off.
+  const dateStampRef = useRef<ModifiedProperty | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   /** What a save writes for the typed text. */
   const stampFor = useCallback(
     (typed: string, when: Date) =>
-      datePropertiesRef.current && takesDateProperties(path) && !isBoardContent(typed) ? withModifiedProperty(typed, when) : typed,
+      dateStampRef.current && takesDateProperties(path) && !isBoardContent(typed)
+        ? withModifiedProperty(typed, when, dateStampRef.current)
+        : typed,
     [path]
   );
   /** After a save that set the property: the same line in the editor, left out of undo. */
   const showStamp = useCallback((when: Date) => {
     const view = viewRef.current;
-    if (!view || !view.dom.isConnected) return;
+    if (!view || !view.dom.isConnected || !dateStampRef.current) return;
     const current = view.state.doc.toString();
-    const change = changeBetween(current, withModifiedProperty(current, when));
+    const change = changeBetween(current, withModifiedProperty(current, when, dateStampRef.current));
     if (change) {
       view.dispatch({
         changes: change,
@@ -94,7 +96,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       const settings = withVaultTheme(mergeSettings(stored), vaultThemeFrom(stored, vault?.id));
       if (cancelled) return;
       applySettings(settings);
-      datePropertiesRef.current = settings.dateProperties;
+      dateStampRef.current = dateStampOf(settings);
       setHideProperties(settings.hideProperties === "always");
       setVaultPrefs({ excludedFiles: settings.excludedFiles, attachmentFolder: settings.attachmentFolder });
       setVaultPath(vault?.path ?? null);

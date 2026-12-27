@@ -35,6 +35,8 @@ import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
+import { weekStartChoices, weekStartOf } from "@/lib/week-start";
+import { MODIFIED_PROPERTIES } from "@/lib/date-properties";
 
 export type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ai" | "ecosystem";
 
@@ -336,6 +338,17 @@ export default function SettingsModal({
           ))}
         </select>
       </Row>
+      <Row label="Week start" desc="The day the weeks start on in the calendar panel. Automatic goes by your system's language.">
+        <select
+          className="st-select"
+          value={settings.weekStart}
+          onChange={(e) => update({ weekStart: weekStartOf(e.target.value) })}
+        >
+          {weekStartChoices().map((c) => (
+            <option key={c.id} value={c.id}>{c.label}</option>
+          ))}
+        </select>
+      </Row>
       <Row label="Attachment folder" desc="The folder inside the vault that dropped images, recordings and files added in the attachment manager are saved to.">
         <input
           className="st-text-input"
@@ -369,7 +382,7 @@ export default function SettingsModal({
       </Row>
       <Row
         label="Show titles in the file list"
-        desc="A note with a title property is listed under its title instead of its file name. The file itself keeps its name."
+        desc="A note with a title property is listed under its title instead of its file name, and so is a folder whose note has one while folder notes are on. The file or folder itself keeps its name."
       >
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
       </Row>
@@ -414,11 +427,27 @@ export default function SettingsModal({
         </>
       )}
       <Row
-        label="Fill in created and modified"
-        desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets its modified property. Notes are not changed until you save them."
+        label="Fill in created and updated"
+        desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets the date it was last changed. Notes are not changed until you save them."
       >
         <Toggle checked={settings.dateProperties} onChange={(v) => update({ dateProperties: v })} />
       </Row>
+      {settings.dateProperties && (
+        <Row
+          label="Property for the last change"
+          desc="The name of the property that holds the date a note was last changed. With updated, a note that already has modified keeps that name, and its date is still filled in."
+        >
+          <select
+            className="st-select"
+            value={settings.modifiedProperty}
+            onChange={(e) => update({ modifiedProperty: e.target.value as AppSettings["modifiedProperty"] })}
+          >
+            {MODIFIED_PROPERTIES.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </Row>
+      )}
       <Row
         label="Keep note bookmarks in the notes"
         desc="A bookmarked note gets favorite: true in its properties, and the Bookmarks pane lists every note that has it, so a bookmark goes wherever its note goes. Taking the bookmark away sets it to false. Folders, searches and headings stay in the vault's bookmark list."

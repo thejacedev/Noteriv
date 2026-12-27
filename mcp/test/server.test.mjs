@@ -263,6 +263,13 @@ describe("noteriv-mcp", () => {
     assert.equal(read(box.vault, "Plain.md"), "# Plain\n", "the same text is not stamped");
     await mcp.call("append_to_note", { path: "Plain.md", content: "more" });
     assert.match(read(box.vault, "Plain.md"), /^---\nmodified: .+\n---\n# Plain\nmore$/);
+    // The name picked in the app; a note that says modified keeps that name.
+    settings({ dateProperties: true, modifiedProperty: "updated" });
+    await mcp.call("write_note", { path: "Named.md", content: "# Named\n" });
+    assert.match(read(box.vault, "Named.md"), /^---\ncreated: .+\nupdated: .+\n---\n# Named\n$/);
+    put(box.vault, "Older.md", "---\nmodified: 2026-01-02T03:04\n---\n# Older\n");
+    await mcp.call("append_to_note", { path: "Older.md", content: "more" });
+    assert.match(read(box.vault, "Older.md"), /^---\nmodified: (?!2026-01-02).+\n---\n# Older\nmore$/);
     settings({});
     put(box.vault, "Off.md", "a");
     await mcp.call("append_to_note", { path: "Off.md", content: "b" });

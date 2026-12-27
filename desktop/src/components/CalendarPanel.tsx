@@ -30,6 +30,8 @@ interface CalendarPanelProps {
   onClose: () => void;
   /** A second calendar shown beside the Gregorian dates (issue 85), or "" for none. */
   secondCalendar?: SecondCalendar;
+  /** The day weeks start on (issue 161), 0 for Sunday to 6 for Saturday. */
+  weekStart?: number;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -65,7 +67,7 @@ function longDate(date: string): string {
  * are listed below. The vault is read once; after that only the notes that
  * change are read again.
  */
-export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenFile, onCreateDailyNote, onClose, secondCalendar = "" }: CalendarPanelProps) {
+export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenFile, onCreateDailyNote, onClose, secondCalendar = "", weekStart = 0 }: CalendarPanelProps) {
   const [today, setToday] = useState(() => formatDate(new Date()));
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth());
@@ -150,12 +152,12 @@ export default function CalendarPanel({ vaultPath, caseless, activeFile, onOpenF
 
   const summary = useMemo(() => summarizeCalendar(notes?.values() ?? []), [notes]);
   const calendar = useMemo(
-    () => buildCalendarMonth(year, month, summary.dailyNotes, summary.dueByDate, EMPTY_MONTH_COUNTS),
+    () => buildCalendarMonth(year, month, summary.dailyNotes, summary.dueByDate, EMPTY_MONTH_COUNTS, weekStart),
     // Which day is today comes from `today` below, not from the grid, so it moves on at midnight.
-    [year, month, summary]
+    [year, month, summary, weekStart]
   );
   const day = useMemo(() => dayContents(notes?.values() ?? [], selectedDate), [notes, selectedDate]);
-  const weekdays = useMemo(() => getWeekdayHeaders(), []);
+  const weekdays = useMemo(() => getWeekdayHeaders(weekStart), [weekStart]);
   const openDate = activeFile ? notes?.get(noteKey(activeFile, caseless))?.dailyDate ?? null : null;
 
   const showMonth = useCallback((y: number, m: number) => {

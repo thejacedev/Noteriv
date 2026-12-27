@@ -6,6 +6,8 @@ import { setBlockHandles } from "./block-handles";
 import { setExtraMarks } from "./extra-marks";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
+import { modifiedPropertyOf, type ModifiedProperty } from "./date-properties";
+import { weekStartOf, type WeekStart } from "./week-start";
 
 export interface AppSettings {
   autoSaveInterval: number; // seconds, 0 = disabled
@@ -121,8 +123,10 @@ export interface AppSettings {
   noteIcons: boolean;
   /** Show a note's name in the colour of its `color` property (issue 116). */
   noteColors: boolean;
-  /** Set `created` on a new note and `modified` on every save (issue 69). */
+  /** Set `created` on a new note, and the date of the change on every save (issue 69). */
   dateProperties: boolean;
+  /** The name of the property that holds the date of the last change (issue 162). */
+  modifiedProperty: ModifiedProperty;
   /** Open web links from notes in the app's reader instead of the browser. */
   openLinksInReader: boolean;
   /** Tick a task when every task under it is ticked, and untick it when one is not (issue 83). */
@@ -137,6 +141,8 @@ export interface AppSettings {
   folderNoteTemplate: string;
   /** A second calendar shown in the calendar panel (issue 85): an Intl calendar name, or "" for none. */
   secondCalendar: string;
+  /** The day the calendar panel's weeks start on (issue 161). */
+  weekStart: WeekStart;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -199,6 +205,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   noteIcons: false,
   noteColors: false,
   dateProperties: false,
+  modifiedProperty: "updated",
   openLinksInReader: false,
   checkParentTasks: false,
   checkChildTasks: false,
@@ -206,6 +213,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   folderNoteAutoCreate: false,
   folderNoteTemplate: "",
   secondCalendar: "",
+  weekStart: "sunday",
 };
 
 export const ACCENT_COLORS = [
@@ -307,6 +315,8 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     // A choice saved before a kind was added keeps the default for that kind.
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...(saved.syncFilter ?? {}) },
     textDirection: textDirectionOf(saved.textDirection),
+    modifiedProperty: modifiedPropertyOf(saved),
+    weekStart: weekStartOf(saved.weekStart),
     // A value this version does not know is as good as none.
     hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };

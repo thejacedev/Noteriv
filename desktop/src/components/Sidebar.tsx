@@ -213,16 +213,17 @@ function FolderItem({
   const isActive =
     currentFile === entry.path || (!!folderNoteKeyOfEntry && !!currentFile && folderNoteKey(currentFile) === folderNoteKeyOfEntry);
   const isSelected = selectedFiles?.has(entry.path) ?? false;
+  // A folder shows the title (issue 165), the icon and the colour of its
+  // note, which has no row of its own.
+  const notePath = entry.isDirectory ? folderNote : entry.path;
   // The title is only what the row shows: renaming, sorting and every
-  // question about the file still go by its name.
+  // question about the file or folder still go by its name.
   const noteTitles = useContext(NoteTitlesContext);
-  const title = entry.isDirectory ? null : noteTitles?.get(titleKey(entry.path)) ?? null;
-  // A folder shows the icon and the colour of its note, which has no row of its own.
+  const title = (notePath && noteTitles?.get(titleKey(notePath))) || null;
   const noteIcons = useContext(NoteIconsContext);
   const noteColors = useContext(NoteColorsContext);
-  const iconPath = entry.isDirectory ? folderNote : entry.path;
-  const icon = (iconPath && noteIcons?.get(titleKey(iconPath))) || null;
-  const color = (iconPath && noteColors?.get(titleKey(iconPath))) || null;
+  const icon = (notePath && noteIcons?.get(titleKey(notePath))) || null;
+  const color = (notePath && noteColors?.get(titleKey(notePath))) || null;
   const isRenaming = renamingPath === entry.path;
 
   const didFocusRef = useRef(false);

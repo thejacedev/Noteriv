@@ -99,12 +99,13 @@ import { linkUpdateMessage, updateOpenNote } from "@/lib/link-updates";
 import { linkPlace } from "@/lib/link-open";
 import { pageTakesOutsideDrops, refuseStrayDrops } from "@/lib/outside-drops";
 import { noteContaining, notePathFacet } from "@/lib/note-path";
-import { takesDateProperties, withCreatedProperties, withModifiedProperty } from "@/lib/date-properties";
+import { dateStampOf, takesDateProperties, withCreatedProperties, withModifiedProperty, type ModifiedProperty } from "@/lib/date-properties";
 import { changeBetween } from "@/lib/replace-document";
 import { countWords, plural } from "@/lib/text-stats";
 import { newNoteFolder, nextUniqueName, templatePath, uniqueNoteFolder } from "@/lib/file-list";
 import { folderNotePath } from "@/lib/folder-notes";
 import { secondCalendarOf } from "@/lib/second-calendar";
+import { weekStartDay } from "@/lib/week-start";
 import { fillTemplate } from "@/lib/template-utils";
 import { createLinePosition } from "@/lib/line-position";
 import { isHtmlFile } from "@/lib/html-page";
@@ -253,21 +254,22 @@ function inVault(vault: { path: string } | null, filePath: string): boolean {
 }
 
 /**
- * The text a save writes for a tab, with its `modified` property set to
- * `when` when "Fill in created and modified" is on (issue 69). Only a note
+ * The text a save writes for a tab, with the property `stamp` names set to
+ * `when`; `stamp` is null while "Fill in created and updated" is off
+ * (issues 69 and 162, see `dateStampOf`). Only a note
  * with changes gets it, so saving a note that has none changes nothing,
  * and only a Markdown note of the vault: not a board, not another kind of
  * file that opens as text, and not a file from outside the vault.
  */
-function stampedForSave(tab: TabState, content: string, on: boolean, when: Date, vault: { path: string } | null): string {
-  if (!on || tab.kind || !inVault(vault, tab.filePath) || !takesDateProperties(tab.filePath) || isBoardContent(content)) return content;
+function stampedForSave(tab: TabState, content: string, stamp: ModifiedProperty | null, when: Date, vault: { path: string } | null): string {
+  if (!stamp || tab.kind || !inVault(vault, tab.filePath) || !takesDateProperties(tab.filePath) || isBoardContent(content)) return content;
   if (sameText(content, tab.savedContent)) return content;
-  return withModifiedProperty(content, when);
+  return withModifiedProperty(content, when, stamp);
 }
 
-/** A new note's text, with `created` and `modified` when "Fill in created and modified" is on. */
-function newNoteText(filePath: string, text: string, on: boolean): string {
-  return on && takesDateProperties(filePath) && !isBoardContent(text) ? withCreatedProperties(text, new Date()) : text;
+/** A new note's text, with `created` and the property `stamp` names when "Fill in created and updated" is on. */
+function newNoteText(filePath: string, text: string, stamp: ModifiedProperty | null): string {
+  return stamp && takesDateProperties(filePath) && !isBoardContent(text) ? withCreatedProperties(text, new Date(), stamp) : text;
 }
 
 /** The plugins of the open vault. There is one main window, and pop-out windows have none. */
@@ -576,17 +578,18 @@ function Home() {
   const readViewRef = useRef<EditorView | null>(null);
   const splitReadViewRef = useRef<EditorView | null>(null);
 
-  // A save set the note's modified property (issue 69): show it in the note.
+  // A save set the date the note was last changed (issue 69): show it in the note.
   // An editor that has the note open takes it as an edit of that one line,
   // left out of undo, so the cursor stays put and Ctrl+Z still undoes the
   // typing. The date is set on the text as it is now, so what was typed
   // while the save was on its way stays. The editor passes the change on
   // to the tab, as it does with typing.
-  const showModifiedStamp = useCallback((filePath: string, when: Date) => {
+  const showModifiedStamp = useCallback((filePath: string, when: Date, stamp: ModifiedProperty | null) => {
+    if (!stamp) return;
     for (const view of [editorViewRef.current, splitEditorViewRef.current]) {
       if (!view || !view.dom.isConnected || view.state.facet(notePathFacet) !== filePath) continue;
       const current = view.state.doc.toString();
-      const change = changeBetween(current, withModifiedProperty(current, when));
+      const change = changeBetween(current, withModifiedProperty(current, when, stamp));
       if (change) {
         view.dispatch({
           changes: change,
@@ -595,7 +598,7 @@ function Home() {
       }
       return;
     }
-    setTabs((prev) => prev.map((t) => (t.filePath === filePath ? { ...t, content: withModifiedProperty(t.content, when) } : t)));
+    setTabs((prev) => prev.map((t) => (t.filePath === filePath ? { ...t, content: withModifiedProperty(t.content, when, stamp) } : t)));
   }, []);
 
   // A wiki link to a heading or block, waiting for its note to be on screen.
@@ -611,7 +614,7 @@ function Home() {
   } | null>(null);
   const [jumpTick, setJumpTick] = useState(0);
   // A new note that starts with properties (from "Fill in created and
-  // modified", or a template) opens with the cursor at the end of its text.
+  // updated", or a template) opens with the cursor at the end of its text.
   // The editor would put it at the very start, and what is typed at once
   // would land above the properties block and break it.
   const placeCursorInNewNote = useCallback((filePath: string, text: string) => {
@@ -713,6 +716,8 @@ function Home() {
     const own = vaultSync && vaultSync.vaultId === activeVaultId ? vaultSync : null;
     return { ...withVaultTheme(withVaultSync(appSettings, own?.sync ?? null), own?.theme ?? null), ...own?.unique };
   }, [appSettings, vaultSync, activeVaultId]);
+  // The property a save dates (issues 69 and 162), or null while that is off.
+  const dateStamp = dateStampOf(settings);
   const usingSelfHost = settings.extraSyncProvider === "selfhost";
   const selfHostStatus = activeVaultId ? selfHostRuns[activeVaultId] : undefined;
   const lastSyncTime = usingSelfHost ? selfHostStatus?.lastSync : providerLastSync;
@@ -1373,12 +1378,12 @@ function Home() {
       const when = new Date();
       for (const tab of tabs) {
         if (isTabDirty(tab) && !tab.externalConflict) {
-          const content = stampedForSave(tab, tab.content, settings.dateProperties, when, activeVault);
+          const content = stampedForSave(tab, tab.content, dateStamp, when, activeVault);
           await keepBeforeAutosave(activeVault, tab);
           const result = await writeTabGuarded(tab, content);
           if (result.status === "written") {
             noteAutosaved(tab.filePath, result.written);
-            if (content !== tab.content) showModifiedStamp(tab.filePath, when);
+            if (content !== tab.content) showModifiedStamp(tab.filePath, when, dateStamp);
             setTabs((prev) =>
               prev.map((t) =>
                 t.filePath === tab.filePath
@@ -1400,7 +1405,7 @@ function Home() {
       }
     }, settings.autoSaveInterval * 1000);
     return () => { if (autoSaveRef.current) clearInterval(autoSaveRef.current); };
-  }, [appState, showKnowledgeIngest, tabs, settings.autoSaveInterval, settings.dateProperties, activeVault, showModifiedStamp]);
+  }, [appState, showKnowledgeIngest, tabs, settings.autoSaveInterval, dateStamp, activeVault, showModifiedStamp]);
 
   // ============================================================
   // Board auto-save (every 5s for .board.md files)
@@ -1649,7 +1654,7 @@ function Home() {
     const savedContents = new Map<string, string>();
     const when = new Date();
     for (const tab of dirtyTabs) {
-      const content = stampedForSave(tab, tab.content, settings.dateProperties, when, activeVault);
+      const content = stampedForSave(tab, tab.content, dateStamp, when, activeVault);
       const written = textForDisk(tab, content);
       if (tab.externalConflict) {
         const overwrite = await confirmOverwrite(tab);
@@ -1674,7 +1679,7 @@ function Home() {
         }
       }
       noteAutosaved(tab.filePath, written);
-      if (content !== tab.content) showModifiedStamp(tab.filePath, when);
+      if (content !== tab.content) showModifiedStamp(tab.filePath, when, dateStamp);
       savedContents.set(tab.filePath, written);
     }
     if (dirtyTabs.length > 0) {
@@ -1685,7 +1690,7 @@ function Home() {
       ));
     }
     return true;
-  }, [tabs, settings.dateProperties, activeVault, showModifiedStamp]);
+  }, [tabs, dateStamp, activeVault, showModifiedStamp]);
 
   const syncSelfHostNow = useCallback(async () => {
     if (!activeVault || syncVaultIdRef.current !== activeVault.id) throw new Error("Reopen the vault to sync.");
@@ -2242,7 +2247,7 @@ function Home() {
       const content = stampedForSave(
         tab,
         hasTocBlock(tab.content) && !isHtmlFile(tab.filePath) ? updateTocBlocks(tab.content) : tab.content,
-        settingsRef.current.dateProperties,
+        dateStampOf(settingsRef.current),
         when,
         activeVault
       );
@@ -2954,7 +2959,7 @@ function Home() {
       } catch {}
     }
     const when = new Date();
-    const stamped = stampedForSave(currentTab, contentToSave, settings.dateProperties, when, activeVault);
+    const stamped = stampedForSave(currentTab, contentToSave, dateStamp, when, activeVault);
     // What goes to disk has the file's own line endings, and that is what
     // the tab is saved as.
     const written = textForDisk(currentTab, stamped);
@@ -2962,7 +2967,7 @@ function Home() {
       ? { status: await writeNote(currentTab.filePath, written) ? "written" : "error" }
       : await writeTabGuarded(currentTab, stamped);
     if (result.status === "written") {
-      if (stamped !== contentToSave) showModifiedStamp(currentTab.filePath, when);
+      if (stamped !== contentToSave) showModifiedStamp(currentTab.filePath, when, dateStamp);
       setTabs((prev) =>
         prev.map((t) =>
           t.filePath === currentTab.filePath
@@ -2981,7 +2986,7 @@ function Home() {
           : t
       ));
     }
-  }, [currentTab, splitTabState, saveTabsBeforeClose, settings.syncOnSave, settings.extraSyncProvider, settings.dateProperties, activeVault, performSync, showModifiedStamp]);
+  }, [currentTab, splitTabState, saveTabsBeforeClose, settings.syncOnSave, settings.extraSyncProvider, dateStamp, activeVault, performSync, showModifiedStamp]);
 
   const handleSaveAs = useCallback(async () => {
     if (!window.electronAPI) return;
@@ -3043,7 +3048,7 @@ function Home() {
         text = fillTemplate(template, name);
       }
     }
-    text = newNoteText(filePath, text, settings.dateProperties);
+    text = newNoteText(filePath, text, dateStamp);
     if (text) {
       if (!await window.electronAPI.writeFile(filePath, text)) return;
     } else {
@@ -3053,7 +3058,7 @@ function Home() {
     editNewNote();
     placeCursorInNewNote(filePath, text);
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties, showStatusNote, placeCursorInNewNote, tabPlacement, placeTab, editNewNote]);
+  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, dateStamp, showStatusNote, placeCursorInNewNote, tabPlacement, placeTab, editNewNote]);
 
   const handleNewFile = useCallback(
     (how?: OpenHow) =>
@@ -3097,7 +3102,7 @@ function Home() {
             text = fillTemplate(content, noteTitleOf(filePath));
           }
         }
-        text = newNoteText(filePath, text, settings.dateProperties);
+        text = newNoteText(filePath, text, dateStamp);
         const written = text ? await window.electronAPI.writeFile(filePath, text) : await window.electronAPI.createFile(filePath);
         if (!written) return false;
       }
@@ -3107,7 +3112,7 @@ function Home() {
     } finally {
       folderNotesBeingMade.current.delete(key);
     }
-  }, [activeVault, settings.folderNoteTemplate, settings.dateProperties, showStatusNote, openFile]);
+  }, [activeVault, settings.folderNoteTemplate, dateStamp, showStatusNote, openFile]);
 
   useEffect(() => {
     openLinksInReaderRef.current = settings.openLinksInReader;
@@ -3123,11 +3128,11 @@ function Home() {
     // A title is not always fit to be a file name.
     const name = freeNoteName(`${fileNameFromTitle(title, untitled)}.md`, (candidate) => existing.has(nameKey(candidate)));
     const filePath = childPath(folder, name);
-    if (!await window.electronAPI.writeFile(filePath, newNoteText(filePath, markdown, settings.dateProperties))) return null;
+    if (!await window.electronAPI.writeFile(filePath, newNoteText(filePath, markdown, dateStamp))) return null;
     invalidateVaultIndex();
     setSidebarRefresh((k) => k + 1);
     return filePath;
-  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, settings.dateProperties]);
+  }, [activeVault, activeTab, settings.newNoteLocation, settings.newNoteFolder, dateStamp]);
 
   /** Save a page from the reader as a note, under the page's title. */
   const saveWebPage = useCallback(async (markdown: string, title: string): Promise<boolean> => {
@@ -3635,13 +3640,13 @@ function Home() {
       const from = templatePath(activeVault.path, templateName);
       const template = from ? await api.readFile(from) : null;
       if (from && template === null) showStatusNote(`The daily note template "${templateName.trim()}" was not found.`);
-      const text = newNoteText(filePath, dailyNoteText(dateStr, template), settings.dateProperties);
+      const text = newNoteText(filePath, dailyNoteText(dateStr, template), dateStamp);
       await api.writeFile(filePath, text);
       placeCursorInNewNote(filePath, text);
     }
     openFile(filePath, { newNote: existing === null });
     setSidebarRefresh((k) => k + 1);
-  }, [activeVault, openFile, settings.dateProperties, settings.dailyNoteFolder, settings.dailyNoteTemplate, placeCursorInNewNote, showStatusNote]);
+  }, [activeVault, openFile, dateStamp, settings.dailyNoteFolder, settings.dailyNoteTemplate, placeCursorInNewNote, showStatusNote]);
 
   const handleDailyNote = useCallback(async () => {
     const now = new Date();
@@ -3885,7 +3890,7 @@ function Home() {
       }
       // A note that did not exist before is a new note.
       isNew = existingText === null || mode === "create";
-      next = isNew ? newNoteText(full, text, settings.dateProperties) : text;
+      next = isNew ? newNoteText(full, text, dateStamp) : text;
     }
     const target = full;
     const tab = tabs.find((t) => t.filePath === target && !t.kind);
@@ -3906,7 +3911,7 @@ function Home() {
       if (isNew) placeCursorInNewNote(target, next);
       void openFile(target, { newNote: isNew });
     }
-  }, [activeVault, activeTab, handleSwitchVault, openFolderAsVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, uniqueNotesOf, vaults, settings.uniqueNoteFormat, settings.dateProperties, placeCursorInNewNote, tabs]);
+  }, [activeVault, activeTab, handleSwitchVault, openFolderAsVault, openFileAtLine, openFile, handleDailyNote, showStatusNote, settings.newNoteLocation, settings.newNoteFolder, uniqueNotesOf, vaults, settings.uniqueNoteFormat, dateStamp, placeCursorInNewNote, tabs]);
   useEffect(() => {
     handleAppRequestRef.current = handleAppRequest;
   }, [handleAppRequest]);
@@ -4528,7 +4533,7 @@ function Home() {
             titleFromHtml={settings.titleFromHtml}
             noteIcons={noteIcons}
             noteColors={noteColors}
-            newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
+            newNoteText={(filePath, text) => newNoteText(filePath, text, dateStamp)}
             folderNotes={settings.folderNotes}
             folderNoteAutoCreate={settings.folderNoteAutoCreate}
             onStatusNote={showStatusNote}
@@ -4834,6 +4839,7 @@ function Home() {
             onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
             onClose={() => showCalendarPane(false)}
             secondCalendar={secondCalendarOf(settings.secondCalendar)}
+            weekStart={weekStartDay(settings.weekStart)}
           />
         )}
         {showAiChat && (
@@ -5064,7 +5070,7 @@ function Home() {
           onClose={() => setShowNoteComposer(false)}
           onFileSelect={openFile}
           onContentChange={handleContentChange}
-          newNoteText={(filePath, text) => newNoteText(filePath, text, settings.dateProperties)}
+          newNoteText={(filePath, text) => newNoteText(filePath, text, dateStamp)}
         />
       )}
 

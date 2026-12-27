@@ -47,7 +47,7 @@ import {
   bookmarksWithFavorites,
 } from "../../desktop/src/lib/bookmarks-in-notes";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "../../desktop/src/lib/daily-note";
-import { takesDateProperties, withCreatedProperties, withModifiedProperty } from "../../desktop/src/lib/date-properties";
+import { dateStampOf, takesDateProperties, withCreatedProperties, withModifiedProperty } from "../../desktop/src/lib/date-properties";
 import { isBoardContent } from "../../desktop/src/lib/board-utils";
 import { parseTags } from "../../desktop/src/lib/tag-utils";
 import { trashFile, listTrash, restoreFile, freeName } from "../../desktop/src/lib/trash-utils";
@@ -222,24 +222,27 @@ function excludedTest(settings) {
 }
 
 /**
- * A new note's text with `created` and `modified`, when "Fill in created and
- * modified" is on: what the app does for a note it makes.
+ * A new note's text with `created` and `updated` (or `modified`, where that
+ * is the name picked), when "Fill in created and updated" is on: what the app
+ * does for a note it makes.
  */
 function newNoteText(settings, full, text) {
-  return settings.dateProperties && takesDateProperties(full) && !isBoardContent(text)
-    ? withCreatedProperties(text, new Date())
+  const stamp = dateStampOf(settings);
+  return stamp && takesDateProperties(full) && !isBoardContent(text)
+    ? withCreatedProperties(text, new Date(), stamp)
     : text;
 }
 
 /**
- * The text that goes over a note that holds `before`: its `modified` set
- * when that setting is on and the text really changed, and the note's own
+ * The text that goes over a note that holds `before`: its `updated` or
+ * `modified` set when that setting is on and the text really changed, and the note's own
  * line endings kept (a note with Windows line endings keeps them).
  */
 function savedText(settings, full, next, before) {
   let text = next;
-  if (settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
-    text = withModifiedProperty(text, new Date());
+  const stamp = dateStampOf(settings);
+  if (stamp && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
+    text = withModifiedProperty(text, new Date(), stamp);
   }
   return withLineEndingsOf(text, before);
 }
@@ -371,7 +374,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
     // --- Notes ---
     { name: "read_note", description: "Read a note's full content by relative path", inputSchema: { type: "object", properties: { path: PATH }, required: ["path"] } },
-    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and modified' setting on, a new note gets created and modified properties and a changed one gets modified.", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
+    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and updated' setting on, a new note gets created and updated properties and a changed one gets a new updated (or modified, where that is the name picked in the app or already in the note).", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
     { name: "append_to_note", description: "Append text to the end of an existing note", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Text to append" } }, required: ["path", "content"] } },
     { name: "create_note", description: "Make a new note named `name`, where the app's 'New notes go' setting puts new notes (or in `folder`). Refuses a name that is taken. Optionally starts from a template note.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Note name, without .md" }, content: { type: "string", description: "Optional text (after the template's, if one is given)" }, folder: { type: "string", description: "Optional folder inside the vault" }, template: { type: "string", description: "Optional template note, e.g. 'Templates/Meeting'. {{date}}, {{time}}, {{datetime}}, {{title}}, {{weekday}}, {{month}}, {{year}} are filled in." } }, required: ["name"] } },
     { name: "create_unique_note", description: "Make a unique note named from the time (Zettelkasten style), with the app's unique note settings: name format, folder and template", inputSchema: { type: "object", properties: { content: { type: "string", description: "Optional text (after the template's, if one is set)" } } } },
