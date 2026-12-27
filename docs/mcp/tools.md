@@ -22,7 +22,7 @@ The server reads the desktop app's settings and never changes them. These count:
 | Daily notes folder and Daily note template | `create_daily_note`, `get_recent_daily_notes` |
 | New notes go | `create_note`, `create_unique_note` |
 | Unique note name format, folder and template | `create_unique_note` |
-| Fill in created and modified | Every tool that makes or changes a note |
+| Fill in created and updated, and the name picked for the second one | Every tool that makes or changes a note |
 | Keep note bookmarks in the notes | `list_bookmarks`, `add_bookmark`, `remove_bookmark` |
 | Excluded files | `search_notes`, `get_backlinks`, `list_tasks` |
 
@@ -115,7 +115,7 @@ Read the full content of a note by its relative path within the vault.
 
 Create a new note or overwrite an existing one. Parent directories are created automatically if they do not exist.
 
-With **Fill in created and modified** on, a new note gets `created` and `modified` properties, and a note whose text changes gets a new `modified`, as when you save in the app. A note with Windows line endings keeps them.
+With **Fill in created and updated** on, a new note gets `created` and `updated` properties, and a note whose text changes gets a new `updated`, as when you save in the app. Where `modified` is the name picked in the app, or the one the note already has, that is set instead. See [Properties](../features/properties.md#the-name-of-the-second-property). A note with Windows line endings keeps them.
 
 **Parameters**:
 
@@ -130,7 +130,7 @@ With **Fill in created and modified** on, a new note gets `created` and `modifie
 
 ### append_to_note
 
-Append text to the end of an existing note. A newline is inserted between the existing content and the appended text if the file does not already end with one. `modified` and line endings are handled as in `write_note`.
+Append text to the end of an existing note. A newline is inserted between the existing content and the appended text if the file does not already end with one. `updated` and line endings are handled as in `write_note`.
 
 **Parameters**:
 

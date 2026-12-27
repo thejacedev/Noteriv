@@ -66,7 +66,13 @@ A day without a daily note has a **Create the daily note** button. It makes `YYY
 
 ### Moving Between Months
 
-The arrows beside the month name show the previous and the next month. **Today** goes back to this month and selects today. The week starts on Sunday.
+The arrows beside the month name show the previous and the next month. **Today** goes back to this month and selects today.
+
+### The First Day of the Week
+
+The week starts on Sunday. To start it on another day, go to Settings > General and pick **Monday** or **Saturday** under **Week start** (since 4.9.0). The calendar changes at once.
+
+**Automatic** goes by your system's language and shows in brackets which day that is: Monday for German, for example, and Saturday for Persian. It reads the language, not the region set for dates and numbers, so pick the day yourself if the two differ. If your system cannot say, it is Sunday.
 
 ### A Second Calendar
 

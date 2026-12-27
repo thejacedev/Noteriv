@@ -48,7 +48,8 @@ How it works:
 - **The title can hold any characters**, including `:`, `/`, `\` and `|`, which a file name cannot. A title on several lines is shown on one.
 - **A note without a title shows its file name.** So does a note whose `title` is empty or is a list, and a note whose properties block is not valid YAML.
 - **The list follows your changes.** After you save a note with a new title, or a sync brings one in, the list shows it.
-- **Only the list changes.** The file keeps its name. Renaming a note starts from its file name, the **File name** sort orders go by file names, questions such as the one before deleting name the file, and pointing at a row shows the file's path. Tabs, the note's header, Quick Open, search results and links still use the file name.
+- **With [folder notes](#folder-notes) on**, a folder is listed under the title of its note, if the note has one (since 4.9.0). Up to 4.8.0 a folder always showed its own name.
+- **Only the list changes.** The file or folder keeps its name. Renaming starts from that name, the **File name** sort orders go by file names, questions such as the one before deleting use the real name, and pointing at a row shows the path. Tabs, the note's header, Quick Open, search results and links still use the file name.
 
 To fill in `title` for a note, use the properties editor. See [Properties](./properties.md).
 
@@ -103,6 +104,7 @@ With the setting on:
 
 - **A click on a folder's name opens its note**, and opens the folder if it is closed. A click on the arrow, or beside the name, opens or closes the folder as before. A folder without a note behaves as before.
 - **A folder with a note has its name underlined.** While its note is open, the folder is marked as the open one.
+- **The folder can show its note's title.** With **Show titles in the file list** on as well, a folder whose note has a `title` property is listed under that title (since 4.9.0). See [Titles in the File List](#titles-in-the-file-list).
 - **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
 - **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
 - **Right-click a folder** to open its note, delete it, or make one when it has none. **Open Note** at the top of the menu is the same as for a file: in a new tab, in the current tab, to the side, or its place in the file manager (since 4.8.0; up to 4.7.0 it could only be opened one way).
