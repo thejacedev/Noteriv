@@ -1,6 +1,7 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { folderOf, joinPath, parseDestination, percentDecode } from "@/lib/link-resolve";
 import { looseFilePath, peekLinkIndex, vaultRelative } from "@/lib/vault-links";
+import { withoutImageData } from "@/lib/embedded-images";
 import { playerKind } from "@/lib/media-files";
 import { armMediaPlayers, listenForMediaStarts, localMediaTag, remoteMediaTag } from "./media-player";
 
@@ -96,6 +97,8 @@ function loadPendingImages() {
     const dataUrl = await loadLocalImage(absPath);
     if (dataUrl && img.isConnected) {
       (img as HTMLImageElement).src = dataUrl;
+      // Only for the wait: it would show through a transparent image.
+      (img as HTMLImageElement).style.background = "";
       img.setAttribute("data-loaded", "true");
     }
   });
@@ -131,6 +134,12 @@ function attachResizeListeners() {
     dir: string;
   } | null = null;
 
+  const deselect = (except?: Element) => {
+    document.querySelectorAll(".md-img-wrapper.selected").forEach((el) => {
+      if (el !== except) el.classList.remove("selected");
+    });
+  };
+
   document.addEventListener("mousedown", (e) => {
     const target = e.target as HTMLElement;
 
@@ -157,18 +166,18 @@ function attachResizeListeners() {
     if (target.tagName === "IMG" && target.classList.contains("md-inline-img") && !target.closest("a")) {
       const wrapper = target.closest(".md-img-wrapper");
       if (wrapper) {
-        // Deselect others
-        document.querySelectorAll(".md-img-wrapper.selected").forEach((el) => {
-          if (el !== wrapper) el.classList.remove("selected");
-        });
+        deselect(wrapper);
         wrapper.classList.toggle("selected");
       }
       return;
     }
 
     // Click elsewhere — deselect all
-    document.querySelectorAll(".md-img-wrapper.selected").forEach((el) => el.classList.remove("selected"));
+    deselect();
   }, true);
+
+  // Back to the text: a picture stays the same element while the cursor moves.
+  document.addEventListener("keydown", () => deselect(), true);
 
   document.addEventListener("mousemove", (e) => {
     if (!activeResize) return;
@@ -209,17 +218,15 @@ function attachResizeListeners() {
     const to = parseInt(activeResize.container.getAttribute("data-to") || "");
     const originalMd = activeResize.container.getAttribute("data-md") || "";
 
-    if (!isNaN(from) && !isNaN(to) && originalMd) {
-      const mdMatch = originalMd.match(/^!\[([^\]]*?)(?:\|(\d+(?:x\d+)?))?\]\(([^)]+)\)$/);
+    // Only where the picture still is: the note may have changed since it was drawn.
+    const written: string = _editorView && !isNaN(from) && !isNaN(to) ? _editorView.state.sliceDoc(from, to) : "";
+    if (written && withoutImageData(written, "…") === originalMd) {
+      const mdMatch = written.match(/^!\[([^\]]*?)(?:\|(\d+(?:x\d+)?))?\]\(([^)]+)\)$/);
       if (mdMatch) {
         const alt = mdMatch[1];
         const src = mdMatch[3];
         const newMd = `![${alt}|${width}x${height}](${src})`;
-
-        // Only where the picture still is: the note may have changed since it was drawn.
-        if (_editorView && _editorView.state.sliceDoc(from, to) === originalMd) {
-          _editorView.dispatch({ changes: { from, to, insert: newMd } });
-        }
+        _editorView.dispatch({ changes: { from, to, insert: newMd } });
       }
     }
 
@@ -314,7 +321,7 @@ export const imageRenderer: InlineRenderer = {
       }
 
       const handles = `<span class="md-img-resize-handle nw" data-dir="nw"></span><span class="md-img-resize-handle n" data-dir="n"></span><span class="md-img-resize-handle ne" data-dir="ne"></span><span class="md-img-resize-handle e" data-dir="e"></span><span class="md-img-resize-handle se" data-dir="se"></span><span class="md-img-resize-handle s" data-dir="s"></span><span class="md-img-resize-handle sw" data-dir="sw"></span><span class="md-img-resize-handle w" data-dir="w"></span>`;
-      const html = `<span class="md-img-wrapper" data-from="${from}" data-to="${to}" data-md="${escapeAttr(fullMatch)}">${imgTag}${handles}</span>`;
+      const html = `<span class="md-img-wrapper" data-from="${from}" data-to="${to}" data-md="${escapeAttr(withoutImageData(fullMatch, "…"))}">${imgTag}${handles}</span>`;
 
       results.push({ from, to, html, className: "md-image" });
     }

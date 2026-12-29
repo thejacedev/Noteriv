@@ -1,4 +1,5 @@
-// Fetches a web page for the reader.
+// Fetches a web page for the reader, and a picture that is to be stored in a
+// note (at the end).
 //
 // The reader never runs a remote page inside the app's window. This command
 // downloads the page's HTML and hands it over as text; the frontend picks the
@@ -8,6 +9,7 @@
 // The request carries nothing that says who the user is: no cookies, no saved
 // logins, no referrer, and a User-Agent that names only the app.
 
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use encoding_rs::Encoding;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, LOCATION};
 use serde::Serialize;
@@ -121,7 +123,60 @@ async fn fetch_with(client: &reqwest::Client, input: &str, limits: &Limits) -> W
     }
 }
 
-async fn fetch_page(client: &reqwest::Client, input: &str, limits: &Limits) -> Result<WebPage, Failure> {
+/// What a site answered, once every redirect was followed and it said yes.
+struct Answer {
+    response: reqwest::Response,
+    url: Url,
+    content_type: String,
+}
+
+impl Answer {
+    fn fail(&self, message: String) -> Failure {
+        Failure {
+            message,
+            url: self.url.to_string(),
+            status: self.response.status().as_u16(),
+            content_type: self.content_type.clone(),
+        }
+    }
+
+    /// True when the body came compressed, which this build cannot unpack.
+    fn is_packed(&self) -> bool {
+        self.response
+            .headers()
+            .get(CONTENT_ENCODING)
+            .map(|v| String::from_utf8_lossy(v.as_bytes()).trim().to_ascii_lowercase())
+            .is_some_and(|v| !v.is_empty() && v != "identity")
+    }
+
+    /// The body, read piece by piece, so that a huge one is cut off at the
+    /// limit instead of being held in memory whole. Says whether it was cut.
+    async fn body(&mut self, max_bytes: usize) -> Result<(Vec<u8>, bool), Failure> {
+        let mut body: Vec<u8> = Vec::new();
+        loop {
+            let chunk = match self.response.chunk().await {
+                Ok(chunk) => chunk,
+                Err(e) => return Err(self.fail(explain_error(&e))),
+            };
+            let Some(chunk) = chunk else { return Ok((body, false)) };
+            let room = max_bytes - body.len();
+            if chunk.len() > room {
+                body.extend_from_slice(&chunk[..room]);
+                return Ok((body, true));
+            }
+            body.extend_from_slice(&chunk);
+        }
+    }
+}
+
+/// Asks for an address and follows its redirects. `accept` is what is asked
+/// for when that is not a page.
+async fn open(
+    client: &reqwest::Client,
+    input: &str,
+    limits: &Limits,
+    accept: Option<&'static str>,
+) -> Result<Answer, Failure> {
     let mut url = check_url(input).map_err(|message| Failure {
         message,
         url: input.trim().to_string(),
@@ -130,8 +185,12 @@ async fn fetch_page(client: &reqwest::Client, input: &str, limits: &Limits) -> R
     })?;
 
     let mut redirects = 0;
-    let mut response = loop {
-        let response = client.get(url.clone()).send().await.map_err(|e| Failure {
+    let response = loop {
+        let mut request = client.get(url.clone());
+        if let Some(accept) = accept {
+            request = request.header(ACCEPT, accept);
+        }
+        let response = request.send().await.map_err(|e| Failure {
             message: explain_error(&e),
             url: url.to_string(),
             status: 0,
@@ -168,62 +227,41 @@ async fn fetch_page(client: &reqwest::Client, input: &str, limits: &Limits) -> R
         url = next;
     };
 
-    let status = response.status();
     let content_type = response
         .headers()
         .get(CONTENT_TYPE)
         .map(|v| String::from_utf8_lossy(v.as_bytes()).trim().to_string())
         .unwrap_or_default();
-    let fail = |message: String| Failure {
-        message,
-        url: url.to_string(),
-        status: status.as_u16(),
-        content_type: content_type.clone(),
-    };
-
+    let answer = Answer { response, url, content_type };
+    let status = answer.response.status();
     if !status.is_success() {
-        return Err(fail(explain_status(status.as_u16())));
+        return Err(answer.fail(explain_status(status.as_u16())));
     }
-    if !content_type.is_empty() && !is_readable_type(&content_type) {
-        return Err(fail(format!(
+    Ok(answer)
+}
+
+async fn fetch_page(client: &reqwest::Client, input: &str, limits: &Limits) -> Result<WebPage, Failure> {
+    let mut answer = open(client, input, limits, None).await?;
+    if !answer.content_type.is_empty() && !is_readable_type(&answer.content_type) {
+        return Err(answer.fail(format!(
             "This is not a web page. It is {}.",
-            describe_type(&content_type)
+            describe_type(&answer.content_type)
         )));
     }
-    let packed = response
-        .headers()
-        .get(CONTENT_ENCODING)
-        .map(|v| String::from_utf8_lossy(v.as_bytes()).trim().to_ascii_lowercase())
-        .filter(|v| !v.is_empty() && v != "identity");
-    if packed.is_some() {
-        return Err(fail(
+    if answer.is_packed() {
+        return Err(answer.fail(
             "The site sent this page in a compressed form the reader cannot unpack.".to_string(),
         ));
     }
-
-    // Read the body piece by piece, so a huge page is cut off at the limit
-    // instead of being held in memory whole.
-    let mut body: Vec<u8> = Vec::new();
-    let mut truncated = false;
-    loop {
-        let chunk = response.chunk().await.map_err(|e| fail(explain_error(&e)))?;
-        let Some(chunk) = chunk else { break };
-        let room = limits.max_bytes - body.len();
-        if chunk.len() > room {
-            body.extend_from_slice(&chunk[..room]);
-            truncated = true;
-            break;
-        }
-        body.extend_from_slice(&chunk);
-    }
+    let (body, truncated) = answer.body(limits.max_bytes).await?;
 
     // A site that does not say what it is sending: take it as a page unless it
     // is plainly not text.
-    if content_type.is_empty() && body.contains(&0) {
-        return Err(fail("This is not a web page.".to_string()));
+    if answer.content_type.is_empty() && body.contains(&0) {
+        return Err(answer.fail("This is not a web page.".to_string()));
     }
 
-    let mut html = decode_body(&body, &content_type);
+    let mut html = decode_body(&body, &answer.content_type);
     if truncated {
         // The cut can land in the middle of a character; drop the broken piece.
         while html.ends_with('\u{FFFD}') {
@@ -234,12 +272,108 @@ async fn fetch_page(client: &reqwest::Client, input: &str, limits: &Limits) -> R
     Ok(WebPage {
         ok: true,
         error: None,
-        url: url.to_string(),
-        status: status.as_u16(),
-        content_type,
+        url: answer.url.to_string(),
+        status: answer.response.status().as_u16(),
+        content_type: answer.content_type,
         html,
         truncated,
     })
+}
+
+// ============================================================
+// A picture on the web
+// ============================================================
+
+/// What the image dialog gets back when a picture is to be stored in a note.
+/// A failure is a result too, as it is for a page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebImage {
+    ok: bool,
+    /// A sentence for the user. `None` when the picture arrived.
+    error: Option<String>,
+    /// Its media type, such as "image/png". Empty on failure.
+    mime: String,
+    /// The picture as Base64. Empty on failure.
+    base64: String,
+}
+
+/// `MAX_EMBEDDED_BYTES` in `desktop/src/lib/image-text.ts` is the same number.
+const IMAGE_LIMITS: Limits = Limits {
+    max_bytes: 10 * 1024 * 1024,
+    timeout: Duration::from_secs(30),
+    max_redirects: 5,
+};
+
+/// Downloads a picture. Only a picture is handed over, whatever is at the
+/// address, and the request says as little about the user as the reader's.
+#[tauri::command]
+pub async fn web_fetch_image(url: String) -> WebImage {
+    fetch_image_with(client(), &url, &IMAGE_LIMITS).await
+}
+
+async fn fetch_image_with(client: &reqwest::Client, input: &str, limits: &Limits) -> WebImage {
+    let outcome = tokio::time::timeout(limits.timeout, fetch_image(client, input, limits))
+        .await
+        .unwrap_or_else(|_| Err("The page took too long to answer.".to_string()));
+    match outcome {
+        Ok((mime, bytes)) => WebImage {
+            ok: true,
+            error: None,
+            mime,
+            base64: B64.encode(bytes),
+        },
+        Err(message) => WebImage {
+            ok: false,
+            // The sentences are the reader's, which are about a page.
+            error: Some(message.replace("The page", "The image").replace("the reader", "Noteriv")),
+            mime: String::new(),
+            base64: String::new(),
+        },
+    }
+}
+
+async fn fetch_image(client: &reqwest::Client, input: &str, limits: &Limits) -> Result<(String, Vec<u8>), String> {
+    let mut answer = open(client, input, limits, Some("image/*, */*;q=0.1")).await.map_err(|f| f.message)?;
+    if is_readable_type(&answer.content_type) {
+        return Err("There is a web page at this address, not an image.".to_string());
+    }
+    if answer.is_packed() {
+        return Err("The site sent this image in a compressed form Noteriv cannot unpack.".to_string());
+    }
+    let (bytes, truncated) = answer.body(limits.max_bytes).await.map_err(|f| f.message)?;
+    if truncated {
+        return Err(format!(
+            "This image is larger than {} MB, too large to store in a note.",
+            limits.max_bytes / (1024 * 1024)
+        ));
+    }
+    match image_type(&answer.content_type, &bytes) {
+        Some(mime) if !bytes.is_empty() => Ok((mime, bytes)),
+        _ => Err("There is no image at this address.".to_string()),
+    }
+}
+
+/// The type of a picture: by its first bytes, or else as the site calls it.
+/// Many sites send every file as one "octet-stream".
+fn image_type(content_type: &str, bytes: &[u8]) -> Option<String> {
+    let known = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"\xFF\xD8\xFF") {
+        "image/jpeg"
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        "image/gif"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "image/webp"
+    } else {
+        let named = media_type(content_type);
+        let plain = |c: char| c.is_ascii_alphanumeric() || "+.-".contains(c);
+        return named
+            .strip_prefix("image/")
+            .is_some_and(|kind| !kind.is_empty() && kind.chars().all(plain))
+            .then_some(named);
+    };
+    Some(known.to_string())
 }
 
 /// Reads an address the reader may fetch, or says why it may not.
@@ -650,6 +784,13 @@ mod tests {
             "/report.pdf" => page("application/pdf", b"%PDF-1.7"),
             "/latin1" => page("text/html", b"<meta charset=\"iso-8859-1\"><p>caf\xE9</p>"),
             "/untyped" => page("", b"<p>plain enough</p>"),
+            "/red.png" => page("image/png", PNG),
+            "/moved.png" => redirect("/red.png"),
+            "/octets" => page("application/octet-stream", PNG),
+            "/logo.svg" => page("image/svg+xml; charset=utf-8", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            "/empty.png" => page("image/png", b""),
+            "/huge.png" => page("image/png", &[PNG, &vec![0; TEST_LIMITS.max_bytes]].concat()),
+            "/odd" => page("image/<script>", b"nothing known"),
             "/untyped-binary" => page("", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"),
             "/packed" => page("text/html", b"not really gzip").with_header(header("Content-Encoding", "gzip")),
             "/slow" => {
@@ -659,6 +800,55 @@ mod tests {
             _ => page("text/html", b"<h1>Nothing here</h1>").with_status_code(404),
         };
         let _ = request.respond(response);
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+
+    impl TestSite {
+        fn fetch_image(&self, path: &str) -> WebImage {
+            let client = client_builder().no_proxy().build().unwrap();
+            tauri::async_runtime::block_on(fetch_image_with(&client, &format!("{}{path}", self.base), &TEST_LIMITS))
+        }
+    }
+
+    #[test]
+    fn a_picture_is_handed_over_with_its_type() {
+        let site = TestSite::start();
+        // However it is reached, and whatever the site calls it.
+        for path in ["/red.png", "/moved.png", "/octets"] {
+            let image = site.fetch_image(path);
+            assert!(image.ok, "{path}: {:?}", image.error);
+            assert_eq!(image.mime, "image/png", "{path}");
+            assert_eq!(B64.decode(image.base64).unwrap(), PNG, "{path}");
+        }
+        assert_eq!(site.fetch_image("/logo.svg").mime, "image/svg+xml");
+        for request in site.seen.lock().unwrap().iter() {
+            let value = |name: &str| request.headers.iter().find(|(field, _)| field == name).map(|(_, v)| v.as_str());
+            assert_eq!(value("accept"), Some("image/*, */*;q=0.1"), "{}", request.path);
+            assert_eq!(value("cookie"), None, "{}", request.path);
+            assert_eq!(value("referer"), None, "{}", request.path);
+        }
+    }
+
+    #[test]
+    fn what_is_no_picture_is_not_handed_over() {
+        let site = TestSite::start();
+        for (path, says) in [
+            ("/article?from=hop", "a web page at this address"),
+            ("/report.pdf", "no image at this address"),
+            ("/empty.png", "no image at this address"),
+            ("/odd", "no image at this address"),
+            ("/huge.png", "larger than"),
+            ("/nowhere.png", "The image was not found"),
+            ("/loop", "The image redirected too many times"),
+            ("/away", "an address Noteriv does not open"),
+        ] {
+            let image = site.fetch_image(path);
+            assert!(!image.ok && image.base64.is_empty() && image.mime.is_empty(), "{path}");
+            assert!(image.error.as_deref().unwrap_or("").contains(says), "{path}: {:?}", image.error);
+        }
+        let refused = tauri::async_runtime::block_on(web_fetch_image("file:///etc/passwd".to_string()));
+        assert!(!refused.ok && refused.error.unwrap().contains("http and https"));
     }
 
     #[test]

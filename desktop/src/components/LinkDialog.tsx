@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useDialogKeys } from "@/lib/dialog-keys";
 import type { LinkDraft } from "@/lib/link-text";
 import "../styles/link-dialog.css";
 
@@ -26,41 +27,11 @@ export default function LinkDialog({ draft, onSubmit, onCancel }: LinkDialogProp
     field?.select();
   }, [draft]);
 
-  const actions = useRef({ submit: () => {}, cancel: () => {} });
-  useEffect(() => {
-    actions.current = {
-      submit: () => {
-        if (ready) onSubmit(text, address);
-        else addressRef.current?.focus();
-      },
-      cancel: onCancel,
-    };
-  });
-
-  // Ahead of everything else that listens for keys, so that no shortcut of
-  // the app runs behind the dialog.
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      e.stopImmediatePropagation();
-      // An input method uses these keys itself while a word is being put together.
-      if (e.isComposing) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        actions.current.cancel();
-      } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        actions.current.submit();
-      } else if (e.key === "Tab") {
-        e.preventDefault();
-        const stops = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("input, button:not(:disabled)") ?? []);
-        if (stops.length === 0) return;
-        const at = stops.indexOf(document.activeElement as HTMLElement);
-        stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
-      }
-    };
-    window.addEventListener("keydown", handleKey, true);
-    return () => window.removeEventListener("keydown", handleKey, true);
-  }, []);
+  const submit = () => {
+    if (ready) onSubmit(text, address);
+    else addressRef.current?.focus();
+  };
+  useDialogKeys(dialogRef, submit, onCancel);
 
   return (
     // On the press: letting go of a selection out here must not close it.
@@ -73,7 +44,7 @@ export default function LinkDialog({ draft, onSubmit, onCancel }: LinkDialogProp
         aria-labelledby="link-dialog-title"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) onSubmit(text, address);
+          submit();
         }}
       >
         <h2 id="link-dialog-title" className="confirm-title">{draft.existing ? "Change link" : "Add a link"}</h2>

@@ -9,6 +9,7 @@ import { renderTocHTML } from "@/lib/toc-utils";
 import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
 import { playerKind } from "./media-files";
+import { withImageDataAside } from "./embedded-images";
 import { highlightsToHtml } from "./highlight-colors";
 import { extraMarksToHtml } from "./extra-marks";
 import { linkPattern, shownLinkText } from "./link-text";
@@ -18,6 +19,10 @@ import { opensTable, splitCells } from "./table-row";
  * Convert a markdown string to HTML.
  */
 export function markdownToHTML(source: string): string {
+  return withImageDataAside(source, toHTML);
+}
+
+function toHTML(source: string): string {
   // Comments are for the writer: they do not reach a published page or a PDF.
   const md = stripComments(source);
   const lines = md.split("\n");

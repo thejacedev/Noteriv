@@ -28,6 +28,7 @@ import { blockDragging } from "@/lib/block-drag";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { foldedImageData } from "@/lib/image-data-fold";
 import { followCursorLine, type LinePosition } from "@/lib/line-position";
 import { hiddenProperties, startBelowProperties } from "@/lib/hidden-properties";
 
@@ -99,6 +100,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         mathExtension(),
         search({ top: true }),
         imagePaste(imageTarget),
+        foldedImageData(),
         position ? followCursorLine(position) : [],
         appShortcuts(),
         keymap.of([

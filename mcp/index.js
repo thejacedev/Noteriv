@@ -12123,7 +12123,7 @@ function protectedSpans(line) {
     // [[wiki links]] and ![[embeds]]
     /!?\[[^\]]*\]\([^)]*\)/g,
     // [text](url) and images
-    /\]\((?:[^()]|\([^()]*\))*\)/g,
+    /\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g,
     // where a link goes whose text holds a picture
     /(`+)[^`]*?\1/g,
     // inline code
@@ -12187,7 +12187,7 @@ function outgoingLinks(content) {
 }
 function markdownFileLinks(line) {
   const links = [];
-  const regex = /\]\(((?:[^()]|\([^()]*\))+?)\)/g;
+  const regex = /\]\(((?=[^)])[^()]*(?:\([^()]*\)[^()]*)*)\)/g;
   let match;
   while ((match = regex.exec(line)) !== null) {
     const written = parseDestination(match[1]).path;

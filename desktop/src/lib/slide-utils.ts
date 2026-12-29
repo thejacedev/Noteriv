@@ -12,6 +12,7 @@ import { sanitizeHtml, isSafeUrl } from "@/lib/sanitize-html";
 import { highlightsToHtml } from "@/lib/highlight-colors";
 import { extraMarksToHtml } from "@/lib/extra-marks";
 import { linkPattern, shownLinkText } from "@/lib/link-text";
+import { withImageDataAside } from "@/lib/embedded-images";
 import { opensTable, splitCells } from "@/lib/table-row";
 import { withoutProperties } from "@/lib/properties";
 
@@ -145,6 +146,10 @@ function extractNotes(slideContent: string): { body: string; notes: string } {
  * inline code, links, images, blockquotes.
  */
 export function slideToHTML(md: string): string {
+  return withImageDataAside(md, toHTML);
+}
+
+function toHTML(md: string): string {
   const lines = md.split("\n");
   const html: string[] = [];
   let i = 0;

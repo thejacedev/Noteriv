@@ -6,8 +6,12 @@
  */
 import { parseDestination } from "./link-resolve";
 
+// The addresses below take each stretch without parentheses in one step. A
+// picture stored in the note (issue 169) is an address of a million
+// characters, and WebKit gives up on a pattern that takes one at a time.
+
 /** A picture, `![text](address)`, whose brackets are its own. */
-const PICTURE = String.raw`!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)`;
+const PICTURE = String.raw`!\[[^\]\n]*\]\((?=[^)])[^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)`;
 
 /**
  * A link's text, as a pattern: up to its `]`. A bracket behind a backslash is
@@ -17,7 +21,7 @@ const PICTURE = String.raw`!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))+\)`;
 export const LINK_TEXT = String.raw`(?:${PICTURE}|\\[[\]]|\\(?![[\]])|[^\]\\])+`;
 
 /** The text between `](` and `)`: an address can hold one level of parentheses, such as `/article-(mcp)`. */
-const DESTINATION = String.raw`(?:[^()]|\([^()]*\))+?`;
+const DESTINATION = String.raw`(?=[^)])[^()]*(?:\([^()]*\)[^()]*)*`;
 
 /** A markdown link, and not a picture. A function, since a pattern with the `g` flag remembers where it stopped. */
 export const linkPattern = () => new RegExp(String.raw`(?<!!)\[(${LINK_TEXT})\]\((${DESTINATION})\)`, "g");

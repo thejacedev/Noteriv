@@ -34,6 +34,12 @@ const EXTENSION_FOR_TYPE: Record<string, string> = {
   "image/bmp": "bmp",
 };
 
+/** The media type of a picture with this name. */
+export function imageTypeOf(name: string): string {
+  const extension = extensionOf(name).replace("jpeg", "jpg");
+  return Object.keys(EXTENSION_FOR_TYPE).find((type) => EXTENSION_FOR_TYPE[type] === extension) ?? "image/png";
+}
+
 /** The extension of a file name in lower case, without the dot. "" when there is none. */
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -297,7 +303,8 @@ export async function saveImages(
 /**
  * The change that writes image links into a note.
  *
- * They go in at `at`, or over the selection when no place is given. With
+ * They go in at `at`, over the text up to `to` when that is given, or over
+ * the selection when no place is given. With
  * `ownLine`, links that end their line are followed by a new line with the
  * cursor on it: the editor shows the line under the cursor as markdown, so
  * this is what makes the picture appear at once.
@@ -305,13 +312,13 @@ export async function saveImages(
 export function imageInsertion(
   state: EditorState,
   links: string[],
-  options: { at?: number; ownLine: boolean }
+  options: { at?: number; to?: number; ownLine: boolean }
 ): TransactionSpec | null {
   if (links.length === 0) return null;
   const length = state.doc.length;
   const selection = state.selection.main;
   const from = options.at === undefined ? selection.from : Math.max(0, Math.min(options.at, length));
-  const to = options.at === undefined ? selection.to : from;
+  const to = options.at === undefined ? selection.to : Math.max(from, Math.min(options.to ?? from, length));
 
   const line = state.doc.lineAt(to);
   const endsLine = state.doc.sliceString(to, line.to).trim() === "";

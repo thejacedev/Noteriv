@@ -1,5 +1,5 @@
-/* The dialog for a link's text and address (issue 133). Its frame and buttons
-   are the confirm dialog's. */
+/* The dialogs for a link's text and address (issue 133) and for an image
+   (issue 169). Their frame and buttons are the confirm dialog's. */
 
 .ld-fields {
   display: grid;
@@ -37,4 +37,52 @@
 .ld-submit:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.ld-with-button {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ld-with-button input {
+  flex: 1;
+}
+
+.ld-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.ld-switch .st-toggle {
+  flex-shrink: 0;
+}
+
+.ld-switch .st-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Room for a line is kept, so that the buttons stay where they are. */
+.ld-hint {
+  min-height: 1.5em;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: end;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.ld-error {
+  color: var(--red);
+}
+
+.ld-actions {
+  margin-top: 12px;
 }

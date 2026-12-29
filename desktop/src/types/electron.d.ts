@@ -331,6 +331,8 @@ interface ElectronAPI {
   // Web reader
   /** Fetch a web page's HTML for the reader. A failure is a result with `ok` false, not a rejection. */
   webFetchPage: (url: string) => Promise<import("@/lib/web-reader").WebPage>;
+  /** A picture on the web, to store in a note. A failure is an answer too, with a sentence in `error`. */
+  webFetchImage: (url: string) => Promise<{ ok: boolean; error: string | null; mime: string; base64: string }>;
 
   // Updater
   /** `canInstall` is false for a copy that cannot replace itself (a .deb, an .rpm, a build from source). */

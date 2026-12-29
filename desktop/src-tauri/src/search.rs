@@ -22,8 +22,10 @@
 
 use regex::{Regex, RegexBuilder};
 use serde::Serialize;
+use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
 
 /// How many notes are returned, and how many lines per note.
 const MAX_FILES: usize = 500;
@@ -760,6 +762,18 @@ pub(crate) fn is_excluded(rel: &str, patterns: &[String]) -> bool {
     })
 }
 
+/// A note without the data of the pictures stored in it,
+/// `![alt](data:image/png;base64,iVBORw0…)`. In a million random letters
+/// nearly every short word can be found. The lines stay as many as they are.
+fn without_image_data(note: &str) -> Cow<'_, str> {
+    static DATA: OnceLock<Regex> = OnceLock::new();
+    DATA.get_or_init(|| {
+        Regex::new(r"(?i)(data:image/[\w.+-]+(?:;[\w.+-]+=[\w.+-]*)*;base64,)[a-z0-9+/]{64,}={0,2}")
+            .expect("a fixed pattern")
+    })
+    .replace_all(note, "$1")
+}
+
 /// Every note in the vault that the query matches, in the order the vault is
 /// listed in and with none left off.
 fn matching_notes(vault: &Path, node: &Node, case_sensitive: bool, exclude: &[String]) -> Vec<FileHit> {
@@ -779,6 +793,7 @@ fn matching_notes(vault: &Path, node: &Node, case_sensitive: bool, exclude: &[St
         let Ok(content) = fs::read_to_string(&path) else {
             continue;
         };
+        let content = without_image_data(&content);
         let doc = Doc::new(&meta_rel, &content);
         if !matches(node, &doc, case_sensitive) {
             continue;
@@ -1137,6 +1152,25 @@ Water is far from here.
             ["ctime", "filePath", "lines", "moreLines", "mtime", "name", "relativePath"]
         );
         assert_eq!(keys(&json["files"][0]["lines"][0]), ["line", "ranges", "text"]);
+        let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn the_data_of_a_picture_in_the_note_is_not_searched() {
+        let vault = std::env::temp_dir().join(format!("noteriv-search-picture-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&vault);
+        fs::create_dir_all(&vault).unwrap();
+        let data = "flour".repeat(40);
+        let note = format!("Before\n![red square](data:image/png;base64,{data}==) after\nflours\n");
+        fs::write(vault.join("a.md"), note).unwrap();
+        fs::write(vault.join("b.md"), format!("data:text/plain;base64,{data}\n")).unwrap();
+
+        let result = search_vault(&vault, "flour", false, Sort::NameAsc, &[]);
+        assert_eq!(result.files.len(), 2, "only a picture's data is left out");
+        let lines: Vec<(usize, &str)> = result.files[0].lines.iter().map(|l| (l.line, l.text.as_str())).collect();
+        assert_eq!(lines, [(3, "flours")]);
+        let result = search_vault(&vault, "square after", false, Sort::NameAsc, &[]);
+        assert_eq!(result.files[0].lines[0].text, "![red square](data:image/png;base64,) after");
         let _ = fs::remove_dir_all(&vault);
     }
 

@@ -949,6 +949,20 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   gap: 2px;
 }
 
+/* With more buttons than fit, such as those of plugins, the upper ones scroll. */
+.ribbon-top {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.ribbon-top::-webkit-scrollbar {
+  display: none;
+}
+.ribbon-top > *,
+.ribbon-bottom {
+  flex-shrink: 0;
+}
+
 .ribbon-btn {
   display: flex;
   align-items: center;
@@ -976,6 +990,19 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .ribbon-glyph {
   font-size: 14px;
   line-height: 1;
+}
+/* A plugin's own picture (issue 168). */
+.ribbon-picture {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+/* An SVG in the color of the button, as the app's own icons are. */
+.ribbon-picture-tinted {
+  background: currentColor;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
 }
 
 /* ─── Sidebar ─── */

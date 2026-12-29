@@ -4,13 +4,16 @@
  * since those scripts do not put spaces between words.
  */
 
+import { withoutEmbeddedImages } from "./embedded-images";
+
 const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/u;
 const LETTER = /[\p{L}\p{N}]/u;
 // Joins the letters around it into one word ("well-known", "isn't"), but a
 // dash or underscore on its own, such as a list marker, is not a word.
 const JOINER = /['’_-]/;
 
-export function countWords(text: string): number {
+export function countWords(note: string): number {
+  const text = withoutEmbeddedImages(note);
   let words = 0;
   let inWord = false;
   for (const ch of text) {

@@ -3,6 +3,7 @@ import type { RangeSetBuilder } from "@codemirror/state";
 import { RenderedMarkdownWidget } from "./widget";
 import { getBlockRenderers, getInlineRenderers } from "./registry";
 import { shownLinkText } from "@/lib/link-text";
+import { imageDataAside, type ShortText } from "@/lib/embedded-images";
 import type { BlockContext, InlineContext, InlineRenderer, InlineReplacement } from "./types";
 
 /** What makes a link of its own out of a piece of text, and so has no place in a link's text. */
@@ -28,12 +29,17 @@ const TAGS = /<(a|code|pre|svg|math|audio|video)\b[^<>]*>.*?<\/\1>|<!--.*?-->|<\
  */
 export function inlineReplacements(text: string, offset: number, context: InlineContext): InlineReplacement[] {
   const found: InlineReplacement[] = [];
+  // A picture stored in the note is drawn by its own renderer. The others need not go through its data.
+  const aside = imageDataAside(text);
   const tags = context.tagsWork
     ? Array.from(text.matchAll(TAGS), (m) => ({ from: offset + m.index, to: offset + m.index + m[0].length }))
     : [];
 
   for (const renderer of renderersFor(context)) {
-    for (const r of renderer.find(text, offset, context)) {
+    const pieces = aside && renderer.name !== "images"
+      ? renderer.find(aside.short, offset, context).map((r) => inWholeText(r, aside, offset))
+      : renderer.find(text, offset, context);
+    for (const r of pieces) {
       if (tags.some((tag) => r.from > tag.from && r.from < tag.to)) continue;
       // Skip if overlapping with an existing replacement
       const overlaps = found.some(
@@ -55,6 +61,19 @@ export function inlineReplacements(text: string, offset: number, context: Inline
     replacements.push(r.inner ? withInnerDrawn(r, r.inner, text, offset, context) : r);
   }
   return replacements;
+}
+
+/** A piece found in the short text, as it is in the whole one. */
+function inWholeText(r: InlineReplacement, aside: ShortText, offset: number): InlineReplacement {
+  const at = (position: number) => offset + aside.position(position - offset);
+  const { inner } = r;
+  return {
+    ...r,
+    from: at(r.from),
+    to: at(r.to),
+    html: aside.restore(r.html),
+    ...(inner && { inner: { ...inner, from: at(inner.from), to: at(inner.to), wrap: (html: string) => aside.restore(inner.wrap(html)) } }),
+  };
 }
 
 function withInnerDrawn(

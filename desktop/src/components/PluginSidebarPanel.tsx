@@ -1,6 +1,8 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import type { SidebarPanel } from "@/lib/plugin-api";
+import { pluginIcon } from "@/lib/plugin-icon";
 import PluginMount from "@/components/PluginMount";
 
 interface PluginSidebarPanelProps {
@@ -25,12 +27,25 @@ export default function PluginSidebarPanel({ panel, onClose }: PluginSidebarPane
 }
 
 /**
- * Ribbon icon for a plugin panel. Short icons (an emoji or a symbol like "★")
- * are drawn as text; icon names such as "list" fall back to a generic glyph.
+ * Ribbon icon for a plugin panel: an emoji or a symbol like "★", or a picture
+ * (issue 168). Anything else, such as "list", gets a general icon, and so does
+ * a picture that cannot be drawn.
  */
 export function PluginPanelIcon({ icon }: { icon: string }) {
-  if (icon && Array.from(icon).length <= 2) {
-    return <span className="ribbon-glyph">{icon}</span>;
+  const shown = useMemo(() => pluginIcon(icon), [icon]);
+  const [broken, setBroken] = useState<string | null>(null);
+
+  if (shown.kind === "text") return <span className="ribbon-glyph">{shown.text}</span>;
+  if (shown.kind === "picture" && shown.src !== broken) {
+    const onError = () => setBroken(shown.src);
+    if (!shown.tinted) return <img className="ribbon-picture" src={shown.src} alt="" draggable={false} onError={onError} />;
+    const mask = `url("${shown.src}")`;
+    return (
+      <span className="ribbon-picture ribbon-picture-tinted" style={{ maskImage: mask, WebkitMaskImage: mask }}>
+        {/* Not seen: a mask does not say when it cannot be drawn, and a picture does. */}
+        <img src={shown.src} alt="" hidden onError={onError} />
+      </span>
+    );
   }
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

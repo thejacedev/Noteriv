@@ -31,26 +31,6 @@ export function wrapSelection(view: EditorView, before: string, after: string) {
   view.focus();
 }
 
-/** Insert a markdown image. If text is selected, uses it as alt text. */
-export function insertImage(view: EditorView) {
-  const { from, to } = view.state.selection.main;
-  const selected = view.state.sliceDoc(from, to);
-
-  if (selected) {
-    const insert = `![${selected}](url)`;
-    view.dispatch({
-      changes: { from, to, insert },
-      selection: { anchor: from + selected.length + 4, head: from + selected.length + 7 },
-    });
-  } else {
-    view.dispatch({
-      changes: { from, insert: "![alt](url)" },
-      selection: { anchor: from + 2, head: from + 5 },
-    });
-  }
-  view.focus();
-}
-
 /** Insert text at cursor position. */
 export function insertAtCursor(view: EditorView, text: string) {
   const { from } = view.state.selection.main;

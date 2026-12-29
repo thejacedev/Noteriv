@@ -10,7 +10,7 @@ import {
   forgetConversations,
   keepConversation,
   loadConversations,
-  MAX_NOTE_CHARS,
+  isSentInPart,
   newConversation,
   requestMessages,
   withoutThinking,
@@ -315,7 +315,7 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
 
           <div className="ai-composer">
             {note && (
-              <label className="ai-note-choice" title={note.text.length > MAX_NOTE_CHARS ? "This note is long: only its beginning is sent." : undefined}>
+              <label className="ai-note-choice" title={isSentInPart(note) ? "This note is long: only its beginning is sent." : undefined}>
                 <input type="checkbox" checked={withNote} onChange={(e) => setWithNote(e.target.checked)} />
                 <span>Send “{note.name}” with the question</span>
               </label>

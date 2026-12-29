@@ -222,6 +222,7 @@ pub fn run() {
             commands_misc::clipper_set_enabled,
             // web reader
             commands_web::web_fetch_page,
+            commands_web::web_fetch_image,
             // AI chat
             ai::ai_key_state,
             ai::ai_save_key,

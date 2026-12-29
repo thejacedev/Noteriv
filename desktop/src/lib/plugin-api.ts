@@ -89,6 +89,7 @@ export interface PluginAPI {
 export interface PluginCommand {
   id: string;
   name: string;
+  /** Not shown anywhere yet. */
   icon?: string;
   hotkey?: string;
   callback: () => void | Promise<void>;
@@ -104,6 +105,7 @@ export interface StatusBarItem {
 export interface SidebarPanel {
   id: string;
   title: string;
+  /** One or two characters, SVG text, or a `data:image/…` address. See `plugin-icon.ts`. */
   icon: string;
   render: (container: HTMLElement) => void | (() => void);
 }

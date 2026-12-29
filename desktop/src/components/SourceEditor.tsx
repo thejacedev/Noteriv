@@ -19,6 +19,7 @@ import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { foldedImageData } from "@/lib/image-data-fold";
 import { followCursorLine, type LinePosition } from "@/lib/line-position";
 
 const sourceHighlight = HighlightStyle.define([
@@ -126,7 +127,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         syntaxHighlighting(isHtml ? htmlHighlight : sourceHighlight),
         sourceTheme,
         search({ top: true }),
-        isHtml ? [] : imagePaste(imageTarget),
+        isHtml ? [] : [imagePaste(imageTarget), foldedImageData()],
         position ? followCursorLine(position) : [],
         appShortcuts(),
         keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, ...closeBracketsKeymap, indentWithTab]),

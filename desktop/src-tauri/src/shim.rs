@@ -234,6 +234,7 @@ pub const SHIM_JS: &str = r#"
 
       // ---- web reader
       webFetchPage: function (url) { return invoke("web_fetch_page", { url: url }); },
+      webFetchImage: function (url) { return invoke("web_fetch_image", { url: url }); },
 
       // ---- updater
       updaterCheck: function () { return invoke("updater_check"); },

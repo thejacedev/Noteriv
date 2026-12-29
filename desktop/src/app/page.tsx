@@ -137,6 +137,7 @@ import {
   formatCommitMessage,
   propertiesAboveNote,
 } from "@/lib/settings";
+import { imagePlace, type ImagePlace } from "@/lib/image-text";
 import { linkDraft, linkFor, type LinkDraft } from "@/lib/link-text";
 import { autoSyncApplies, providerConfig } from "@/lib/sync-providers";
 import { backgroundSelfHostVaults, selfHostError, selfHostSummary, type SelfHostStatus } from "@/lib/selfhost";
@@ -156,7 +157,6 @@ import { addConflicts, conflictsFor, dismissConflicts, removeConflictCopy, split
 import SyncConflictNotice from "@/components/SyncConflictNotice";
 import {
   wrapSelection,
-  insertImage as editorInsertImage,
   insertHorizontalRule as editorInsertHR,
   insertCodeBlock as editorInsertCodeBlock,
   insertBlockquote as editorInsertBlockquote,
@@ -202,6 +202,7 @@ const NOTE_PROPERTIES_PANE_KEY = "noteriv-note-properties-pane";
 const CALENDAR_PANE_KEY = "noteriv-calendar-pane";
 
 const Editor = dynamic(() => import("@/components/Editor"), { ssr: false });
+const ImageDialog = dynamic(() => import("@/components/ImageDialog"), { ssr: false });
 // The pop-out holds an editor, which cannot be loaded where there is no page to draw on.
 const PopoutNote = dynamic(() => import("@/components/PopoutNote"), { ssr: false });
 const WebViewer = dynamic(() => import("@/components/WebViewer"), { ssr: false });
@@ -684,6 +685,13 @@ function Home() {
     });
     view.focus();
   }, [linkDialog, showStatusNote]);
+  // The dialog that adds an image (issue 169), and where in the note it goes.
+  const [imageDialog, setImageDialog] = useState<{ view: EditorView; place: ImagePlace } | null>(null);
+  const closeImageDialog = useCallback((message?: string) => {
+    setImageDialog(null);
+    if (message) showStatusNote(message);
+    if (imageDialog?.view.dom.isConnected) imageDialog.view.focus();
+  }, [imageDialog, showStatusNote]);
   // Bookmark something, or take its bookmark away; see `toggleBookmarkNow`
   // below, which knows what the notes say about theirs (issue 92).
   const toggleBookmarkRef = useRef<(kind: BookmarkKind, target: string) => void>(() => {});
@@ -4030,7 +4038,7 @@ function Home() {
       toggleHighlight: () => { if (typedIn) toggleHighlight(typedIn); },
       highlightColor: () => { if (typedIn) showHighlightPaletteAtCursor(typedIn); },
       insertLink: () => { if (typedIn?.dom.isConnected) openLinkDialog(typedIn); },
-      insertImage: () => { if (typedIn) editorInsertImage(typedIn); },
+      insertImage: () => { if (typedIn?.dom.isConnected) setImageDialog({ view: typedIn, place: imagePlace(typedIn.state) }); },
       insertHorizontalRule: () => { if (typedIn) editorInsertHR(typedIn); },
       insertCodeBlock: () => { if (typedIn) editorInsertCodeBlock(typedIn); },
       insertBlockquote: () => { if (typedIn) editorInsertBlockquote(typedIn); },
@@ -5256,6 +5264,7 @@ function Home() {
         />
       )}
 
+      {imageDialog && <ImageDialog {...imageDialog} vaultPath={activeVault?.path} onClose={closeImageDialog} />}
       {linkDialog && <LinkDialog draft={linkDialog.draft} onSubmit={submitLink} onCancel={closeLinkDialog} />}
 
       <ConfirmDialogHost />

@@ -69,7 +69,7 @@ export interface FoundHighlight {
 /** An address on its own, up to the `==` that ends the highlight around it. */
 const ADDRESS = "https?:\\/\\/(?:[^\\s=<>\"]|=(?!=))+";
 /** What may hold a `=` in a highlight: a link, whose address often does (issue 135). */
-const LINK = new RegExp(`\\[\\[[^\\]\\n]*\\]\\]|\\[${LINK_TEXT}\\]\\((?:[^()\\n]|\\([^()\\n]*\\))*\\)|${ADDRESS}`, "y");
+const LINK = new RegExp(`\\[\\[[^\\]\\n]*\\]\\]|\\[${LINK_TEXT}\\]\\([^()\\n]*(?:\\([^()\\n]*\\)[^()\\n]*)*\\)|${ADDRESS}`, "y");
 /** The same in HTML, where a markdown link is a tag by now. */
 const LINK_IN_HTML = new RegExp(`<[^>]*>|\\[\\[[^\\]<>\\n]*\\]\\]|${ADDRESS}`, "y");
 
