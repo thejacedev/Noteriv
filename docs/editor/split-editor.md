@@ -7,6 +7,8 @@ order: 5
 
 The split editor shows two notes side by side in one window, so you can read one while you write the other. Both panes can be edited.
 
+To see one note's text and the finished note beside each other, use the [Split view](./split-view.md).
+
 The left pane is the note in front: the one whose tab is selected, with its title, formatting toolbar and properties above it. The right pane shows one other open note, with its file name and a close button at the top.
 
 ## Opening a Split
@@ -33,7 +35,7 @@ While such a file is in front, the split is hidden. It is back when you go to a 
 - **Saving**: `Ctrl+S` saves the note in the pane you are typing in. Up to 4.4.0 it always saved the left one. Auto-save saves both.
 - **The right-click menu** acts on the note you right-clicked.
 - **Scrolling** is separate in each pane.
-- **The view mode** is one for both panes. Live, Source and View switch them together.
+- **The view mode** is one for both panes. Live, Source and View switch them together. In the [Split view](./split-view.md) the left note is shown as text and the right one finished (since 4.10.0).
 - **Opening a note**, from the file list, a link or a search, opens it on the left, also when you click a link on the right.
 - **The side panels and the status bar**, such as the outline, the links panel and the word count, go by the note on the left. The properties editor is shown only there too.
 
@@ -43,7 +45,7 @@ Drag the line between the panes to change how the room is shared. Neither pane g
 
 ## Closing the Split
 
-Press `Ctrl+Shift+\`, run the **Close Split** command, or click the X at the top of the right pane. The note keeps its tab. Closing that tab closes the split too.
+Press `Ctrl+Shift+\`, run the **Close Split** command, or click the X at the top of the right pane. Up to 4.9.0 the shortcut did nothing on most keyboards. The note keeps its tab. Closing that tab closes the split too.
 
 ## What Is Remembered
 

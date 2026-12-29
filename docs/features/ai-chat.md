@@ -15,6 +15,8 @@ You bring a key of your own from one of these:
 | OpenRouter | [openrouter.ai](https://openrouter.ai/settings/keys) |
 | Cloudflare Workers AI | The Workers AI page of the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/ai/workers-ai), which also shows your account ID |
 
+Since 4.10.0 you can also use any other service that works like OpenAI's, or a model that runs on your own computer: see [Your Own Address](#your-own-address).
+
 What a model costs, and how much you may use it for free, is up to the provider.
 
 ## Setting It Up
@@ -24,6 +26,27 @@ What a model costs, and how much you may use it for free, is up to the provider.
 3. Type the name of a **Model**, or click **List** and pick one from the provider's list.
 
 Each provider keeps its own key and model, so you can switch between them. To turn the chat off again, set **Provider** to **Off**. Click **Remove** beside a key to delete it from your computer.
+
+## Your Own Address
+
+Many services and programs understand the same requests as OpenAI's API. To use one of them, choose **Other, at your own address** as the **Provider** (since 4.10.0) and fill in:
+
+1. **Address**: where its API is. Click **Save**. Most end in `/v1`.
+2. **Key**: only if it asks for one. Services do, and programs on your own computer mostly do not.
+3. **Model**: type its name, or click **List**. If the server has no list, type the name.
+
+| For example | Address |
+|---|---|
+| Ollama, on this computer | `http://localhost:11434/v1` |
+| LM Studio, on this computer | `http://localhost:1234/v1` |
+| Mistral | `https://api.mistral.ai/v1` |
+| OpenAI | `https://api.openai.com/v1` |
+
+With a model on your own computer, nothing you ask leaves it. Noteriv does not install or start such a model: Ollama or LM Studio has to be running.
+
+An address outside this computer has to begin with `https://`, so that nobody on the way can read your notes. That goes for another computer in your home as well.
+
+A key belongs to the server you saved it for. When you change the address to another server, that server does not get the key, and you enter its own. Going back to the first address finds its key again.
 
 ## Asking
 
@@ -55,5 +78,5 @@ An answer can be wrong. Check what matters.
 - **Nothing is sent until you ask.** A question goes from your computer straight to the provider you chose, with the earlier messages of the same chat. Noteriv has no server in between.
 - **A note is sent only when you say so**, with the box or one of the two buttons. A question that had a note with it shows the note's name.
 - **What the provider does with it is up to its terms.** Some use what is sent on a free plan to improve their models.
-- **Your key is kept in your system's password store** (the Secret Service or KWallet on Linux, the Keychain on macOS, the Credential Manager on Windows). If there is none, it is kept in memory until you close Noteriv. It is not in your vault or in Noteriv's settings, no sync carries it, and it is sent only to its own provider.
+- **Your key is kept in your system's password store** (the Secret Service or KWallet on Linux, the Keychain on macOS, the Credential Manager on Windows). If there is none, it is kept in memory until you close Noteriv. It is not in your vault or in Noteriv's settings, no sync carries it, and it is sent only to its own provider. A key for an address of your own is sent only to that server.
 - **Your chats are kept on this computer**, outside the vault, up to the latest 100. No sync carries them.

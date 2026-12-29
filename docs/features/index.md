@@ -129,7 +129,7 @@ A `.base` file shows the files of the vault as a table, cards or a list, with fi
 
 ### [AI Chat](./ai-chat.md)
 
-Ask an AI model about the open note, or anything else, in a panel beside your notes. It works with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare, is off until you set it up, and gets a note only when you send it one.
+Ask an AI model about the open note, or anything else, in a panel beside your notes. It works with a key of your own from Google Gemini, Groq, OpenRouter, Cloudflare or another service, or with a model on your own computer. It is off until you set it up, and gets a note only when you send it one.
 
 ## Quality
 

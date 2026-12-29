@@ -28,7 +28,7 @@ features:
     link: /getting-started/
   - icon: ✍️
     title: Editor
-    details: CodeMirror 6 with Live, Source and View modes, split panes, focus and Zen mode, Vim keybindings and a formatting toolbar.
+    details: CodeMirror 6 with Live, Source, View and Split modes, split panes, focus and Zen mode, Vim keybindings and a formatting toolbar.
     link: /editor/
   - icon: 🔗
     title: Features

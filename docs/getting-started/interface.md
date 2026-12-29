@@ -96,19 +96,20 @@ Installing an [update](./installation.md#auto-updater) from Settings asks the sa
 
 ### View mode buttons
 
-To the right of the tabs, three buttons let you switch the editor view mode:
+To the right of the tabs, these buttons let you switch the editor view mode:
 
 - **Live** -- Rendered preview as you type (the default).
 - **Source** -- Raw markdown with syntax highlighting.
 - **View** -- Read-only rendered output.
+- **Split** -- The note's text on the left and the finished note on the right (since 4.10.0). See [Split View](../editor/split-view.md).
 
 An HTML file has only View and Source. See [HTML Files](../views/html-files.md).
 
-The current mode is highlighted. Press `Ctrl+E` to cycle between modes, or click the button directly. You can also right-click in the editor to set a per-file default mode that persists across restarts.
+The current mode is highlighted. Press `Ctrl+E` to cycle between Live, View and Source, or click the button directly. You can also right-click in the editor to set a per-file default mode that persists across restarts.
 
 ### Panel buttons in the title bar
 
-The buttons for the Version history, Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). Live, View and Source then move to the middle of the title bar. A lit button means its panel is open.
+The buttons for the Version history, Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). The view mode buttons then move to the middle of the title bar. A lit button means its panel is open.
 
 ### Window controls
 

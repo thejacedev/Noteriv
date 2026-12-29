@@ -5,11 +5,11 @@ order: 1
 
 # Editor Overview
 
-Noteriv's editor is built on [CodeMirror 6](https://codemirror.net/), a modern, extensible code editor framework for the web. It provides a fast, accessible editing experience designed specifically for Markdown note-taking, with three distinct view modes, split editing, focus mode, and optional Vim keybindings.
+Noteriv's editor is built on [CodeMirror 6](https://codemirror.net/), a modern, extensible code editor framework for the web. It provides a fast, accessible editing experience designed specifically for Markdown note-taking, with four view modes, split editing, focus mode, and optional Vim keybindings.
 
 ## View Modes
 
-The editor supports three view modes, each suited to different workflows. You can switch between them using the status bar toggle, the command palette, or the right-click context menu.
+The editor supports four view modes, each suited to different workflows. You can switch between them using the status bar toggle, the command palette, or the right-click context menu.
 
 ### Live Mode
 
@@ -31,6 +31,12 @@ View mode renders the entire document as read-only HTML. All Markdown is fully r
 
 See [View Mode](./view-mode.md) for details.
 
+### Split View
+
+The Split view shows the note's text on the left and the finished note on the right (since 4.10.0). The two scroll together, and the right half follows as you type.
+
+See [Split View](./split-view.md) for details.
+
 ## Switching Modes
 
 There are several ways to change the active view mode:
@@ -38,7 +44,7 @@ There are several ways to change the active view mode:
 - **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and View.
 - **Command palette**: Open the command palette (`Ctrl+P`) and search for "Toggle Live Mode", "Toggle Source Mode", or "Toggle View Mode".
 - **Context menu**: Right-click inside the editor and select the desired mode from the context menu. You can also set a per-file default mode that persists across restarts.
-- **Keyboard shortcut**: Use `Ctrl+E` to cycle between modes.
+- **Keyboard shortcut**: Use `Ctrl+E` to cycle between Live, View and Source.
 
 ## Split Editor
 
