@@ -26,7 +26,7 @@ An installed copy reads `latest.json` from the newest release, downloads the fil
 - `release.yml` builds with `desktop/src-tauri/tauri.release.conf.json`, which makes the signatures. The private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 - The build only warns when that key is not the one the public key belongs to. The `updater` job is what stops such a release: it runs `updater-manifest.py`, which checks every signature against the public key and writes `latest.json`. It also runs on a manual run of the workflow, which publishes nothing.
 - The public key must never change. Every installed copy carries it and would refuse all later updates.
-- `latest.json` names the AppImage, the macOS `.app.tar.gz` and the two Windows installers. The `.deb` and `.rpm` are left out on purpose: the AUR and COPR packages are made from the `.deb`, so a copy that was built as a `.deb` may be on a system without `dpkg`, and installing a package needs the administrator password. Those copies show the new version and open the download page.
+- `latest.json` names the AppImage, the macOS `.app.tar.gz`, the two Windows installers and the `.msi` for Windows on ARM. The `.deb` and `.rpm` are left out on purpose: the AUR and COPR packages are made from the `.deb`, so a copy that was built as a `.deb` may be on a system without `dpkg`, and installing a package needs the administrator password. Those copies show the new version and open the download page.
 
 ## AppImage managers
 

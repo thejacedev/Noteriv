@@ -14,7 +14,7 @@ Go to the [latest GitHub release](https://github.com/thejacedev/Noteriv/releases
 | Platform | Formats |
 |---|---|
 | Linux | Flatpak, `.rpm`, `.deb`, AppImage |
-| Windows | `.exe` installer, `.msi`, portable `.zip` |
+| Windows | `.exe` installer, `.msi`, portable `.zip`; `.msi` for ARM |
 | macOS | `.dmg` (universal: Apple silicon and Intel) |
 | Android | [Google Play](https://play.google.com/store/apps/details?id=com.ironstacksoftware.noteriv), sideloadable `.apk` |
 | iOS | [App Store](https://apps.apple.com/app/id6761115699) |
@@ -108,6 +108,10 @@ To uninstall, use "Add or remove programs" in Windows Settings, or run the unins
 ### MSI installer
 
 An `.msi` package is also attached to each release, for deployment tools such as Group Policy or Intune that expect Windows Installer packages. It installs the same app as the `.exe`.
+
+### Windows on ARM
+
+For a PC with an ARM processor, such as one with a Snapdragon X, download `Noteriv_<version>_arm64_en-US.msi` (since 4.10.0). The other Windows downloads run on Windows 11 for ARM too, but Windows has to translate them, which makes them slower. The ARM version replaces one you installed from the `x64` `.msi`. If you used the `x64-setup.exe`, uninstall that first, or you will have both. Your notes are in your vault folder and are not touched.
 
 ### Portable
 

@@ -315,7 +315,7 @@ scoop install noteriv
 | Platform | Formats |
 |---|---|
 | Linux | `.rpm`, `.deb`, AppImage |
-| Windows | `.exe` installer, `.msi`, portable `.zip` |
+| Windows | `.exe` installer, `.msi`, portable `.zip`; `.msi` for ARM |
 | macOS | `.dmg` (universal) |
 
 ### 📱 Mobile

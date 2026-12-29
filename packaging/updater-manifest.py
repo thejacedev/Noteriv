@@ -45,7 +45,9 @@ FILES = [
     # One file for both: the macOS build is a universal one.
     ("the macOS app", "*.app.tar.gz", False, ["darwin-x86_64", "darwin-aarch64", "darwin-x86_64-app", "darwin-aarch64-app"]),
     ("the Windows setup program", "*-setup.exe", True, ["windows-x86_64", "windows-x86_64-nsis"]),
-    ("the Windows .msi", "*.msi", True, ["windows-x86_64-msi"]),
+    ("the Windows .msi", "*_x64_*.msi", True, ["windows-x86_64-msi"]),
+    # The only file there is for Windows on ARM, so it is named for every copy there.
+    ("the Windows .msi for ARM", "*_arm64_*.msi", True, ["windows-aarch64", "windows-aarch64-msi"]),
 ]
 
 
