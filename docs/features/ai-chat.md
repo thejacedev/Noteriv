@@ -36,7 +36,7 @@ Open the panel with the chat button in the ribbon, which is there once you have 
 - To ask about the open note, tick **Send “…” with the question** above the question. The note goes along with each question for as long as the box is ticked. In a new chat, **Explain this note** and **Summarize this note** send it once.
 - The clock button lists your earlier chats, to go on with one or delete it. The **+** starts a new one.
 
-Of a note longer than 100,000 characters only the beginning is sent, and of a long chat only the later part.
+Of a note longer than 100,000 characters only the beginning is sent, and of a long chat only the later part. An [image stored in the note](../editor/formatting-toolbar.md#images-stored-in-the-note) is not sent, only its alt text (since 4.10.0).
 
 ## What the AI Can and Cannot Do
 

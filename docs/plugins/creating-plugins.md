@@ -114,7 +114,7 @@ Register UI elements and show notifications.
 {
   id: "my-command",        // Unique within the plugin
   name: "Do Something",    // Shown in the command palette
-  icon: "star",            // Optional Ionicons icon name
+  icon: "★",               // Optional, not shown anywhere yet
   hotkey: "Ctrl+Shift+X",  // Optional keyboard shortcut
   callback: () => { /* ... */ }
 }
@@ -135,7 +135,7 @@ Register UI elements and show notifications.
 {
   id: "my-panel",
   title: "My Panel",
-  icon: "list",
+  icon: "☰",                 // Its button: see below
   render: (container) => {
     container.innerHTML = "<p>Panel content here.</p>";
     // Return a cleanup function (optional)
@@ -143,6 +143,20 @@ Register UI elements and show notifications.
   }
 }
 ```
+
+The panel gets a button in the bar on the left edge of the window. `icon` is what the button shows:
+
+- **One or two characters**, such as `"☰"` or `"📊"`.
+- **An SVG image**, as its text: `` `<svg viewBox="0 0 24 24">…</svg>` `` (since 4.10.0). Draw it with `currentColor` and it takes the color of the other buttons, in every theme and when it is pointed at. With colors of its own, it keeps them.
+- **Any other image**, as a `data:` address: `"data:image/png;base64,…"` (since 4.10.0). It is shown 18 pixels high, so 36 × 36 pixels is a good size.
+
+```javascript
+icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+  <path d="M4 20V10M12 20V4M20 20v-7"/>
+</svg>`,
+```
+
+The image has to be in the plugin's code. A file name or a web address does not work: only `manifest.json` and `main.js` are installed with a community plugin, and a web address would be asked for each time the app starts. Without an icon that can be shown, the button has a general one.
 
 **SettingsTab object**:
 ```javascript
@@ -319,7 +333,6 @@ module.exports.onLoad = function(pluginApi) {
   api.ui.addCommand({
     id: "show-word-count",
     name: "Show Word Count",
-    icon: "stats-chart",
     callback: () => {
       const content = api.editor.getContent() || "";
       const words = countWords(content);

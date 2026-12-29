@@ -105,6 +105,8 @@ You can put a picture into a note without writing the link yourself (after 3.0.3
 - **Drop.** Drag image files from your file manager onto the note. Each one is copied into the [attachment folder](../features/file-settings.md#attachment-folder) and shown where you let go of it.
 - **Paste.** Copy a picture, such as a screenshot or **Copy image** in a browser, and press `Ctrl+V` in the note. The picture is saved in the attachment folder under a name made of the date and time, such as `pasted-image-20261117-185230.png`, and it is shown at the cursor. `Shift+Insert` does the same.
 
+To add an image from an address, to give it an alt text, or to store it in the note itself, use the [image dialog](./formatting-toolbar.md#adding-an-image).
+
 Things to know:
 
 - The picture is written as `![](attachments/photo.png)`. When it ends its line, the cursor moves to a new line below it, so that the picture shows at once.

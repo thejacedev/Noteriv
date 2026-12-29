@@ -19,7 +19,7 @@ The toolbar is hidden in View mode, Zen mode, and board notes.
 | Highlight | Opens the highlight colors: Default (the theme's color), Red, Orange, Yellow, Green, Blue and Purple. A color highlights the selection, or changes the color of the highlight the cursor is in. Inside a highlight, **Remove Highlight** takes it away. See [Live Mode](./live-mode#highlights). |
 | Inline code | Wraps the selection in backticks, or inserts an empty backtick pair. |
 | Link | Opens the [link dialog](#adding-a-link), which asks for the link's text and its address. |
-| Image | Inserts Markdown image syntax, using the selection as alt text when present. |
+| Image | Opens the [image dialog](#adding-an-image), which asks for an address or a file. |
 | Quote | Inserts a blockquote prefix or quotes the selected text. |
 | Code block | Inserts a fenced code block or wraps the selection in one. |
 | Task | Inserts an unchecked task item. |
@@ -42,6 +42,27 @@ With the cursor inside a link that is already there, the dialog opens with its t
 You can leave out `https://` for an address that starts with `www.` or ends in a common name such as `.com` or `.org`, and `mailto:` for a mail address: they are added. Spaces and other characters that would break the link are written in their encoded form, such as `%20`.
 
 The dialog works in Live and Source mode. Up to 4.6.0, the button and `Ctrl+K` wrote `[text](url)` into the note for you to fill in.
+
+## Adding an Image
+
+The **Image** button and the command **Insert Image** open a dialog (since 4.10.0):
+
+- **Alt text** says what the image shows, for people who cannot see it and for when it cannot be loaded. Words you had selected are filled in. End it with `|300` to show the image 300 pixels wide.
+- **Link** is a web address, or the path of an image in your vault such as `pictures/tree.png`. **Select** picks a file from your computer instead. A file from outside the vault is copied into the [attachment folder](../features/file-settings.md#attachment-folder).
+- **Store the image in the note (Base64)** puts the image itself into the note, not a link to it. The switch stays as you leave it.
+
+Press `Enter` in a field, or click **Add image**. `Esc` closes the dialog and leaves the note as it was. If the image cannot be added, the dialog says why and stays open.
+
+You can also paste an image or drop a file into the note, without the dialog.
+
+### Images Stored in the Note
+
+A note with its images in it is one file that you can move or send without losing them, and an image from the web stays when its page is gone. It is written as `![alt text](data:image/png;base64,…)`, which most Markdown apps can show.
+
+- An image from a web address is downloaded once, when you add it. After that nothing is loaded from the web.
+- The note grows by a third more than the size of the image. The dialog shows by how much. Up to 10 MB per image can be stored. For large images, and for ones you use in several notes, a file is better: every change to the note saves and syncs all of it again.
+- Where the text of the note is shown, a small label with the size stands in for the image's data, which would fill many screens. The data is still there: it is copied, moved and deleted together with the text around it.
+- The data is not counted as words, not searched, and not sent with a question to the [AI chat](../features/ai-chat.md).
 
 ## Keyboard Access
 
