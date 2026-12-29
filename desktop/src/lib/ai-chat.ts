@@ -13,13 +13,13 @@ import { withoutImageData } from "./embedded-images";
 import { withoutExtraMarks } from "./extra-marks";
 import { markdownToHTML, MEDIA_ELEMENT } from "./markdown-to-html";
 
-export type AiProviderId = "gemini" | "groq" | "openrouter" | "cloudflare";
+export type AiProviderId = "gemini" | "groq" | "openrouter" | "cloudflare" | "custom";
 
 export interface AiProvider {
   id: AiProviderId;
   name: string;
-  /** Where the user makes a key. */
-  keyPage: string;
+  /** Where the user makes a key. Null for a server of their own. */
+  keyPage: string | null;
   /** The models shown as an example of what to type. */
   example: string;
 }
@@ -29,10 +29,26 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   { id: "groq", name: "Groq", keyPage: "https://console.groq.com/keys", example: "llama-…" },
   { id: "openrouter", name: "OpenRouter", keyPage: "https://openrouter.ai/settings/keys", example: "provider/model" },
   { id: "cloudflare", name: "Cloudflare Workers AI", keyPage: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai", example: "@cf/…" },
+  { id: "custom", name: "Other, at your own address", keyPage: null, example: "The model's name" },
 ];
 
 export function aiProvider(id: string): AiProvider | null {
   return AI_PROVIDERS.find((provider) => provider.id === id) ?? null;
+}
+
+/**
+ * What says where a provider is, beside its name: Cloudflare's account ID,
+ * or the address of a server of the user's own.
+ */
+export function aiAccount(id: string, settings: { aiCloudflareAccount: string; aiCustomAddress: string }): string {
+  if (id === "cloudflare") return settings.aiCloudflareAccount;
+  return id === "custom" ? settings.aiCustomAddress : "";
+}
+
+/** Who gets what is sent. A server of the user's own is called by its address. */
+export function aiReceiver(provider: AiProvider, account: string): string {
+  if (provider.id !== "custom") return provider.name;
+  return account.trim().replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0] || "your server";
 }
 
 export interface AiMessage {

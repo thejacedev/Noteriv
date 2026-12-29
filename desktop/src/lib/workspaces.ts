@@ -9,7 +9,7 @@
 
 import { fromVaultRelative, toVaultRelative } from "./vault-paths";
 
-export type LayoutViewMode = "live" | "source" | "view";
+export type LayoutViewMode = "live" | "source" | "view" | "split";
 
 /** A layout as the app holds it: full paths. */
 export interface Layout {
@@ -37,7 +37,7 @@ export interface LayoutStore {
 
 export const EMPTY_LAYOUTS: LayoutStore = { layouts: {}, active: null };
 
-const VIEW_MODES: LayoutViewMode[] = ["live", "source", "view"];
+const VIEW_MODES: LayoutViewMode[] = ["live", "source", "view", "split"];
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v !== "") : [];

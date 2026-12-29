@@ -41,6 +41,7 @@ export type HotkeyAction =
   // View
   | "toggleSidebar"
   | "toggleViewMode"
+  | "toggleSplitView"
   | "toggleFullscreen"
   | "zenMode"
   | "settings"
@@ -171,6 +172,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   // View
   { action: "toggleSidebar", label: "Toggle Sidebar", keys: "Ctrl+B", category: "View" },
   { action: "toggleViewMode", label: "Toggle View Mode", keys: "Ctrl+E", category: "View" },
+  { action: "toggleSplitView", label: "Toggle Split View", keys: "", category: "View" },
   { action: "toggleFullscreen", label: "Toggle Fullscreen", keys: "F11", category: "View" },
   { action: "zenMode", label: "Zen Mode", keys: "Ctrl+Shift+E", category: "View" },
   { action: "settings", label: "Settings", keys: "Ctrl+,", category: "View" },
@@ -337,7 +339,7 @@ export function isAppHotkey(e: KeyboardEvent): boolean {
 /**
  * The key of a key press, lower case, as a binding names it: "a", "1",
  * "tab", "space", "f11". `e.key` is what the key types, so a letter is the
- * one on the user's own keyboard layout. Three keys are also known by where
+ * one on the user's own keyboard layout. Some keys are also known by where
  * they are (`e.code`):
  *
  * - Space: `e.key` is " ", which a binding writes as "Space" (issue 91).
@@ -348,6 +350,9 @@ export function isAppHotkey(e: KeyboardEvent): boolean {
  *   Windows that is how AltGr arrives, and AltGr+7 is how a German keyboard
  *   types "{". That press must type its character, not switch vaults; a
  *   Ctrl+Alt+7 that types nothing still has "7" as its `e.key`.
+ * - The backslash: with Shift its key types "|", so Ctrl+Shift+\ came as
+ *   Ctrl+Shift+|. Only where it does: on a German keyboard the key in that
+ *   place types "#" and "'".
  */
 function pressedKeys(e: KeyboardEvent): string[] {
   const key = e.key.toLowerCase();
@@ -356,6 +361,7 @@ function pressedKeys(e: KeyboardEvent): string[] {
   if (code === "Space") keys.push("space");
   else if (code === "Tab") keys.push("tab");
   else if (/^Digit[0-9]$/.test(code) && !(e.ctrlKey && e.altKey)) keys.push(code.slice(5));
+  else if (e.shiftKey && key === "|" && (code === "Backslash" || code === "IntlBackslash")) keys.push("\\");
   return keys;
 }
 

@@ -386,6 +386,11 @@
   gap: 6px;
 }
 
+/* Room for http://localhost:11434/v1 */
+.ai-address .st-text-input {
+  width: 216px;
+}
+
 .ai-link {
   padding: 0;
   border: none;

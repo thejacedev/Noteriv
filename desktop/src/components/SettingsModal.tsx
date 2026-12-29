@@ -460,6 +460,7 @@ export default function SettingsModal({
       >
         <Toggle checked={settings.openLinksInReader} onChange={(v) => update({ openLinksInReader: v })} />
       </Row>
+      <VaultActionsRow checked={settings.vaultActions} onChange={(v) => update({ vaultActions: v })} />
       <Row label="Responsive sidebar" desc="Collapse the file navigator when the window becomes narrow.">
         <Toggle checked={settings.autoCollapseSidebar} onChange={(v) => update({ autoCollapseSidebar: v })} />
       </Row>
@@ -1563,6 +1564,27 @@ export default function SettingsModal({
 }
 
 // ── Reusable controls ──
+
+/** The vaults in the menu of the app's icon (issue 174). Shown only where an app has such a menu. */
+function VaultActionsRow({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  const [entry, setEntry] = useState<boolean | null>(null);
+  useEffect(() => {
+    let current = true;
+    window.electronAPI?.vaultMenuEntry().then((found) => { if (current) setEntry(found); }, () => {});
+    return () => { current = false; };
+  }, []);
+  if (entry === null) return null;
+  return (
+    <Row
+      label="Vaults in the app icon's menu"
+      desc={entry
+        ? "Right-click Noteriv's icon in the app launcher or the dock to open one of your vaults. This adds them to the app's menu entry."
+        : "Lists your vaults when you right-click Noteriv's icon in the app launcher. This copy of Noteriv has no icon there yet. An AppImage gets one from an app such as AppManager or Gear Lever."}
+    >
+      <Toggle checked={checked} onChange={onChange} />
+    </Row>
+  );
+}
 
 function Row({
   label,

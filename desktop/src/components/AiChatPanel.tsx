@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import {
+  aiAccount,
   aiProvider,
+  aiReceiver,
   ANSWER_TAGS,
   answerHtml,
   conversationTitle,
@@ -24,7 +26,7 @@ import type { AppSettings } from "@/lib/settings";
 import "../styles/ai-chat.css";
 
 interface AiChatPanelProps {
-  settings: Pick<AppSettings, "aiProvider" | "aiModels" | "aiCloudflareAccount">;
+  settings: Pick<AppSettings, "aiProvider" | "aiModels" | "aiCloudflareAccount" | "aiCustomAddress">;
   /** The open note, or null when nothing with text is open. */
   note: AiNote | null;
   onOpenSettings: () => void;
@@ -103,7 +105,9 @@ function SaveButton({ onSave }: { onSave: () => Promise<boolean> }) {
  */
 export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote, onClose }: AiChatPanelProps) {
   const provider = aiProvider(settings.aiProvider);
-  const model = provider ? settings.aiModels[provider.id]?.trim() ?? "" : "";
+  const account = provider ? aiAccount(provider.id, settings) : "";
+  // A server of the user's own is not set up without its address.
+  const model = provider && (provider.id !== "custom" || account) ? settings.aiModels[provider.id]?.trim() ?? "" : "";
 
   const [conversations, setConversations] = useState<AiConversation[]>(() => loadConversations(localStorage));
   // The last chat is still there when the panel is opened again.
@@ -144,7 +148,7 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
     setComing({ id, text: "" });
     try {
       const answer = await api.aiChat(
-        { id, provider: provider.id, account: settings.aiCloudflareAccount, model, messages: requestMessages(asked.messages, shared) },
+        { id, provider: provider.id, account, model, messages: requestMessages(asked.messages, shared) },
         (text) => setComing((now) => (now?.id === id ? { id, text: now.text + text } : now))
       );
       if (answer.text.trim()) {
@@ -163,7 +167,7 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
       comingId.current = null;
       setComing(null);
     }
-  }, [provider, model, settings.aiCloudflareAccount]);
+  }, [provider, model, account]);
 
   const send = useCallback((question: string, includeNote: boolean) => {
     const text = question.trim();
@@ -269,8 +273,8 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
                   </>
                 ) : (
                   <>
-                    <p>Chat with an AI model about your notes, with a key of your own from Google Gemini, Groq, OpenRouter or Cloudflare.</p>
-                    <button type="button" className="ai-setup-btn" onClick={onOpenSettings}>{provider ? "Choose a model" : "Set up"}</button>
+                    <p>Chat with an AI model about your notes, with a key of your own from Google Gemini, Groq, OpenRouter, Cloudflare or another service, or with a model on this computer.</p>
+                    <button type="button" className="ai-setup-btn" onClick={onOpenSettings}>{provider && (provider.id !== "custom" || account) ? "Choose a model" : "Set up"}</button>
                   </>
                 )}
               </div>
@@ -346,7 +350,7 @@ export default function AiChatPanel({ settings, note, onOpenSettings, onSaveNote
                 </button>
               )}
             </div>
-            {provider && <div className="ai-foot" title={model}>Goes to {provider.name}{model ? ` · ${model}` : ""}</div>}
+            {provider && <div className="ai-foot" title={model}>Goes to {aiReceiver(provider, account)}{model ? ` · ${model}` : ""}</div>}
           </div>
         </>
       )}

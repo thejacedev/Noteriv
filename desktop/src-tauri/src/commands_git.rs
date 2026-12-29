@@ -582,15 +582,16 @@ fn scrub_log_files(folder: &Path) {
     }
 }
 
-/// This device's own files in a vault: its open tabs and side panels, and
-/// the debug log. They hold this machine's paths and change all the time.
+/// This device's own files in a vault: its open tabs and side panels, the
+/// debug log, and what the vault is called here. The first two hold this
+/// machine's paths and change all the time.
 ///
 /// Up to 3.4.0 Git sync committed them, so two machines overwrote each
 /// other's tabs (another machine's paths then opened as broken tabs), and the
 /// copy a pull set aside in the stash no longer fitted when it came back,
 /// which left `noteriv-sync-stash` entries and a failed sync. They are now
 /// kept out of commits on every machine (see `DeviceFiles`).
-const DEVICE_FILES: &[&str] = &[".noteriv/workspace.json", ".noteriv/debug.log"];
+const DEVICE_FILES: &[&str] = &[".noteriv/workspace.json", ".noteriv/debug.log", ".noteriv/vault.json"];
 
 /// Where the files in the vault's `.trash` came from (from 4.1.0). Never
 /// committed, by any version: the `.gitignore` the app writes keeps `.trash/`
@@ -2117,6 +2118,51 @@ mod tests {
         let again = fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
         assert_eq!(again, exclude);
         assert_eq!(git(&dir, &["status", "--porcelain"]).stdout, "");
+    }
+
+    /// The app writes the vault's name into a vault that synced for years
+    /// (issue 173). Two machines may call it by different names, and neither
+    /// name may stop a sync or reach the other.
+    #[test]
+    fn each_machine_keeps_its_own_name_for_a_vault() {
+        const NAME: &str = ".noteriv/vault.json";
+        let dir = vault("own-name");
+        let remote = scratch("own-name-bare");
+        assert!(git(&remote, &["init", "--bare", "-b", "main"]).success);
+        git(&dir, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        assert_eq!(sync(&dir), Ok(true));
+        let other = peer(&remote, "own-name-other");
+        crate::vault_name::remember(&dir, "Notes");
+        crate::vault_name::remember(&other, "Notes at work");
+
+        write(&dir, "one.md", "from the first");
+        assert_eq!(sync(&dir), Ok(true));
+        write(&other, "two.md", "from the second");
+        assert_eq!(sync(&other), Ok(true));
+        assert_eq!(sync(&dir), Ok(true));
+
+        assert_eq!(crate::vault_name::saved(&dir).as_deref(), Some("Notes"));
+        assert_eq!(crate::vault_name::saved(&other).as_deref(), Some("Notes at work"));
+        assert_eq!(read(&dir, "two.md").as_deref(), Some("from the second"));
+        assert_eq!(read(&other, "one.md").as_deref(), Some("from the first"));
+        assert_eq!(on_remote_or_none(&remote, NAME), None);
+        for machine in [&dir, &other] {
+            assert_eq!(git(machine, &["ls-files", NAME]).stdout, "");
+            assert_eq!(git(machine, &["status", "--porcelain"]).stdout, "");
+            assert_settled(machine);
+        }
+
+        // Somebody who commits by hand sent theirs: each still keeps its own.
+        git(&other, &["add", "-f", NAME]);
+        assert!(git(&other, &["commit", "-m", "by hand"]).success);
+        assert!(git(&other, &["push", "origin", "main"]).success);
+        assert_eq!(sync(&dir), Ok(true));
+        assert_eq!(crate::vault_name::saved(&dir).as_deref(), Some("Notes"));
+        assert_eq!(sync(&other), Ok(true));
+        assert_eq!(crate::vault_name::saved(&other).as_deref(), Some("Notes at work"));
+        assert_eq!(on_remote_or_none(&remote, NAME), None);
+        assert_settled(&dir);
+        assert_settled(&other);
     }
 
     #[test]

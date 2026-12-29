@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { newVaultFolder, setUpVault } from "@/lib/vault-setup";
+import { nameFromFolder, newVaultFolder, setUpVault } from "@/lib/vault-setup";
 
 interface SetupWizardProps {
   onComplete: (vault: Vault) => void;
@@ -16,6 +16,8 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
   const [vaultName, setVaultName] = useState("");
   const [vaultPath, setVaultPath] = useState("");
   const [setupType, setSetupType] = useState<"new" | "existing" | "clone">("new");
+  // The name the picked folder already has, from when it was a vault before.
+  const [savedName, setSavedName] = useState<string | null>(null);
 
   const [enableGit, setEnableGit] = useState(false);
   const [token, setToken] = useState("");
@@ -47,7 +49,14 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
   const handlePickFolder = async () => {
     if (!window.electronAPI) return;
     const folder = await window.electronAPI.openFolder();
-    if (folder) { setVaultPath(folder); setError(""); }
+    if (!folder) return;
+    if (setupType === "existing") {
+      const saved = await window.electronAPI.vaultSavedName(folder).catch(() => null);
+      setSavedName(saved);
+      setVaultName(saved ?? nameFromFolder(folder));
+    }
+    setVaultPath(folder);
+    setError("");
   };
 
   const handleValidateToken = async () => {
@@ -108,7 +117,14 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
 
   const canProceedFromName = vaultName.trim().length > 0;
   const canProceedFromLocation = setupType === "new" || setupType === "clone" || vaultPath.length > 0;
-  const stepOrder: Step[] = ["welcome", "name", "location", "github-auth", "github-repo", "creating"];
+  // A folder may have its name already, so it is picked before it is named.
+  const folderFirst = setupType === "existing";
+  const stepOrder: Step[] = folderFirst
+    ? ["welcome", "location", "name", "github-auth", "github-repo", "creating"]
+    : ["welcome", "name", "location", "github-auth", "github-repo", "creating"];
+  const afterName = () => setStep(folderFirst ? "github-auth" : "location");
+  const afterLocation = () => setStep(folderFirst && !savedName ? "name" : "github-auth");
+  const backFromGitHub = () => setStep(folderFirst && !savedName ? "name" : "location");
   const currentStepIdx = stepOrder.indexOf(step);
 
   // Shared inline style objects
@@ -182,7 +198,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <button style={optionStyle("var(--accent)")} onClick={() => { setSetupType("new"); setStep("name"); }}
+                  <button style={optionStyle("var(--accent)")} onClick={() => { setSetupType("new"); setVaultPath(""); setStep("name"); }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)"; (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--accent) 5%, transparent)"; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"; (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
                     <div style={iconBox("var(--accent)")}>
@@ -194,7 +210,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                     </div>
                   </button>
 
-                  <button style={optionStyle("var(--mauve)")} onClick={() => { setSetupType("existing"); setStep("name"); }}
+                  <button style={optionStyle("var(--mauve)")} onClick={() => { setSetupType("existing"); setVaultPath(""); setStep("location"); }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--mauve)"; (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--mauve) 5%, transparent)"; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"; (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
                     <div style={iconBox("var(--mauve)")}>
@@ -206,7 +222,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                     </div>
                   </button>
 
-                  <button style={optionStyle("var(--green)")} onClick={() => { setSetupType("clone"); setEnableGit(true); setStep("name"); }}
+                  <button style={optionStyle("var(--green)")} onClick={() => { setSetupType("clone"); setVaultPath(""); setEnableGit(true); setStep("name"); }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--green)"; (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--green) 5%, transparent)"; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"; (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
                     <div style={iconBox("var(--green)")}>
@@ -232,10 +248,10 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                 </div>
                 <input type="text" value={vaultName} onChange={(e) => setVaultName(e.target.value)} placeholder="My Notes" autoFocus
                   style={S.input} onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; }} onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
-                  onKeyDown={(e) => { if (e.key === "Enter" && canProceedFromName) setStep("location"); }} />
+                  onKeyDown={(e) => { if (e.key === "Enter" && canProceedFromName) afterName(); }} />
                 <div style={S.nav}>
-                  <button style={S.back} onClick={() => setStep("welcome")}>Back</button>
-                  <button style={{ ...S.next, ...(canProceedFromName ? {} : S.nextDisabled) }} onClick={() => setStep("location")} disabled={!canProceedFromName}>Continue</button>
+                  <button style={S.back} onClick={() => setStep(folderFirst ? "location" : "welcome")}>Back</button>
+                  <button style={{ ...S.next, ...(canProceedFromName ? {} : S.nextDisabled) }} onClick={afterName} disabled={!canProceedFromName}>Continue</button>
                 </div>
               </div>
             )}
@@ -256,9 +272,15 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                 {setupType !== "existing" && !vaultPath && (
                   <p style={{ fontSize: 11, color: "var(--text-muted)", margin: 0 }}>Default: {newVaultFolder("", homeFolder, vaultName) ?? "choose a folder"}</p>
                 )}
+                {folderFirst && vaultPath && savedName && (
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 }}>
+                    This folder was a vault before, with the name <strong style={{ color: "var(--text-primary)", overflowWrap: "anywhere" }}>{vaultName}</strong>.{" "}
+                    <button style={{ background: "none", border: "none", color: "var(--accent)", fontSize: 13, cursor: "pointer", padding: 0 }} onClick={() => setStep("name")}>Change</button>
+                  </p>
+                )}
                 <div style={S.nav}>
-                  <button style={S.back} onClick={() => setStep("name")}>Back</button>
-                  <button style={{ ...S.next, ...(canProceedFromLocation ? {} : S.nextDisabled) }} onClick={() => setStep("github-auth")} disabled={!canProceedFromLocation}>Continue</button>
+                  <button style={S.back} onClick={() => setStep(folderFirst ? "welcome" : "name")}>Back</button>
+                  <button style={{ ...S.next, ...(canProceedFromLocation ? {} : S.nextDisabled) }} onClick={afterLocation} disabled={!canProceedFromLocation}>Continue</button>
                 </div>
               </div>
             )}
@@ -285,7 +307,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                       </div>
                     </button>
                     <div style={S.nav}>
-                      <button style={S.back} onClick={() => setStep("location")}>Back</button>
+                      <button style={S.back} onClick={backFromGitHub}>Back</button>
                       <button style={S.next} onClick={handleCreate}>Create Vault</button>
                     </div>
                   </>

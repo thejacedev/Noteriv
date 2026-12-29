@@ -24,17 +24,19 @@ interface TitleBarProps {
   vaults: Vault[];
   activeVault: Vault | null;
   sidebarCollapsed: boolean;
-  viewMode: "live" | "source" | "view";
+  viewMode: "live" | "source" | "view" | "split";
   pinnedTabs: Set<string>;
   onTabSelect: (filePath: string) => void;
   onTabClose: (filePath: string) => void;
   onTabReorder: (from: number, to: number) => void;
   onToggleSidebar: () => void;
-  onViewModeChange: (mode: "live" | "source" | "view") => void;
+  onViewModeChange: (mode: "live" | "source" | "view" | "split") => void;
   // Hidden for non-markdown tabs (canvas/pdf/drawing). Defaults to shown.
   showViewModes?: boolean;
   /** Off for an HTML file, which is only read or edited as text (issue 119). */
   showLiveMode?: boolean;
+  /** Off for an HTML file and for a board (issue 171). */
+  showSplitMode?: boolean;
   onNewFile: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
@@ -69,6 +71,7 @@ export default function TitleBar({
   onViewModeChange,
   showViewModes = true,
   showLiveMode = true,
+  showSplitMode = true,
   onNewFile,
   onSave,
   onOpenSettings,
@@ -219,6 +222,15 @@ export default function TitleBar({
       >
         Source
       </button>
+      {showSplitMode && (
+        <button
+          onClick={() => onViewModeChange("split")}
+          className={`view-toggle-btn ${viewMode === "split" ? "vt-active" : ""}`}
+          title="Split: the note's text on the left, and the finished note on the right"
+        >
+          Split
+        </button>
+      )}
     </div>
   ) : null;
 

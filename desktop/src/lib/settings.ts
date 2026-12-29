@@ -119,6 +119,8 @@ export interface AppSettings {
   aiModels: Partial<Record<AiProviderId, string>>;
   /** Cloudflare's account ID, which is part of its address. */
   aiCloudflareAccount: string;
+  /** The address of a server of the user's own, for the provider "custom". */
+  aiCustomAddress: string;
   /** Show the emoji in a note's `icon` property beside its name (issue 111). */
   noteIcons: boolean;
   /** Show a note's name in the colour of its `color` property (issue 116). */
@@ -135,6 +137,8 @@ export interface AppSettings {
   checkChildTasks: boolean;
   /** A click on a folder's name opens the note inside it named after it (issue 82). */
   folderNotes: boolean;
+  /** List the vaults in the menu of the app's icon, on Linux (issue 174). */
+  vaultActions: boolean;
   /** Give each folder made in the file list its note at once. */
   folderNoteAutoCreate: boolean;
   /** A note inside the vault whose text a new folder note starts with. Empty: an empty note. */
@@ -202,6 +206,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiProvider: "",
   aiModels: {},
   aiCloudflareAccount: "",
+  aiCustomAddress: "",
   noteIcons: false,
   noteColors: false,
   dateProperties: false,
@@ -210,6 +215,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkParentTasks: false,
   checkChildTasks: false,
   folderNotes: false,
+  vaultActions: false,
   folderNoteAutoCreate: false,
   folderNoteTemplate: "",
   secondCalendar: "",

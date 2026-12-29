@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AI_PROVIDERS, aiProvider, type AiProviderId } from "@/lib/ai-chat";
+import { AI_PROVIDERS, aiAccount, aiProvider, aiReceiver, type AiProviderId } from "@/lib/ai-chat";
 import type { AppSettings } from "@/lib/settings";
 import "../styles/ai-chat.css";
 
@@ -32,9 +32,39 @@ function Row({ label, desc, children }: { label: string; desc: React.ReactNode; 
   );
 }
 
+/** The address of a server of the user's own. It is saved whole: each address has a key of its own. */
+function AddressSettings({ settings, update }: AiSettingsProps) {
+  const [typed, setTyped] = useState(settings.aiCustomAddress);
+  const changed = typed.trim() !== settings.aiCustomAddress;
+  const save = () => update({ aiCustomAddress: typed.trim() });
+  return (
+    <Row
+      label="Address"
+      desc="Of any service that works like OpenAI's, such as Mistral, or of Ollama or LM Studio on this computer. Most end in /v1."
+    >
+      <div className="ai-key ai-address">
+        <input
+          className="st-text-input"
+          type="text"
+          spellCheck={false}
+          autoComplete="off"
+          aria-label="Address"
+          value={typed}
+          placeholder="http://localhost:11434/v1"
+          onChange={(e) => setTyped(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && changed) save(); }}
+        />
+        <button type="button" className="st-test-btn" disabled={!changed} onClick={save}>Save</button>
+      </div>
+    </Row>
+  );
+}
+
 /** What one provider needs. It is made anew for each, so nothing typed for one is left for the next. */
 function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiProviderId }) {
   const provider = aiProvider(id)!;
+  const account = aiAccount(id, settings);
+  const custom = id === "custom";
   const [keyState, setKeyState] = useState<AiKeyState | null>(null);
   const [typedKey, setTypedKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,8 +76,15 @@ function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiPr
 
   useEffect(() => {
     let current = true;
-    window.electronAPI?.aiKeyState?.(id).then((state) => { if (current) setKeyState(state); }, () => {});
+    window.electronAPI?.aiKeyState?.(id, account).then(
+      (state) => { if (current) setKeyState(state); },
+      // An address that cannot be one.
+      (e) => { if (current && typeof e === "string") setError(e); },
+    );
     return () => { current = false; };
+    // Cloudflare's key does not depend on the account, which is typed here
+    // letter by letter. A server of the user's own is made anew with its address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const run = async (work: () => Promise<void>) => {
@@ -62,31 +99,38 @@ function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiPr
     }
   };
   const saveKey = () => run(async () => {
-    setKeyState(await window.electronAPI.aiSaveKey!(id, typedKey));
+    setKeyState(await window.electronAPI.aiSaveKey!(id, account, typedKey));
     setTypedKey("");
     setModels(null);
   });
   const forgetKey = () => run(async () => {
-    await window.electronAPI.aiForgetKey!(id);
+    await window.electronAPI.aiForgetKey!(id, account);
     setKeyState("none");
     setModels(null);
   });
   const listModels = () => run(async () => {
-    setModels(await window.electronAPI.aiModels!(id, settings.aiCloudflareAccount));
+    setModels(await window.electronAPI.aiModels!(id, account));
     setFilter("");
   });
 
   const wanted = filter.trim().toLowerCase();
   const found = (models ?? []).filter((m) => m.id.toLowerCase().includes(wanted) || m.name?.toLowerCase().includes(wanted));
   const hasKey = keyState === "saved" || keyState === "session";
+  const receiver = aiReceiver(provider, account);
+  const keyText = !custom || hasKey ? KEY_TEXT[keyState ?? "none"]
+    : keyState === "locked" ? "Only if the server asks for one. If you saved one, unlock your system's password store: it does not answer."
+      : "Only if the server asks for one.";
+
+  // Nothing can be set for an address that is not one.
+  if (custom && !keyState) return error ? <div className="ai-error" role="alert">{error}</div> : null;
 
   return (
     <>
       <Row
         label="Key"
         desc={<>
-          {KEY_TEXT[keyState ?? "none"]} It is sent only to {provider.name}.{" "}
-          <button type="button" className="ai-link" onClick={() => window.electronAPI?.openExternal(provider.keyPage)}>Make a key</button>
+          {keyText} It is sent only to {receiver}.{" "}
+          {provider.keyPage && <button type="button" className="ai-link" onClick={() => window.electronAPI?.openExternal(provider.keyPage!)}>Make a key</button>}
         </>}
       >
         <div className="ai-key">
@@ -95,7 +139,7 @@ function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiPr
             type="password"
             autoComplete="off"
             spellCheck={false}
-            aria-label={`${provider.name} key`}
+            aria-label={`${receiver} key`}
             value={typedKey}
             placeholder={hasKey ? "••••••••••••" : "Paste the key"}
             onChange={(e) => setTypedKey(e.target.value)}
@@ -118,7 +162,7 @@ function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiPr
           />
         </Row>
       )}
-      <Row label="Model" desc="Type its name, or pick it from the provider's list.">
+      <Row label="Model" desc={custom ? "Type its name, or pick it from the server's list." : "Type its name, or pick it from the provider's list."}>
         <div className="ai-key">
           <input
             className="st-text-input"
@@ -129,7 +173,7 @@ function ProviderSettings({ id, settings, update }: AiSettingsProps & { id: AiPr
             placeholder={provider.example}
             onChange={(e) => setModel(e.target.value)}
           />
-          <button type="button" className="st-test-btn" disabled={busy || !hasKey} onClick={() => { if (models) setModels(null); else void listModels(); }}>
+          <button type="button" className="st-test-btn" disabled={busy || !(hasKey || custom)} onClick={() => { if (models) setModels(null); else void listModels(); }}>
             {busy ? "…" : models ? "Close" : "List"}
           </button>
         </div>
@@ -166,7 +210,7 @@ export default function AiSettings({ settings, update }: AiSettingsProps) {
   return (
     <div>
       <p className="ai-about">
-        A chat beside your notes, with a provider and a key of your own. It is off until you choose a provider. The AI cannot open or
+        A chat beside your notes, with a provider and a key of your own, or with a model on this computer. It is off until you choose a provider. The AI cannot open or
         change notes, and gets a note only when you send it one. What you send is handled under the provider&apos;s terms.
       </p>
       <Row label="Provider" desc="Who answers in the chat. Each keeps its own key and model here.">
@@ -179,7 +223,15 @@ export default function AiSettings({ settings, update }: AiSettingsProps) {
           {AI_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
         </select>
       </Row>
-      {settings.aiProvider && <ProviderSettings key={settings.aiProvider} id={settings.aiProvider} settings={settings} update={update} />}
+      {settings.aiProvider === "custom" && <AddressSettings settings={settings} update={update} />}
+      {settings.aiProvider && (settings.aiProvider !== "custom" || settings.aiCustomAddress) && (
+        <ProviderSettings
+          key={settings.aiProvider === "custom" ? `custom ${settings.aiCustomAddress}` : settings.aiProvider}
+          id={settings.aiProvider}
+          settings={settings}
+          update={update}
+        />
+      )}
     </div>
   );
 }

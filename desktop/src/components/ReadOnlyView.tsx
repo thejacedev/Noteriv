@@ -3,7 +3,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap } from "@codemirror/view";
 import { selectAll } from "@codemirror/commands";
-import { EditorState } from "@codemirror/state";
+import { Annotation, EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { syntaxHighlighting } from "@codemirror/language";
@@ -16,7 +16,8 @@ import {
   mathExtension,
 } from "./markdown";
 import { folding } from "@/lib/editor-extensions";
-import { notePathSetting } from "@/lib/note-path";
+import { notePathFacet, notePathSetting } from "@/lib/note-path";
+import { changeBetween } from "@/lib/replace-document";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { textDirection } from "@/lib/direction-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
@@ -24,19 +25,25 @@ import { readingSelectionExtension } from "@/lib/reading-selection";
 import { handleRoom } from "@/lib/block-drag";
 import { followScrolledLine, type LinePosition } from "@/lib/line-position";
 
+/** Marks a change that only brings the view up to date with `content`. */
+const fromContent = Annotation.define<boolean>();
+
 interface ReadOnlyViewProps {
   content: string;
-  onChange?: (content: string) => void;
+  /** A change made in the view, such as a ticked checkbox, with the text it was made in. */
+  onChange?: (content: string, before: string) => void;
   /** Called with the view once it exists, so the page can scroll it to a link target. */
   onViewReady?: (view: EditorView) => void;
   /** The full path of the note being shown: a link in it can be a path from its folder. */
   notePath?: string;
   /** Told which line is at the top of the screen, for the outline. */
   position?: LinePosition;
+  /** Ties its scrolling to another view of the note. Not to change while it is open. */
+  scrollLink?: Extension;
   className?: string;
 }
 
-export default function ReadOnlyView({ content, onChange, onViewReady, notePath, position, className = "" }: ReadOnlyViewProps) {
+export default function ReadOnlyView({ content, onChange, onViewReady, notePath, position, scrollLink, className = "" }: ReadOnlyViewProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -71,6 +78,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       keymap.of([{ key: "Mod-a", run: selectAll, preventDefault: true }]),
       readingSelectionExtension(),
       position ? followScrolledLine(position) : [],
+      scrollLink ?? [],
       handleRoom(),
       EditorView.theme({
         "&.cm-focused": { outline: "none" },
@@ -91,9 +99,8 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     if (onChangeRef.current) {
       extensions.push(
         EditorView.updateListener.of((update) => {
-          if (update.docChanged && onChangeRef.current) {
-            onChangeRef.current(update.state.doc.toString());
-          }
+          if (!update.docChanged || update.transactions.some((tr) => tr.annotation(fromContent))) return;
+          onChangeRef.current?.(update.state.doc.toString(), update.startState.doc.toString());
         })
       );
     } else {
@@ -120,12 +127,17 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
 
   useEffect(() => {
     if (!viewRef.current) return;
-    const current = viewRef.current.state.doc.toString();
-    if (current !== content) {
-      viewRef.current.dispatch({
-        changes: { from: 0, to: current.length, insert: content },
-      });
-    }
+    const { doc } = viewRef.current.state;
+    const current = doc.toString();
+    if (current === content) return;
+    // The view is told below which note it shows, so here it still has the
+    // last one's path. In the same note only what differs is drawn anew: in
+    // the Split view this runs with every letter typed on the other side.
+    const sameNote = viewRef.current.state.facet(notePathFacet) === (notePath ?? "");
+    viewRef.current.dispatch({
+      changes: (sameNote && changeBetween(current, content)) || { from: 0, to: doc.length, insert: content },
+      annotations: fromContent.of(true),
+    });
   }, [content]);
 
   // The same view shows whichever note's tab is in front.

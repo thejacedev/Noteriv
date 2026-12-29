@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AI_PROVIDERS,
+  aiAccount,
   aiProvider,
+  aiReceiver,
   ANSWER_TAGS,
   answerHtml,
   conversationTitle,
@@ -143,8 +145,21 @@ describe("the conversations on this computer", () => {
   });
 });
 
-it("every provider has a page to make a key on", () => {
-  expect(AI_PROVIDERS.map((p) => p.id)).toEqual(["gemini", "groq", "openrouter", "cloudflare"]);
-  for (const provider of AI_PROVIDERS) expect(new URL(provider.keyPage).protocol).toBe("https:");
+it("every provider has a page to make a key on, but for the one at an address of your own", () => {
+  expect(AI_PROVIDERS.map((p) => p.id)).toEqual(["gemini", "groq", "openrouter", "cloudflare", "custom"]);
+  for (const provider of AI_PROVIDERS) {
+    if (provider.id === "custom") expect(provider.keyPage).toBeNull();
+    else expect(new URL(provider.keyPage!).protocol).toBe("https:");
+  }
   expect(aiProvider("")).toBeNull();
+});
+
+it("says who gets a question, by the address where it is your own", () => {
+  const settings = { aiCloudflareAccount: "abc", aiCustomAddress: "http://localhost:11434/v1" };
+  expect(["gemini", "groq", "cloudflare", "custom"].map((id) => aiAccount(id, settings))).toEqual(["", "", "abc", "http://localhost:11434/v1"]);
+  const custom = aiProvider("custom")!;
+  expect(aiReceiver(aiProvider("groq")!, "")).toBe("Groq");
+  expect(aiReceiver(custom, "http://localhost:11434/v1")).toBe("localhost:11434");
+  expect(aiReceiver(custom, "api.mistral.ai/v1")).toBe("api.mistral.ai");
+  expect(aiReceiver(custom, "")).toBe("your server");
 });

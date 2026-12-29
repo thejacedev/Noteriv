@@ -142,6 +142,9 @@ pub const SHIM_JS: &str = r#"
       getActiveVault: function () { return invoke("vault_get_active"); },
       createVault: function (data) { return invoke("vault_create", { data: data }); },
       homeFolder: function () { return invoke("vault_home_folder"); },
+      vaultSavedName: function (folder) { return invoke("vault_saved_name", { folder: folder }); },
+      vaultMenuEntry: function () { return invoke("vault_menu_entry"); },
+      keepVaultName: function (id) { return invoke("vault_keep_name", { id: id }); },
       updateVault: function (id, updates) { return invoke("vault_update", { args: { id: id, updates: updates } }); },
       deleteVault: function (id, force) { return invoke("vault_delete", { id: id, force: force === true }); },
       setActiveVault: function (id) { return invoke("vault_set_active", { id: id }); },
@@ -177,9 +180,9 @@ pub const SHIM_JS: &str = r#"
       saveSettings: function (settings) { return invoke("settings_save", { settings: settings }); },
 
       // ---- shell
-      aiKeyState: function (provider) { return invoke("ai_key_state", { provider: provider }); },
-      aiSaveKey: function (provider, key) { return invoke("ai_save_key", { provider: provider, key: key }); },
-      aiForgetKey: function (provider) { return invoke("ai_forget_key", { provider: provider }); },
+      aiKeyState: function (provider, account) { return invoke("ai_key_state", { provider: provider, account: account }); },
+      aiSaveKey: function (provider, account, key) { return invoke("ai_save_key", { provider: provider, account: account, key: key }); },
+      aiForgetKey: function (provider, account) { return invoke("ai_forget_key", { provider: provider, account: account }); },
       aiModels: function (provider, account) { return invoke("ai_models", { provider: provider, account: account }); },
       aiChat: function (question, onText) {
         var unlisten = null;

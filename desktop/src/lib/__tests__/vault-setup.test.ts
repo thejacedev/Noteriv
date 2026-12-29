@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newVaultFolder, setUpVault, vaultFolderName, type VaultSetupApi, type VaultSetupPlan } from "../vault-setup";
+import { nameFromFolder, newVaultFolder, setUpVault, vaultFolderName, type VaultSetupApi, type VaultSetupPlan } from "../vault-setup";
 
 /** Stands in for the app: records every call, and saves a vault the way the app does. */
 function fakeApi(options: { savedAs?: (asked: string) => string; cloneFails?: boolean } = {}) {
@@ -11,6 +11,7 @@ function fakeApi(options: { savedAs?: (asked: string) => string; cloneFails?: bo
       return { id: "v1", name: data.name, path: savedAs(data.vaultPath), gitRemote: data.gitRemote ?? null, gitBranch: "main", autoSync: !!data.autoSync, lastOpened: 0 };
     },
     deleteVault: async (id) => { calls.push(`deleteVault ${id}`); return true; },
+    keepVaultName: async (id) => { calls.push(`keepVaultName ${id}`); },
     authSaveToken: async (id) => { calls.push(`authSaveToken ${id}`); return true; },
     authRemoveToken: async (id) => { calls.push(`authRemoveToken ${id}`); return true; },
     gitClone: async (url, dir) => {
@@ -66,6 +67,8 @@ describe("setting up a vault", () => {
       "createVault /home/me/Noteriv/Main",
       "authSaveToken v1",
       "gitClone https://github.com/me/notes.git /home/me/saved/Noteriv/Main",
+      // Not before: git clones only into an empty folder.
+      "keepVaultName v1",
     ]);
   });
 
@@ -74,6 +77,7 @@ describe("setting up a vault", () => {
     await setUpVault(api, plan({ kind: "new", gitRemote: "https://github.com/me/notes.git", token: "tok", enableGit: true }));
     expect(calls).toEqual([
       "createVault /home/me/Noteriv/Main",
+      "keepVaultName v1",
       "authSaveToken v1",
       "gitInit /home/me/Noteriv/Main-saved",
       "gitSetRemote /home/me/Noteriv/Main-saved https://github.com/me/notes.git",
@@ -90,7 +94,19 @@ describe("setting up a vault", () => {
   it("opens an existing folder where it is", async () => {
     const { api, calls } = fakeApi();
     await setUpVault(api, plan({ kind: "existing", chosenFolder: "/home/me/Old notes" }));
-    expect(calls).toEqual(["createVault /home/me/Old notes"]);
+    expect(calls).toEqual(["createVault /home/me/Old notes", "keepVaultName v1"]);
+  });
+
+  it("is done even when the name cannot be written into the folder", async () => {
+    const { api } = fakeApi();
+    api.keepVaultName = async () => { throw new Error("read-only"); };
+    await expect(setUpVault(api, plan({ kind: "existing", chosenFolder: "/media/disc" }))).resolves.toMatchObject({ id: "v1" });
+  });
+
+  it("offers the folder's own name for one that was no vault yet", () => {
+    expect(nameFromFolder("/home/me/Old notes/")).toBe("Old notes");
+    expect(nameFromFolder("D:\\Notes\\Work")).toBe("Work");
+    expect(nameFromFolder("/")).toBe("Vault");
   });
 
   it("asks for a folder when the home folder is not known", async () => {

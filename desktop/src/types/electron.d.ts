@@ -65,9 +65,9 @@ interface WorkspaceState {
   expandedFolders: string[]; // folder paths that are expanded
   sidebarCollapsed: boolean;
   sidebarWidth?: number;
-  viewMode: "live" | "source" | "view";
+  viewMode: "live" | "source" | "view" | "split";
   fileOrder?: Record<string, string[]>; // dir path -> ordered file/folder names
-  fileViewModes?: Record<string, "live" | "source" | "view">; // per-file default view modes
+  fileViewModes?: Record<string, "live" | "source" | "view" | "split">; // per-file default view modes
   pinnedTabs?: string[]; // file paths of pinned tabs
   panels?: string[]; // the side panels that are open, by the names layouts use; absent up to 3.4.0
   bookmarksPane?: "open" | "closed"; // the bookmarks pane, once opened or closed by hand
@@ -237,6 +237,12 @@ interface ElectronAPI {
   }) => Promise<Vault>;
   /** The user's home folder, or null when the system does not say. */
   homeFolder: () => Promise<string | null>;
+  /** The name a folder had as a vault, kept in the folder. Null when it has none. */
+  vaultSavedName: (folder: string) => Promise<string | null>;
+  /** Whether the app's menu entry can list the vaults (issue 174). Null where no app has such an entry: outside Linux, and in a Flatpak. */
+  vaultMenuEntry: () => Promise<boolean | null>;
+  /** Keeps a new vault's name in its folder, once the vault is set up. */
+  keepVaultName: (id: string) => Promise<void>;
   updateVault: (id: string, updates: Partial<Vault>) => Promise<Vault | null>;
   /** Rejects when the vault's saved SelfHost key can't be removed; `force` removes the vault anyway. */
   deleteVault: (id: string, force?: boolean) => Promise<boolean>;
@@ -284,9 +290,11 @@ interface ElectronAPI {
   // Shell
   openExternal: (url: string) => Promise<void>;
   // The AI chat (issue 132). A key can be saved and forgotten, never read.
-  aiKeyState?: (provider: string) => Promise<AiKeyState>;
-  aiSaveKey?: (provider: string, key: string) => Promise<AiKeyState>;
-  aiForgetKey?: (provider: string) => Promise<void>;
+  // `account` is Cloudflare's account ID or the address of a server of the
+  // user's own ("" for the others): a key is kept for that server alone.
+  aiKeyState?: (provider: string, account: string) => Promise<AiKeyState>;
+  aiSaveKey?: (provider: string, account: string, key: string) => Promise<AiKeyState>;
+  aiForgetKey?: (provider: string, account: string) => Promise<void>;
   aiModels?: (provider: string, account: string) => Promise<{ id: string; name: string | null }[]>;
   /** Asks a question. `onText` gets the answer's pieces as they come; what is returned has all of it. */
   aiChat?: (question: AiQuestion, onText: (text: string) => void) => Promise<AiAnswer>;

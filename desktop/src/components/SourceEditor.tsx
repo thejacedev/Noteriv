@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -71,12 +71,14 @@ interface SourceEditorProps {
   notePath?: string;
   /** Told which line the cursor is on, for the outline. */
   position?: LinePosition;
+  /** Ties its scrolling to another view of the note. Not to change while it is open. */
+  scrollLink?: Extension;
   /** An HTML file is shown as HTML, without what only a note has (issue 119). Not to change while it is open. */
   language?: "markdown" | "html";
   className?: string;
 }
 
-export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, position, language = "markdown", className = "" }: SourceEditorProps) {
+export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, position, scrollLink, language = "markdown", className = "" }: SourceEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
@@ -129,6 +131,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         search({ top: true }),
         isHtml ? [] : [imagePaste(imageTarget), foldedImageData()],
         position ? followCursorLine(position) : [],
+        scrollLink ?? [],
         appShortcuts(),
         keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, ...closeBracketsKeymap, indentWithTab]),
         EditorView.updateListener.of((update) => {

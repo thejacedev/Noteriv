@@ -108,6 +108,7 @@ import { secondCalendarOf } from "@/lib/second-calendar";
 import { weekStartDay } from "@/lib/week-start";
 import { fillTemplate } from "@/lib/template-utils";
 import { createLinePosition } from "@/lib/line-position";
+import { createScrollLink } from "@/lib/scroll-link";
 import { isHtmlFile } from "@/lib/html-page";
 import { setLinkPrefs, setVaultPrefs } from "@/lib/vault-prefs";
 import FootnotesPanel from "@/components/FootnotesPanel";
@@ -149,6 +150,7 @@ import {
   type VaultSyncSettings,
 } from "@/lib/vault-sync-settings";
 import { vaultRelative } from "@/lib/vault-links";
+import { nameFromFolder } from "@/lib/vault-setup";
 import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
 import { pickVaultUniqueNotes, vaultUniqueNotesFrom, type VaultUniqueNotes } from "@/lib/vault-unique-notes";
 import { takeSpoilerClicks } from "@/lib/spoiler-clicks";
@@ -221,8 +223,9 @@ const PDFViewer = dynamic(() => import("@/components/PDFViewer"), { ssr: false }
 const VaultInsights = dynamic(() => import("@/components/VaultInsights"), { ssr: false });
 const KnowledgeIngest = dynamic(() => import("@/components/KnowledgeIngest"), { ssr: false });
 
-type ViewMode = "live" | "source" | "view";
-type HtmlMode = Exclude<ViewMode, "live">;
+type ViewMode = "live" | "source" | "view" | "split";
+type HtmlMode = Exclude<ViewMode, "live" | "split">;
+const VIEW_MODE_NAMES: Record<ViewMode, string> = { live: "Live", view: "View", source: "Source", split: "Split" };
 type AppState = "loading" | "setup" | "app";
 
 interface TabState {
@@ -470,6 +473,8 @@ function Home() {
   const [showOutline, setShowOutline] = useState(false);
   // Where in the note on the left the reader is, for the outline to follow.
   const [linePosition] = useState(createLinePosition);
+  // The two halves of the Split view scroll together.
+  const [scrollLink] = useState(createScrollLink);
   const [showFootnotes, setShowFootnotes] = useState(false);
   // A file the file list should scroll to.
   const [revealFile, setRevealFile] = useState<{ path: string; tick: number } | null>(null);
@@ -887,10 +892,20 @@ function Home() {
   const content = currentTab?.content || "";
   const htmlTab = !!currentTab && !currentTab.kind && isHtmlFile(currentTab.filePath);
   // The mode the tab in front is shown in, and the way to change it.
-  const shownMode: ViewMode = htmlTab ? htmlMode : viewMode;
+  const boardTab = !!currentTab && !currentTab.kind && !htmlTab && (isBoardFile(currentTab.filePath) || isBoardContent(content));
+  // A board is not split: it is edited as a board, or as its source.
+  const shownMode: ViewMode = htmlTab ? htmlMode : boardTab && viewMode === "split" ? "live" : viewMode;
   const changeShownMode = useCallback((mode: ViewMode) => {
-    if (!htmlTab) setViewMode(mode);
-    else if (mode !== "live") setHtmlMode(mode);
+    if (htmlTab) {
+      if (mode === "source" || mode === "view") setHtmlMode(mode);
+      return;
+    }
+    setViewMode(mode);
+    // The right half is for one thing at a time, and this note was asked for last.
+    if (mode === "split") {
+      splitEditorViewRef.current = null;
+      setSplitTab(null);
+    }
   }, [htmlTab]);
   const isDirty = currentTab ? isTabDirty(currentTab) : false;
 
@@ -944,7 +959,7 @@ function Home() {
     const mode = activeTab ? fileViewModes[activeTab] : undefined;
     if (!activeTab || !mode) return;
     if (!isHtmlFile(activeTab)) setViewMode(mode);
-    else if (mode !== "live") setHtmlMode(mode);
+    else if (mode === "source" || mode === "view") setHtmlMode(mode);
   }, [activeTab]);
 
   // Split tab helpers
@@ -953,6 +968,12 @@ function Home() {
   // empty note.
   const splitTabState = splitTab ? tabs.find((t) => t.filePath === splitTab && !t.kind) || null : null;
   const splitContent = splitTabState?.content || "";
+  // The Split view (issue 171): the finished note beside its text. Another
+  // note that is open to the side keeps its place there. It is shown finished
+  // too, so that the left half is the text and the right one is not.
+  const previewShown = shownMode === "split" && !!currentTab && !currentTab.kind && (!splitTabState || splitTabState === currentTab);
+  const sideTabState = previewShown ? null : splitTabState;
+  const sideMode: ViewMode = viewMode === "split" ? "view" : viewMode;
 
   useEffect(() => {
     contentRef.current = content;
@@ -1761,7 +1782,7 @@ function Home() {
 
     if (!await saveDirtyTabs()) return;
     await saveWorkspace();
-    const name = folder.split(/[\\/]/).filter(Boolean).pop() || "Vault";
+    const name = await window.electronAPI.vaultSavedName(folder).catch(() => null) ?? nameFromFolder(folder);
     const created = await window.electronAPI.createVault({ name, vaultPath: folder });
     const active = await window.electronAPI.setActiveVault(created.id) || created;
     setVaults(await window.electronAPI.getVaults());
@@ -2551,6 +2572,16 @@ function Home() {
     const change = changeBetween(current, next);
     if (change) view.dispatch({ changes: change });
   }, [handleContentChange, shownMode]);
+  // A checkbox ticked in the finished half of the Split view. It is made in
+  // the text beside it, like anything typed there. Text typed in the same
+  // moment has not reached this half yet: then nothing is changed, and the
+  // half is brought up to date.
+  const handlePreviewChange = useCallback((next: string, before: string) => {
+    const view = editorViewRef.current;
+    if (!view || !view.dom.isConnected || view.state.doc.toString() !== before) return;
+    const change = changeBetween(before, next);
+    if (change) view.dispatch({ changes: change });
+  }, []);
   useEffect(() => {
     applyTextEditRef.current = applyTextEdit;
   }, [applyTextEdit]);
@@ -2772,7 +2803,8 @@ function Home() {
       ? Array.from(panel.parentElement.children).filter((child) => child.classList.contains("split-pane-panel"))
       : [];
     const source = panels[1] === panel ? "split" : "main";
-    const sourceTab = source === "split" ? splitTabState : currentTab;
+    const preview = source === "split" && previewShown;
+    const sourceTab = source === "split" && !preview ? splitTabState : currentTab;
     const sourceUsesEditor = Boolean(
       sourceTab
       && !sourceTab.kind
@@ -2780,12 +2812,12 @@ function Home() {
       && !isBoardContent(sourceTab.content)
     );
     const sourceIsHtml = Boolean(sourceTab && isHtmlFile(sourceTab.filePath));
-    const sourceMode = sourceIsHtml ? htmlMode : viewMode;
+    const sourceMode = sourceIsHtml ? htmlMode : preview ? "view" : source === "split" ? sideMode : viewMode;
     const sourceView = sourceUsesEditor && sourceMode !== "view"
       ? source === "split" ? splitEditorViewRef.current : editorViewRef.current
       : null;
     const readView = sourceUsesEditor && !sourceIsHtml && sourceMode === "view"
-      ? source === "split" ? splitReadViewRef.current : readViewRef.current
+      ? source === "split" && !preview ? splitReadViewRef.current : readViewRef.current
       : null;
     const noteTitle = sourceTab?.filePath.split(/[\\/]/).pop()?.replace(/\.(md|markdown)$/i, "") || "Untitled note";
     const sourcePath = sourceTab && activeVault
@@ -2883,8 +2915,10 @@ function Home() {
     const items: ContextMenuItem[] = [
       ...textItems,
       ...(isText ? [
-        ...(["live", "source", "view"] as const).filter((mode) => mode !== "live" || !htmlTab).map((mode) => ({
-          label: `Default Mode: ${mode === "live" ? "Live" : mode === "source" ? "Source" : "View"}${currentFileMode === mode ? " ✓" : ""}`,
+        ...(["live", "view", "source", "split"] as const).filter((mode) => (
+          mode === "live" ? !htmlTab : mode === "split" ? !htmlTab && !boardTab : true
+        )).map((mode) => ({
+          label: `Default Mode: ${VIEW_MODE_NAMES[mode]}${currentFileMode === mode ? " ✓" : ""}`,
           onClick: () => setDefaultMode(mode),
         })),
         {
@@ -4016,6 +4050,11 @@ function Home() {
         if (htmlTab) setHtmlMode((m) => (m === "view" ? "source" : "view"));
         else setViewMode((m) => (m === "live" ? "view" : m === "view" ? "source" : "live"));
       },
+      toggleSplitView: () => {
+        if (!currentTab || currentTab.kind || htmlTab || boardTab) return;
+        if (previewShown) handleCloseSplit();
+        changeShownMode(previewShown ? "live" : "split");
+      },
       toggleFullscreen: handleToggleFullscreen,
       zenMode: handleZenMode,
       settings: () => setShowSettings(true),
@@ -4102,7 +4141,11 @@ function Home() {
       timeScrubber: () => { if (currentTab) setShowTimeScrubber(true); },
       toggleLint: () => setShowLintPanel((l) => !l),
       splitEditor: () => { if (activeTab) handleSplitRight(activeTab); },
-      closeSplit: handleCloseSplit,
+      closeSplit: () => {
+        // Also when this note was opened to the side before: it is not to come back there.
+        if (previewShown) setViewMode("live");
+        handleCloseSplit();
+      },
       knowledgeIngest: () => openKnowledgeIngest(),
       uniqueNote: () => { void handleUniqueNote(); },
       toggleFootnotes: () => setShowFootnotes((f) => !f),
@@ -4117,7 +4160,7 @@ function Home() {
           if (settings.hideProperties === "always") {
             showNotePropertiesPane(true);
           } else {
-            if (viewMode === "source") setViewMode("live");
+            if (viewMode === "source" || (viewMode === "split" && !previewShown)) setViewMode("live");
             setPropertiesCollapsed(false);
             setAddPropertyFor(currentTab.filePath);
           }
@@ -4345,6 +4388,29 @@ function Home() {
     return <SetupWizard onComplete={handleSetupComplete} onCancel={appState === "setup" ? undefined : () => setShowSetupWizard(false)} />;
   }
 
+  // The properties above the note, wherever the finished note is shown.
+  const propertiesEditor =
+    currentTab &&
+    propertiesAboveNote(settings.hideProperties, showNoteProperties) &&
+    !htmlTab &&
+    !isBoardFile(currentTab.filePath) &&
+    !isBoardContent(content) &&
+    (hasProperties(content) || addPropertyFor === currentTab.filePath) && (
+      <PropertiesEditor
+        content={content}
+        onChange={applyTextEdit}
+        types={propertyTypes}
+        onTypeChange={changePropertyType}
+        vaultPath={activeVault?.path ?? null}
+        collapsed={propertiesCollapsed}
+        onToggleCollapse={() => setPropertiesCollapsed((c) => !c)}
+        // With the panel open as well, a new property is added there.
+        addRequested={addPropertyIn === currentTab.filePath && !showNoteProperties}
+        onAddStarted={addPropertyStarted}
+        onDismiss={() => setAddPropertyFor(null)}
+      />
+    );
+
   return (
     <div className={`flex flex-col h-screen${zenMode ? " zen-mode" : ""}`}>
       {!zenMode && (
@@ -4357,6 +4423,7 @@ function Home() {
           viewMode={shownMode}
           showViewModes={!currentTab?.kind}
           showLiveMode={!htmlTab}
+          showSplitMode={!htmlTab && !boardTab}
           pinnedTabs={pinnedTabs}
           onTabSelect={setActiveTab}
           onTabClose={closeTab}
@@ -4591,26 +4658,7 @@ function Home() {
                         }}
                       />
                     )}
-                  {viewMode !== "source" &&
-                    propertiesAboveNote(settings.hideProperties, showNoteProperties) &&
-                    !htmlTab &&
-                    !isBoardFile(currentTab.filePath) &&
-                    !isBoardContent(content) &&
-                    (hasProperties(content) || addPropertyFor === currentTab.filePath) && (
-                      <PropertiesEditor
-                        content={content}
-                        onChange={applyTextEdit}
-                        types={propertyTypes}
-                        onTypeChange={changePropertyType}
-                        vaultPath={activeVault?.path ?? null}
-                        collapsed={propertiesCollapsed}
-                        onToggleCollapse={() => setPropertiesCollapsed((c) => !c)}
-                        // With the panel open as well, a new property is added there.
-                        addRequested={addPropertyIn === currentTab.filePath && !showNoteProperties}
-                        onAddStarted={addPropertyStarted}
-                        onDismiss={() => setAddPropertyFor(null)}
-                      />
-                    )}
+                  {(viewMode === "live" || viewMode === "view") && propertiesEditor}
                   <div className="flex-1 overflow-hidden">
                     {htmlTab ? (
                       renderHtml(currentTab, handleContentChange, handleEditorViewReady)
@@ -4618,8 +4666,8 @@ function Home() {
                       <BoardView content={content} onChange={handleContentChange} />
                     ) : viewMode === "view" ? (
                       <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} position={linePosition} />
-                    ) : viewMode === "source" ? (
-                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} />
+                    ) : viewMode === "source" || viewMode === "split" ? (
+                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} scrollLink={scrollLink.text} />
                     ) : (
                       <Editor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} hideProperties focusMode={focusMode} />
                     )}
@@ -4627,31 +4675,32 @@ function Home() {
                 </div>
               }
               right={
-                splitTabState ? (
+                previewShown ? (
+                  <div className="flex flex-col h-full overflow-hidden">
+                    {propertiesEditor}
+                    <div className="flex-1 overflow-hidden">
+                      <ReadOnlyView content={content} onChange={handlePreviewChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} scrollLink={scrollLink.note} />
+                    </div>
+                  </div>
+                ) : sideTabState ? (
                   <div ref={splitPaneRef} className="flex flex-col h-full overflow-hidden">
-                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] bg-[var(--bg-secondary)]">
-                      <span className="text-xs text-[var(--text-secondary)] truncate">
-                        {fileNameOf(splitTabState.filePath)}
-                      </span>
-                      <button
-                        onClick={handleCloseSplit}
-                        className="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        title="Close split"
-                      >
+                    <div className="split-head">
+                      <span>{fileNameOf(sideTabState.filePath)}</span>
+                      <button type="button" className="bl-close" onClick={handleCloseSplit} title="Close split" aria-label="Close split">
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
                           <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                         </svg>
                       </button>
                     </div>
                     <div className="flex-1 overflow-hidden">
-                      {isHtmlFile(splitTabState.filePath) ? (
-                        renderHtml(splitTabState, handleSplitContentChange, (view) => { splitEditorViewRef.current = view; })
-                      ) : (isBoardFile(splitTabState.filePath) || isBoardContent(splitContent)) && viewMode !== "source" ? (
+                      {isHtmlFile(sideTabState.filePath) ? (
+                        renderHtml(sideTabState, handleSplitContentChange, (view) => { splitEditorViewRef.current = view; })
+                      ) : (isBoardFile(sideTabState.filePath) || isBoardContent(splitContent)) && sideMode !== "source" ? (
                         <BoardView content={splitContent} onChange={handleSplitContentChange} />
-                      ) : viewMode === "view" ? (
-                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={splitTabState.filePath} />
-                      ) : viewMode === "source" ? (
-                        <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={splitTabState.filePath} />
+                      ) : sideMode === "view" ? (
+                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={sideTabState.filePath} />
+                      ) : sideMode === "source" ? (
+                        <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={sideTabState.filePath} />
                       ) : (
                         // The YAML is shown here, folded, unless properties are hidden everywhere. The editor takes that up when it is made.
                         <Editor
@@ -4660,7 +4709,7 @@ function Home() {
                           onChange={handleSplitContentChange}
                           onViewReady={(view) => { splitEditorViewRef.current = view; }}
                           vaultPath={activeVault?.path}
-                          notePath={splitTabState.filePath}
+                          notePath={sideTabState.filePath}
                           hideProperties={settings.hideProperties === "always"}
                           focusMode={false}
                         />
@@ -4868,7 +4917,7 @@ function Home() {
       {!zenMode && (
         <div className="flex items-center justify-between h-6 px-3 bg-[var(--bg-secondary)] border-t border-[var(--border)] text-[10px] text-[var(--text-muted)] select-none shrink-0">
           <div className="flex items-center gap-3">
-            <span>{shownMode === "live" ? "Live" : shownMode === "view" ? "View" : "Source"}</span>
+            <span>{VIEW_MODE_NAMES[shownMode]}</span>
             {activeVault && <span>{activeVault.name}</span>}
             {activeTab && (
               <span className="truncate max-w-md">

@@ -16,6 +16,8 @@ mod commands_vault;
 mod commands_web;
 mod commands_window;
 mod commands_workspace;
+#[cfg(target_os = "linux")]
+mod desktop_actions;
 mod export_zip;
 mod importers;
 mod links;
@@ -33,6 +35,7 @@ mod sync_webdav;
 mod system_theme;
 mod updater_cmds;
 mod vault_index;
+mod vault_name;
 mod watcher;
 mod window_state;
 
@@ -179,6 +182,9 @@ pub fn run() {
             commands_vault::vault_get_all,
             commands_vault::vault_get_active,
             commands_vault::vault_home_folder,
+            commands_vault::vault_saved_name,
+            commands_vault::vault_keep_name,
+            commands_vault::vault_menu_entry,
             commands_vault::vault_create,
             commands_vault::vault_update,
             commands_vault::vault_delete,
@@ -309,8 +315,13 @@ pub fn run() {
             #[cfg(not(target_os = "linux"))]
             window_state::open(&main_win);
 
+            // The list of vaults in the app's menu entry may be from before.
+            #[cfg(target_os = "linux")]
+            desktop_actions::vaults_changed();
+
             // Start watching the active vault (if any) for external file changes.
             if let Some(vault) = store::get_active_vault() {
+                vault_name::remember(std::path::Path::new(&vault.path), &vault.name);
                 let app_handle = app.handle().clone();
                 let state: tauri::State<AppState> = app_handle.state();
                 let lock_result = state.watcher.lock();

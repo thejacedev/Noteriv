@@ -8,9 +8,14 @@
 //! else: the addresses are written here, redirects are not followed, and no
 //! message carries it.
 //!
+//! The one address that is not written here is that of a server of the user's
+//! own ("custom"). It comes from the page, so a key saved for it belongs to
+//! that server alone (see `Target::entry`): with another address there is no
+//! key, and nothing to give away.
+//!
 //! Nothing here can touch a note. The model gets text and gives text.
 //!
-//! All four providers speak the same protocol, the one of OpenAI's chat
+//! All of them speak the same protocol, the one of OpenAI's chat
 //! completions, streamed as server-sent events:
 //! - Gemini: ai.google.dev/gemini-api/docs/openai
 //! - Groq: console.groq.com/docs/openai
@@ -39,11 +44,14 @@ enum Provider {
     Groq,
     OpenRouter,
     Cloudflare,
+    /// Any other server that speaks the protocol, at an address of the user's:
+    /// Mistral, OpenAI, or Ollama and LM Studio on this computer.
+    Custom,
 }
 
 impl Provider {
     fn parse(id: &str) -> Result<Self, String> {
-        [Self::Gemini, Self::Groq, Self::OpenRouter, Self::Cloudflare]
+        [Self::Gemini, Self::Groq, Self::OpenRouter, Self::Cloudflare, Self::Custom]
             .into_iter()
             .find(|provider| provider.id() == id)
             .ok_or_else(|| "Choose an AI provider in Settings first.".to_string())
@@ -55,37 +63,8 @@ impl Provider {
             Self::Groq => "groq",
             Self::OpenRouter => "openrouter",
             Self::Cloudflare => "cloudflare",
+            Self::Custom => "custom",
         }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Gemini => "Google Gemini",
-            Self::Groq => "Groq",
-            Self::OpenRouter => "OpenRouter",
-            Self::Cloudflare => "Cloudflare Workers AI",
-        }
-    }
-
-    /// Where the provider's API is. Cloudflare's address has the account in
-    /// it, so what is not an account ID never gets into an address.
-    fn base(self, account: &str) -> Result<String, String> {
-        let account = account.trim();
-        if self == Self::Cloudflare && !(account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit())) {
-            return Err("Enter your Cloudflare account ID in Settings: 32 letters and digits.".into());
-        }
-        // A stand-in for the four, for trying the chat without a key. No
-        // release is built with this feature.
-        #[cfg(feature = "ai-test-server")]
-        if let Ok(server) = std::env::var("NOTERIV_AI_TEST_SERVER") {
-            return Ok(format!("{server}/{}", self.id()));
-        }
-        Ok(match self {
-            Self::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai".into(),
-            Self::Groq => "https://api.groq.com/openai/v1".into(),
-            Self::OpenRouter => "https://openrouter.ai/api/v1".into(),
-            Self::Cloudflare => format!("https://api.cloudflare.com/client/v4/accounts/{account}/ai"),
-        })
     }
 
     fn chat_address(self, base: &str) -> String {
@@ -103,6 +82,126 @@ impl Provider {
     }
 }
 
+/// A provider, and where it is.
+#[derive(Debug, Clone)]
+struct Target {
+    provider: Provider,
+    /// Its name in messages. A server of the user's own is called by its address.
+    name: String,
+    /// Where its API is, without a `/` at the end.
+    base: String,
+    /// What its key is kept under. For a server of the user's own that is the
+    /// server too (`custom:https://api.mistral.ai`), so that a key is only
+    /// ever found for the server it was saved for.
+    entry: String,
+    /// It runs on this computer. Only then may a request go unencrypted.
+    own_computer: bool,
+}
+
+impl Target {
+    /// `account` is the Cloudflare account, or the address of a server of the
+    /// user's own. The others need none.
+    fn of(provider: &str, account: &str) -> Result<Self, String> {
+        let provider = Provider::parse(provider)?;
+        if provider == Provider::Custom {
+            return Self::custom(account);
+        }
+        let name = match provider {
+            Provider::Gemini => "Google Gemini",
+            Provider::Groq => "Groq",
+            Provider::OpenRouter => "OpenRouter",
+            _ => "Cloudflare Workers AI",
+        };
+        Ok(Self {
+            provider,
+            name: name.into(),
+            base: Self::written_base(provider, account)?,
+            entry: provider.id().into(),
+            own_computer: false,
+        })
+    }
+
+    /// The same, to look after a key. Cloudflare's may be entered before the account.
+    fn for_key(provider: &str, account: &str) -> Result<Self, String> {
+        match provider {
+            "cloudflare" => Self::of(provider, "00000000000000000000000000000000"),
+            _ => Self::of(provider, account),
+        }
+    }
+
+    fn custom(address: &str) -> Result<Self, String> {
+        let address = address.trim();
+        if address.is_empty() {
+            return Err("Enter your server's address in Settings first.".into());
+        }
+        const NOT_AN_ADDRESS: &str = "That is not an address. It looks like https://api.example.com/v1.";
+        let whole = if address.contains("://") { address.to_string() } else { format!("https://{address}") };
+        let mut url = url::Url::parse(&whole).map_err(|_| NOT_AN_ADDRESS)?;
+        let own_computer = match url.host() {
+            // Only this name. Others that end in it may be looked up outside.
+            Some(url::Host::Domain(name)) => name == "localhost",
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            None => return Err(NOT_AN_ADDRESS.into()),
+        };
+        if own_computer && !address.contains("://") {
+            url = url::Url::parse(&format!("http://{address}")).map_err(|_| NOT_AN_ADDRESS)?;
+        }
+        match url.scheme() {
+            "https" => {}
+            "http" if own_computer => {}
+            "http" => return Err("An address outside this computer has to begin with https://, so that nobody on the way can read your notes and your key.".into()),
+            _ => return Err(NOT_AN_ADDRESS.into()),
+        }
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err("Leave the name and password out of the address. The key goes into its own field.".into());
+        }
+        if url.query().is_some() || url.fragment().is_some() {
+            return Err("Leave out what follows the ? or the # in the address.".into());
+        }
+        // The address of one request is often what a provider's page shows.
+        let path = url.path().trim_end_matches('/');
+        let path = path.strip_suffix("/chat/completions").or_else(|| path.strip_suffix("/models")).unwrap_or(path);
+        let server = url.origin().ascii_serialization();
+        Ok(Self {
+            provider: Provider::Custom,
+            name: server.split("://").nth(1).unwrap_or(&server).to_string(),
+            base: format!("{server}{}", path.trim_end_matches('/')),
+            entry: format!("custom:{server}"),
+            own_computer,
+        })
+    }
+
+    fn chat_address(&self) -> String {
+        self.provider.chat_address(&self.base)
+    }
+
+    fn models_address(&self) -> String {
+        self.provider.models_address(&self.base)
+    }
+
+    /// Where a provider's API is. Cloudflare's address has the account in
+    /// it, so what is not an account ID never gets into an address.
+    fn written_base(provider: Provider, account: &str) -> Result<String, String> {
+        let account = account.trim();
+        if provider == Provider::Cloudflare && !(account.len() == 32 && account.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err("Enter your Cloudflare account ID in Settings: 32 letters and digits.".into());
+        }
+        // A stand-in for the four, for trying the chat without a key. No
+        // release is built with this feature.
+        #[cfg(feature = "ai-test-server")]
+        if let Ok(server) = std::env::var("NOTERIV_AI_TEST_SERVER") {
+            return Ok(format!("{server}/{}", provider.id()));
+        }
+        Ok(match provider {
+            Provider::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai".into(),
+            Provider::Groq => "https://api.groq.com/openai/v1".into(),
+            Provider::OpenRouter => "https://openrouter.ai/api/v1".into(),
+            _ => format!("https://api.cloudflare.com/client/v4/accounts/{account}/ai"),
+        })
+    }
+}
+
 // ============================================================
 // Keys
 // ============================================================
@@ -113,34 +212,35 @@ struct Key {
     saved: bool,
 }
 
-/// The keys used since the app was started.
-fn keys() -> &'static Mutex<HashMap<Provider, Key>> {
-    static KEYS: OnceLock<Mutex<HashMap<Provider, Key>>> = OnceLock::new();
+/// The keys used since the app was started, by `Target::entry`.
+fn keys() -> &'static Mutex<HashMap<String, Key>> {
+    static KEYS: OnceLock<Mutex<HashMap<String, Key>>> = OnceLock::new();
     KEYS.get_or_init(Default::default)
 }
 
-fn entry(provider: Provider) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new("com.noteriv.AI", provider.id())
+fn entry(name: &str) -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new("com.noteriv.AI", name)
 }
 
 /// Where a provider's key is: "saved", "session" (in memory until the app is
 /// closed), "none", or "locked" when the credential store does not answer.
 #[tauri::command]
-pub async fn ai_key_state(provider: String) -> Result<&'static str, String> {
-    let provider = Provider::parse(&provider)?;
-    Ok(load_key(provider).await.unwrap_or("locked"))
+pub async fn ai_key_state(provider: String, account: String) -> Result<&'static str, String> {
+    let target = Target::for_key(&provider, &account)?;
+    Ok(load_key(&target).await.unwrap_or("locked"))
 }
 
 /// Brings a provider's key into memory, if there is one.
-async fn load_key(provider: Provider) -> Result<&'static str, ()> {
+async fn load_key(target: &Target) -> Result<&'static str, ()> {
     let mut keys = keys().lock().await;
-    if let Some(key) = keys.get(&provider) {
+    if let Some(key) = keys.get(&target.entry) {
         return Ok(if key.saved { "saved" } else { "session" });
     }
-    let stored = tokio::task::spawn_blocking(move || entry(provider)?.get_password()).await.map_err(|_| ())?;
+    let name = target.entry.clone();
+    let stored = tokio::task::spawn_blocking(move || entry(&name)?.get_password()).await.map_err(|_| ())?;
     match stored {
         Ok(secret) => {
-            keys.insert(provider, Key { secret: Zeroizing::new(secret), saved: true });
+            keys.insert(target.entry.clone(), Key { secret: Zeroizing::new(secret), saved: true });
             Ok("saved")
         }
         Err(keyring::Error::NoEntry) => Ok("none"),
@@ -148,46 +248,49 @@ async fn load_key(provider: Provider) -> Result<&'static str, ()> {
     }
 }
 
-async fn key(provider: Provider) -> Result<Zeroizing<String>, String> {
-    if load_key(provider).await.is_err() {
+/// The key to send to a provider. It is empty for a server of the user's own
+/// without one: those on this computer mostly ask for none.
+async fn key(target: &Target) -> Result<Zeroizing<String>, String> {
+    let custom = target.provider == Provider::Custom;
+    // Without a password store there may still be a server that needs no key.
+    if load_key(target).await.is_err() && !(custom && target.own_computer) {
         return Err(format!(
             "The key for {} could not be read. Unlock your system's password store, or enter the key again in Settings.",
-            provider.name()
+            target.name
         ));
     }
-    keys()
-        .lock()
-        .await
-        .get(&provider)
-        .map(|key| key.secret.clone())
-        .ok_or_else(|| format!("Add your {} key in Settings first.", provider.name()))
+    match keys().lock().await.get(&target.entry) {
+        Some(key) => Ok(key.secret.clone()),
+        None if custom => Ok(Zeroizing::default()),
+        None => Err(format!("Add your {} key in Settings first.", target.name)),
+    }
 }
 
 /// Keep a key. "session" is returned when the system has no credential store
 /// to keep it in: it then works until the app is closed.
 #[tauri::command]
-pub async fn ai_save_key(provider: String, key: String) -> Result<&'static str, String> {
-    let provider = Provider::parse(&provider)?;
+pub async fn ai_save_key(provider: String, account: String, key: String) -> Result<&'static str, String> {
+    let target = Target::for_key(&provider, &account)?;
     let secret = Zeroizing::new(key.trim().to_string());
     // It goes into a header, which holds no spaces, line breaks or letters outside ASCII.
     if secret.is_empty() || secret.len() > 1024 || !secret.bytes().all(|b| b.is_ascii_graphic()) {
         return Err("That does not look like a key. Copy it again from the provider's page.".into());
     }
     let mut keys = keys().lock().await;
-    let to_store = secret.clone();
-    let saved = tokio::task::spawn_blocking(move || entry(provider)?.set_password(&to_store))
+    let (name, to_store) = (target.entry.clone(), secret.clone());
+    let saved = tokio::task::spawn_blocking(move || entry(&name)?.set_password(&to_store))
         .await
         .is_ok_and(|stored| stored.is_ok());
-    keys.insert(provider, Key { secret, saved });
+    keys.insert(target.entry, Key { secret, saved });
     Ok(if saved { "saved" } else { "session" })
 }
 
 #[tauri::command]
-pub async fn ai_forget_key(provider: String) -> Result<(), String> {
-    let provider = Provider::parse(&provider)?;
+pub async fn ai_forget_key(provider: String, account: String) -> Result<(), String> {
+    let target = Target::for_key(&provider, &account)?;
     let mut keys = keys().lock().await;
-    let was_saved = keys.remove(&provider).map_or(true, |key| key.saved);
-    let removed = tokio::task::spawn_blocking(move || entry(provider)?.delete_credential()).await;
+    let was_saved = keys.remove(&target.entry).map_or(true, |key| key.saved);
+    let removed = tokio::task::spawn_blocking(move || entry(&target.entry)?.delete_credential()).await;
     match removed {
         Ok(Ok(()) | Err(keyring::Error::NoEntry)) => Ok(()),
         _ if !was_saved => Ok(()),
@@ -199,10 +302,15 @@ pub async fn ai_forget_key(provider: String) -> Result<(), String> {
 // Requests
 // ============================================================
 
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+fn client(target: &Target) -> Result<reqwest::Client, String> {
+    let mut client = reqwest::Client::builder();
+    if target.own_computer {
+        // What is not encrypted stays on this computer, whatever proxy is set.
+        client = client.no_proxy();
+    }
+    client
         .user_agent(concat!("Noteriv/", env!("CARGO_PKG_VERSION")))
-        .https_only(!cfg!(feature = "ai-test-server"))
+        .https_only(!target.own_computer && !cfg!(feature = "ai-test-server"))
         // The key goes to the address it is for and is not carried on to another.
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
@@ -212,20 +320,27 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|_| "The connection could not be set up.".to_string())
 }
 
-fn authorization(key: &str) -> Result<reqwest::header::HeaderValue, String> {
+/// A request with the key, or without one where there is none.
+fn with_key(request: reqwest::RequestBuilder, key: &str) -> Result<reqwest::RequestBuilder, String> {
+    if key.is_empty() {
+        return Ok(request);
+    }
     let mut value = reqwest::header::HeaderValue::from_str(&format!("Bearer {key}"))
         .map_err(|_| "The key has a character in it that cannot be sent.".to_string())?;
     value.set_sensitive(true);
-    Ok(value)
+    Ok(request.header(reqwest::header::AUTHORIZATION, value))
 }
 
 /// What to say when the provider was not reached. The error's own text names
 /// the address, which has the account in it for Cloudflare.
-fn unreachable(provider: Provider, error: &reqwest::Error) -> String {
+fn unreachable(target: &Target, error: &reqwest::Error) -> String {
+    let name = &target.name;
     if error.is_timeout() {
-        format!("{} did not answer in time. Try again.", provider.name())
+        format!("{name} did not answer in time. Try again.")
+    } else if target.own_computer {
+        format!("Nothing answers at {name}. Is the server on this computer running?")
     } else {
-        format!("{} could not be reached. Check your connection.", provider.name())
+        format!("{name} could not be reached. Check your connection.")
     }
 }
 
@@ -249,9 +364,12 @@ fn shown(message: &str, key: &str) -> String {
     format!("{}…", line.chars().take(300).collect::<String>())
 }
 
-fn refused(provider: Provider, status: u16, body: &str, key: &str) -> String {
-    let name = provider.name();
+fn refused(target: &Target, status: u16, body: &str, key: &str) -> String {
+    let name = &target.name;
+    let custom = target.provider == Provider::Custom;
     let lead = match status {
+        401 | 403 if key.is_empty() => format!("{name} asks for a key. Add it in Settings."),
+        404 if custom => format!("{name} does not know this model or this address. Check both in Settings. Most addresses end in /v1."),
         401 | 403 => format!("{name} did not accept the request. Check your key in Settings."),
         402 => format!("{name} asks for payment before it goes on."),
         404 => format!("{name} does not know this model, or not for your account."),
@@ -288,8 +406,19 @@ pub struct Model {
 
 /// Kinds of model that hold no conversation, by a word in their name. The
 /// lists have no field for it that all four share.
-const NOT_FOR_CHAT: [&str; 9] =
-    ["embed", "whisper", "-tts", "imagen", "veo-", "aqa", "rerank", "lyria", "-image"];
+const NOT_FOR_CHAT: [&str; 17] = [
+    "embed", "whisper", "-tts", "tts-1", "imagen", "veo-", "aqa", "rerank", "lyria", "-image", "dall-e", "sora-",
+    "moderation", "-transcribe", "-realtime", "babbage", "davinci",
+];
+
+/// Whether a model writes text, where the list says what it makes (OpenRouter
+/// and those that follow it).
+fn writes_text(model: &Value) -> bool {
+    match model["architecture"]["output_modalities"].as_array() {
+        Some(kinds) => kinds.is_empty() || kinds.iter().any(|kind| kind == "text"),
+        None => true,
+    }
+}
 
 /// The models in a provider's list, in alphabetical order.
 fn models_in(body: &Value) -> Vec<Model> {
@@ -302,6 +431,7 @@ fn models_in(body: &Value) -> Vec<Model> {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|model| writes_text(model))
         .filter_map(|model| {
             // Gemini lists "models/gemini-…" and takes "gemini-…".
             let id = model.get(field)?.as_str()?.trim_start_matches("models/").to_string();
@@ -323,22 +453,28 @@ fn models_in(body: &Value) -> Vec<Model> {
 
 #[tauri::command]
 pub async fn ai_models(provider: String, account: String) -> Result<Vec<Model>, String> {
-    let provider = Provider::parse(&provider)?;
-    let base = provider.base(&account)?;
-    let key = key(provider).await?;
-    let response = client()?
-        .get(provider.models_address(&base))
-        .header(reqwest::header::AUTHORIZATION, authorization(&key)?)
+    let target = Target::of(&provider, &account)?;
+    let key = key(&target).await?;
+    models_of(&target, &key).await
+}
+
+async fn models_of(target: &Target, key: &str) -> Result<Vec<Model>, String> {
+    let response = with_key(client(target)?.get(target.models_address()), key)?
         .send()
         .await
-        .map_err(|e| unreachable(provider, &e))?;
+        .map_err(|e| unreachable(target, &e))?;
     let status = response.status();
-    let body = body_of(response).await.map_err(|e| unreachable(provider, &e))?;
-    if !status.is_success() {
-        return Err(refused(provider, status.as_u16(), &body, &key));
+    let body = body_of(response).await.map_err(|e| unreachable(target, &e))?;
+    if target.provider == Provider::Custom && status == reqwest::StatusCode::NOT_FOUND {
+        return Err(format!(
+            "{} has no list of models at this address. Most addresses end in /v1. If yours is right, type the model's name.",
+            target.name
+        ));
     }
-    let body = serde_json::from_str(&body)
-        .map_err(|_| format!("{} sent a list that could not be read.", provider.name()))?;
+    if !status.is_success() {
+        return Err(refused(target, status.as_u16(), &body, key));
+    }
+    let body = serde_json::from_str(&body).map_err(|_| format!("{} sent a list that could not be read.", target.name))?;
     Ok(models_in(&body))
 }
 
@@ -457,15 +593,14 @@ pub fn ai_stop(id: String) {
 
 #[tauri::command]
 pub async fn ai_chat(window: tauri::Window, question: Question) -> Result<Answer, String> {
-    let provider = Provider::parse(&question.provider)?;
-    let base = provider.base(&question.account)?;
+    let target = Target::of(&question.provider, &question.account)?;
     if question.model.trim().is_empty() {
         return Err("Choose a model in Settings first.".into());
     }
     if question.messages.iter().any(|m| !matches!(m.role.as_str(), "system" | "user" | "assistant")) {
         return Err("The question could not be sent.".into());
     }
-    let key = key(provider).await?;
+    let key = key(&target).await?;
     let stop = Arc::new(Notify::new());
     if let Ok(mut running) = running().lock() {
         running.insert(question.id.clone(), stop.clone());
@@ -473,7 +608,7 @@ pub async fn ai_chat(window: tauri::Window, question: Question) -> Result<Answer
     let show = |text: &str| {
         let _ = window.emit_to(window.label(), TEXT_EVENT, json!({ "id": question.id, "text": text }));
     };
-    let answer = ask(provider, &provider.chat_address(&base), &key, &question, &stop, &show).await;
+    let answer = ask(&target, &key, &question, &stop, &show).await;
     if let Ok(mut running) = running().lock() {
         running.remove(&question.id);
     }
@@ -494,21 +629,18 @@ fn body_for(provider: Provider, question: &Question) -> Value {
 }
 
 async fn ask(
-    provider: Provider,
-    address: &str,
+    target: &Target,
     key: &str,
     question: &Question,
     stop: &Notify,
     show: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<Answer, String> {
-    let request = client()?
-        .post(address)
-        .header(reqwest::header::AUTHORIZATION, authorization(key)?)
-        .json(&body_for(provider, question))
+    let request = with_key(client(target)?.post(target.chat_address()), key)?
+        .json(&body_for(target.provider, question))
         .send();
     let mut answer = Answer::default();
     let mut response = tokio::select! {
-        response = request => response.map_err(|e| unreachable(provider, &e))?,
+        response = request => response.map_err(|e| unreachable(target, &e))?,
         _ = stop.notified() => {
             answer.stopped = true;
             return Ok(answer);
@@ -517,7 +649,7 @@ async fn ask(
     let status = response.status();
     if !status.is_success() {
         let body = body_of(response).await.unwrap_or_default();
-        return Err(refused(provider, status.as_u16(), &body, key));
+        return Err(refused(target, status.as_u16(), &body, key));
     }
 
     // A model that cannot stream answers in one piece instead.
@@ -552,7 +684,7 @@ async fn ask(
                 }
             }
             Err(e) => {
-                answer.error = Some(unreachable(provider, &e));
+                answer.error = Some(unreachable(target, &e));
                 break;
             }
         };
@@ -566,7 +698,7 @@ async fn ask(
                     }
                     Piece::CutOff => answer.cut_off = true,
                     Piece::Failed(message) => {
-                        answer.error = Some(format!("{}: {}", provider.name(), shown(&message, key)));
+                        answer.error = Some(format!("{}: {}", target.name, shown(&message, key)));
                         ended = true;
                     }
                 }
@@ -583,7 +715,7 @@ async fn ask(
         error => answer.error = error,
     }
     if answer.text.trim().is_empty() {
-        return Err(format!("{} sent an empty answer. Try again, or pick another model.", provider.name()));
+        return Err(format!("{} sent an empty answer. Try again, or pick another model.", target.name));
     }
     Ok(answer)
 }
@@ -599,9 +731,10 @@ mod tests {
     fn each_provider_has_one_address_and_cloudflares_takes_only_an_account_id() {
         let account = "023e105f4ecef8ad9ca31a8372d0c353";
         for id in ["gemini", "groq", "openrouter", "cloudflare"] {
-            let provider = Provider::parse(id).unwrap();
-            let base = provider.base(account).unwrap();
-            for address in [provider.chat_address(&base), provider.models_address(&base)] {
+            let target = Target::of(id, account).unwrap();
+            assert_eq!(target.entry, id);
+            assert!(!target.own_computer);
+            for address in [target.chat_address(), target.models_address()] {
                 let url = url::Url::parse(&address).unwrap();
                 assert_eq!(url.scheme(), "https");
                 let host = url.host_str().unwrap();
@@ -612,10 +745,115 @@ mod tests {
             }
         }
         for bad in ["", "abc", "../../zones/023e105f4ecef8ad9ca31a8372", "023e105f4ecef8ad9ca31a8372d0c35/", "g23e105f4ecef8ad9ca31a8372d0c353"] {
-            assert!(Provider::Cloudflare.base(bad).is_err(), "{bad}");
-            assert!(Provider::Groq.base(bad).is_ok());
+            assert!(Target::of("cloudflare", bad).is_err(), "{bad}");
+            assert!(Target::of("groq", bad).is_ok());
+            // Its key can be entered before the account is.
+            assert_eq!(Target::for_key("cloudflare", bad).unwrap().entry, "cloudflare");
         }
-        assert!(Provider::parse("https://example.com").is_err());
+        assert!(Target::of("https://example.com", "").is_err());
+    }
+
+    #[test]
+    fn an_address_of_the_users_own_is_read_the_way_it_is_written() {
+        for (typed, base, name) in [
+            ("https://api.mistral.ai/v1", "https://api.mistral.ai/v1", "api.mistral.ai"),
+            (" https://api.mistral.ai/v1/ ", "https://api.mistral.ai/v1", "api.mistral.ai"),
+            ("api.openai.com/v1", "https://api.openai.com/v1", "api.openai.com"),
+            ("https://ai.example.com:8443/openai/v1/chat/completions", "https://ai.example.com:8443/openai/v1", "ai.example.com:8443"),
+            ("https://ai.example.com/v1/models/", "https://ai.example.com/v1", "ai.example.com"),
+            ("http://localhost:11434/v1", "http://localhost:11434/v1", "localhost:11434"),
+            ("localhost:1234/v1", "http://localhost:1234/v1", "localhost:1234"),
+            ("127.0.0.1:8080", "http://127.0.0.1:8080", "127.0.0.1:8080"),
+            ("http://[::1]:8080/v1", "http://[::1]:8080/v1", "[::1]:8080"),
+        ] {
+            let target = Target::of("custom", typed).unwrap_or_else(|e| panic!("{typed}: {e}"));
+            assert_eq!((target.base.as_str(), target.name.as_str()), (base, name), "{typed}");
+            assert_eq!(target.own_computer, base.starts_with("http://"), "{typed}");
+            assert_eq!(target.chat_address(), format!("{base}/chat/completions"));
+            assert_eq!(target.models_address(), format!("{base}/models"));
+        }
+        for bad in [
+            "", "  ", "https://", "not an address", "ftp://localhost/v1", "file:///etc/passwd",
+            // Unencrypted, and not on this computer.
+            "http://api.mistral.ai/v1", "http://192.168.1.20:11434/v1", "http://localhost.example.com/v1", "http://ai.localhost/v1",
+            "http://127.0.0.1.example.com/v1", "http://0.0.0.0:11434/v1",
+            "https://me:secret@example.com/v1", "http://localhost@example.com/v1", "https://example.com/v1?key=1", "https://example.com/#v1",
+        ] {
+            let error = Target::of("custom", bad).expect_err(bad);
+            assert!(!error.contains("secret"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_key_belongs_to_the_server_it_was_saved_for() {
+        let entry = |address: &str| Target::for_key("custom", address).unwrap().entry;
+        assert_eq!(entry("https://api.mistral.ai/v1"), "custom:https://api.mistral.ai");
+        // The same server: another path, its usual port written out, capitals.
+        for same in ["https://api.mistral.ai", "https://API.mistral.ai:443/v2/", "api.mistral.ai/v1/models"] {
+            assert_eq!(entry(same), "custom:https://api.mistral.ai", "{same}");
+        }
+        for other in ["https://api.mistral.ai.example.com/v1", "https://api.mistral.ai:8443/v1", "https://mistral.ai/v1", "http://localhost/v1"] {
+            assert_ne!(entry(other), "custom:https://api.mistral.ai", "{other}");
+        }
+        assert_ne!(entry("http://localhost:1234"), entry("https://localhost:1234"));
+        assert_ne!(entry("https://api.groq.com/openai/v1"), "groq");
+    }
+
+    /// The keys stay in the test, and out of the password store of whoever runs it.
+    fn no_password_store() {
+        keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
+    }
+
+    #[tokio::test]
+    async fn a_server_of_the_users_own_gets_its_key_and_no_other_servers() {
+        no_password_store();
+        let ok = |body: &str| format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}");
+        let answer = r#"{"choices":[{"message":{"content":"Hello"}}]}"#;
+        let question = |address: &str| Question {
+            id: "1".into(),
+            provider: "custom".into(),
+            account: address.into(),
+            model: "a-model".into(),
+            messages: vec![Message { role: "user".into(), content: "Hi".into() }],
+        };
+        let (first, first_asked) = server(ok(answer), false);
+        let (second, second_asked) = server(ok(answer), false);
+        assert_eq!(ai_key_state("custom".into(), first.clone()).await.unwrap(), "none");
+        ai_save_key("custom".into(), first.clone(), KEY.into()).await.unwrap();
+        ai_save_key("groq".into(), String::new(), "gsk-another-key".into()).await.unwrap();
+        assert_ne!(ai_key_state("custom".into(), first.clone()).await.unwrap(), "none");
+        assert_eq!(ai_key_state("custom".into(), second.clone()).await.unwrap(), "none");
+
+        for address in [&first, &second] {
+            let target = Target::of("custom", address).unwrap();
+            let key = key(&target).await.unwrap();
+            let answer = ask(&target, &key, &question(address), &Notify::new(), &|_| {}).await.unwrap();
+            assert_eq!(answer.text, "Hello");
+        }
+        let first_asked = first_asked.join().unwrap().to_ascii_lowercase();
+        assert!(first_asked.contains(&format!("authorization: bearer {KEY}")), "{first_asked}");
+        assert!(first_asked.starts_with("post /chat/completions "));
+        let second_asked = second_asked.join().unwrap().to_ascii_lowercase();
+        assert!(!second_asked.contains("authorization") && !second_asked.contains(KEY), "{second_asked}");
+
+        ai_forget_key("custom".into(), first.clone()).await.unwrap();
+        assert!(key(&Target::of("custom", &first).unwrap()).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_server_of_the_users_own_lists_its_models_or_says_what_is_wrong() {
+        let list = |status: &str, body: &str| {
+            let (address, _) = server(format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n{body}"), false);
+            async move { models_of(&Target::of("custom", &address).unwrap(), "").await }
+        };
+        let models = list("200 OK", r#"{"object":"list","data":[{"id":"qwen3:8b"},{"id":"nomic-embed-text"}]}"#).await.unwrap();
+        assert_eq!(models, [Model { id: "qwen3:8b".into(), name: None }]);
+        assert!(list("404 Not Found", "404 page not found").await.unwrap_err().contains("end in /v1"));
+        assert!(list("401 Unauthorized", "").await.unwrap_err().ends_with("asks for a key. Add it in Settings."));
+        // Nobody listens there.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let error = models_of(&Target::of("custom", &free.to_string()).unwrap(), "").await.unwrap_err();
+        assert!(error.starts_with(&format!("Nothing answers at {free}.")), "{error}");
     }
 
     #[test]
@@ -649,6 +887,10 @@ mod tests {
 
     #[test]
     fn a_refusal_gives_the_providers_reason_and_never_the_key() {
+        let account = "023e105f4ecef8ad9ca31a8372d0c353";
+        let refused = |provider: Provider, status, body: &str, key: &str| {
+            super::refused(&Target::of(provider.id(), account).unwrap(), status, body, key)
+        };
         let gemini = r#"[{"error":{"code":400,"message":"API key not valid.\nPlease pass a valid API key.","status":"INVALID_ARGUMENT"}}]"#;
         assert_eq!(
             refused(Provider::Gemini, 400, gemini, KEY),
@@ -678,6 +920,12 @@ mod tests {
         assert_eq!(named[0], Model { id: "a/a".into(), name: None });
         assert_eq!(named[1], Model { id: "z/b:free".into(), name: Some("Z: B (free)".into()) });
         assert!(ids(json!({"oops": 1})).is_empty());
+        // Where the list says what a model makes, one that makes no text is left out.
+        let makes = |id: &str, kinds: Value| json!({"id": id, "architecture": {"output_modalities": kinds}});
+        assert_eq!(
+            ids(json!({"data": [makes("a", json!(["text"])), makes("b", json!(["image"])), makes("c", json!(["image", "text"])), makes("d", json!([])), {"id": "e"}]})),
+            ["a", "c", "d", "e"]
+        );
     }
 
     #[test]
@@ -694,13 +942,16 @@ mod tests {
         assert_eq!(body_for(Provider::Groq, &question("groq")), plain);
         assert_eq!(body_for(Provider::OpenRouter, &question("openrouter")), plain);
         assert_eq!(body_for(Provider::Cloudflare, &question("cloudflare"))["max_tokens"], 2048);
+        // Some servers refuse a request with anything in it they do not know.
+        let custom = body_for(Provider::Custom, &question("custom"));
+        assert_eq!(custom, json!({"model": "m", "messages": [{"role": "user", "content": "Hi"}], "stream": true}));
     }
 
     /// A server that answers one request with `answer`, sent in small pieces,
     /// and hands back what it was asked.
     fn server(answer: String, hold: bool) -> (String, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}/chat/completions", listener.local_addr().unwrap());
+        let address = format!("http://{}", listener.local_addr().unwrap());
         let thread = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().unwrap();
             let mut asked = Vec::new();
@@ -733,7 +984,7 @@ mod tests {
         (address, thread)
     }
 
-    /// `ask`, without the rule that the address must be https.
+    /// `ask`, of a provider that is not on this computer, at a test's address.
     async fn ask_plain(address: &str, stop: &Notify, seen: &std::sync::Mutex<String>) -> Result<Answer, String> {
         let question = Question {
             id: "1".into(),
@@ -742,7 +993,8 @@ mod tests {
             model: " a-model ".into(),
             messages: vec![Message { role: "user".into(), content: "Hi \"you\"".into() }],
         };
-        ask(Provider::Groq, address, KEY, &question, stop, &|text| {
+        let target = Target { base: address.into(), ..Target::of("groq", "").unwrap() };
+        ask(&target, KEY, &question, stop, &|text| {
             seen.lock().unwrap().push_str(text);
             if text == "STOP" {
                 stop.notify_one();

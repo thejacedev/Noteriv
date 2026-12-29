@@ -91,6 +91,15 @@ describe("matchesHotkey", () => {
     expect(matchesHotkey(press("a", { ctrl: true, code: "KeyQ" }), "Ctrl+Q")).toBe(false);
   });
 
+  it("matches Ctrl+Shift+\\, whose key types a bar with Shift", () => {
+    expect(matchesHotkey(press("|", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+Shift+\\")).toBe(true);
+    expect(matchesHotkey(press("\\", { ctrl: true, code: "Backslash" }), "Ctrl+\\")).toBe(true);
+    expect(matchesHotkey(press("|", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+\\")).toBe(false);
+    // German: that key types "#", and AltGr with the one beside Y types the bar.
+    expect(matchesHotkey(press("'", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+Shift+\\")).toBe(false);
+    expect(matchesHotkey(press("|", { ctrl: true, alt: true, code: "IntlBackslash" }), "Ctrl+\\")).toBe(false);
+  });
+
   it("does not take Shift+1 for 1", () => {
     expect(matchesHotkey(press("!", { ctrl: true, shift: true, code: "Digit1" }), "Ctrl+1")).toBe(false);
   });
