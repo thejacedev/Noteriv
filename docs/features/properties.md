@@ -184,7 +184,7 @@ The types you choose are kept per vault, in the file `.noteriv/types.json` insid
 
 The file only holds names you have chosen a type for. The type names are `text`, `list`, `number`, `checkbox`, `date` and `datetime`. Upper and lower case count in a property name here: `Status` and `status` each have their own type.
 
-If you sync the vault to a folder or over WebDAV, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
+If you sync the vault to a folder, over WebDAV or to S3 storage, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
 
 ## The YAML Block in the Note
 

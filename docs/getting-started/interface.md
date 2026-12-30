@@ -102,6 +102,7 @@ To the right of the tabs, these buttons let you switch the editor view mode:
 - **Source** -- Raw markdown with syntax highlighting.
 - **View** -- Read-only rendered output.
 - **Split** -- The note's text on the left and the finished note on the right (since 4.10.0). See [Split View](../editor/split-view.md).
+- **Mindmap** -- The note's headings as a map (since 4.11.0). See [Mindmap View](../editor/mindmap-view.md).
 
 An HTML file has only View and Source. See [HTML Files](../views/html-files.md).
 

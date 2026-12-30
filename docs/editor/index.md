@@ -37,6 +37,12 @@ The Split view shows the note's text on the left and the finished note on the ri
 
 See [Split View](./split-view.md) for details.
 
+### Mindmap View
+
+The Mindmap view draws the note's headings as a map (since 4.11.0). Click a heading to read the text under it in a pop-up.
+
+See [Mindmap View](./mindmap-view.md) for details.
+
 ## Switching Modes
 
 There are several ways to change the active view mode:

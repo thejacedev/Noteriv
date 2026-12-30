@@ -26,7 +26,7 @@
 </h3>
 
 <p>
-  The open-source markdown editor with a graph view, plugin API, themes, Git/WebDAV sync
+  The open-source markdown editor with a graph view, plugin API, themes, Git/WebDAV/S3 sync
   and an MCP server for your AI, built on <b>Tauri 2</b>. About 15 MB, on Linux, macOS and Windows.
 </p>
 
@@ -54,7 +54,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
     <td width="25%" valign="top">
       <h3>🔒</h3>
       <b>Your data stays yours</b><br />
-      <sub>Notes live on your device. Sync with Git, WebDAV or a cloud folder if you want, or don't.</sub>
+      <sub>Notes live on your device. Sync with Git, WebDAV, S3 storage or a cloud folder if you want, or don't.</sub>
     </td>
     <td width="25%" valign="top">
       <h3>💻</h3>
@@ -166,7 +166,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🔄 Sync</b>: GitHub, WebDAV, cloud folders, with a live vault watcher</summary>
+<summary><b>🔄 Sync</b>: GitHub, WebDAV, S3, cloud folders, with a live vault watcher</summary>
 <br />
 
 - **GitHub sync**: push and pull notes to and from any GitHub repository
@@ -174,6 +174,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Pull on open**: fetch the latest changes when a vault opens
 - **Folder sync**: Google Drive, Dropbox, OneDrive, iCloud (desktop)
 - **WebDAV sync**: Nextcloud, ownCloud or any WebDAV server (desktop, and the mobile app since 1.2.0)
+- **S3 sync**: a bucket in Cloudflare R2, Backblaze B2, Amazon S3 or a server of your own ([docs](docs/sync/s3-sync.md), desktop)
 - **Vault file watcher**: picks up outside changes (the MCP server, git pulls, other editors). The sidebar refreshes on its own, open files without unsaved changes reload instantly, and open files with unsaved changes are saved first
 
 </details>
@@ -545,7 +546,7 @@ desktop/
 │   │   ├── watcher.rs       Vault file watcher (debounced)
 │   │   ├── menu.rs          Hidden menu for keyboard accelerators
 │   │   ├── commands_git.rs  Git operations via std::process::Command
-│   │   ├── commands_sync.rs Folder + WebDAV sync providers
+│   │   ├── commands_sync.rs Folder, WebDAV + S3 sync providers
 │   │   └── commands_*.rs    Other IPC commands
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
@@ -607,7 +608,7 @@ desktop/
 │   │   ├── canvas-utils.ts      Canvas data model
 │   │   ├── slide-utils.ts       Presentation parser
 │   │   ├── pdf-export.ts        PDF export
-│   │   ├── sync-providers.ts    Folder + WebDAV config
+│   │   ├── sync-providers.ts    Folder, WebDAV + S3 config
 │   │   ├── vim-mode.ts          Vim keybindings
 │   │   ├── drawing-utils.ts     Drawing file create/parse/serialize/export
 │   │   ├── calendar-utils.ts    Calendar grid, daily note mapping, task extraction

@@ -164,7 +164,7 @@ Added in 4.1.0. A deleted file keeps its own name in `.trash/`; a second file of
 - **Folders** go to `.trash/` whole, with everything in them, and are one item in the Trash. **Restore** puts the folder back with all it held; **Delete Forever** and **Empty Trash** delete it with all it holds. A second folder of the same name becomes `Projects 1`. Folders Obsidian put in `.trash/` are listed too. Folders go to the Trash since 4.2.0.
 - **Restore** never replaces a note or a folder: if one of that name is there again, the restored one gets a number.
 - **Git sync:** a vault set up by Noteriv has `.trash/` in its `.gitignore`, so deleted notes do not travel to your other devices through Git. `.noteriv/trash-info/` is never committed. Notes deleted before 4.1.0 were committed with `.noteriv/trash/`.
-- Folder and WebDAV sync never carry the trash; a note deleted on another device lands in this device's trash.
+- Folder, WebDAV and S3 sync never carry the trash; a note deleted on another device lands in this device's trash.
 
 The setting applies to:
 

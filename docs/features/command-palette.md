@@ -126,6 +126,7 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Toggle Sidebar | `Ctrl+B` |
 | Toggle View Mode | `Ctrl+E` |
 | Toggle Split View | -- |
+| Toggle Mindmap | -- |
 | Toggle Fullscreen | `F11` |
 | Zen Mode | `Ctrl+Shift+E` |
 | Settings | `Ctrl+,` |

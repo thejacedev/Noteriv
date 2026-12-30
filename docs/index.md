@@ -6,7 +6,7 @@ layout: home
 hero:
   name: Noteriv
   text: Documentation
-  tagline: The open-source, local-first markdown editor. Plain .md files, a graph view, plugins, themes, Git/WebDAV sync and an MCP server for your AI.
+  tagline: The open-source, local-first markdown editor. Plain .md files, a graph view, plugins, themes, Git/WebDAV/S3 sync and an MCP server for your AI.
   image:
     src: /logo.png
     alt: Noteriv
@@ -28,7 +28,7 @@ features:
     link: /getting-started/
   - icon: ✍️
     title: Editor
-    details: CodeMirror 6 with Live, Source, View and Split modes, split panes, focus and Zen mode, Vim keybindings and a formatting toolbar.
+    details: CodeMirror 6 with Live, Source, View, Split and Mindmap views, split panes, focus and Zen mode, Vim keybindings and a formatting toolbar.
     link: /editor/
   - icon: 🔗
     title: Features
@@ -40,7 +40,7 @@ features:
     link: /views/
   - icon: 🔄
     title: Sync
-    details: Sync through any Git remote, a cloud folder (Dropbox, Google Drive, OneDrive, iCloud) or WebDAV (Nextcloud, ownCloud).
+    details: Sync through any Git remote, a cloud folder (Dropbox, Google Drive, OneDrive, iCloud) WebDAV (Nextcloud, ownCloud) or S3 storage.
     link: /sync/
   - icon: 🎨
     title: Themes & CSS Snippets
@@ -86,7 +86,7 @@ Noteriv runs on desktop (Windows, macOS, Linux) via Tauri 2 and on mobile (Andro
 | **Knowledge** | Wiki-links, backlinks, tags, graph view, hover preview, outline panel, dataview queries |
 | **Organization** | Multiple vaults, nested folders, bookmarks, quick open, command palette, daily notes, templates |
 | **Media** | Images, audio, video, canvas/whiteboard, drawing editor, PDF viewer, 3D and Roblox model viewer, attachment manager |
-| **Sync** | Any Git remote (GitHub, GitLab, Gitea/Forgejo, Bitbucket, self-hosted), folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
+| **Sync** | Any Git remote (GitHub, GitLab, Gitea/Forgejo, Bitbucket, self-hosted), folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV, S3 storage |
 | **Collaboration** | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper extension |
 | **Study** | Flashcards with SM-2 spaced repetition, cloze deletions |
 | **AI** | MCP server with 33 tools for Claude, Cursor, and other AI assistants |

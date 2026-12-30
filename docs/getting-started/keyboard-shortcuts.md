@@ -189,6 +189,7 @@ Here is every default shortcut in a single table, sorted by category:
 | Search | Find in Vault | `Ctrl+Shift+F` |
 | View | Toggle View Mode | `Ctrl+E` |
 | View | Toggle Split View | -- |
+| View | Toggle Mindmap | -- |
 | View | Toggle Sidebar | `Ctrl+B` |
 | View | Graph View | `Ctrl+G` |
 | View | Toggle Outline | `Ctrl+Shift+O` |

@@ -32,6 +32,7 @@ Noteriv supports three sync methods:
 - **GitHub sync**: Uses native git on desktop and the GitHub REST API on mobile. Push and pull your vault to a GitHub repository with configurable auto-sync intervals.
 - **Folder sync**: Mirror your vault to a cloud storage folder (Dropbox, Google Drive, OneDrive, iCloud Drive). The desktop app syncs on a timer, in both directions by default.
 - **WebDAV sync**: Connect to a WebDAV server (Nextcloud, ownCloud, or any compatible provider) for self-hosted sync.
+- **S3 sync**: Use a bucket in S3-compatible storage, such as Cloudflare R2, Backblaze B2 or a server of your own (desktop, since 4.11.0).
 
 All sync is optional. Noteriv works perfectly offline with local-only storage.
 
@@ -57,7 +58,7 @@ Yes, in the desktop app since 4.8.0. Switch on **Vim mode** in Settings > Editor
 
 ## 12. Does Noteriv work offline?
 
-Yes. Noteriv is local-first. All features work without an internet connection. Notes are stored on your device, and all processing (rendering, search, dataview queries, flashcard scheduling) happens locally. Internet is only needed for sync (GitHub, WebDAV) and for installing community plugins/themes.
+Yes. Noteriv is local-first. All features work without an internet connection. Notes are stored on your device, and all processing (rendering, search, dataview queries, flashcard scheduling) happens locally. Internet is only needed for sync (GitHub, WebDAV, S3) and for installing community plugins/themes.
 
 ## 13. What export options are available?
 
@@ -73,7 +74,7 @@ Yes. The desktop app supports real-time collaborative editing using Yjs and WebR
 
 ## 15. Can I self-host the sync server?
 
-Noteriv does not require a central sync server. GitHub sync uses GitHub's infrastructure. Folder sync uses your existing cloud storage. WebDAV sync connects to any WebDAV-compatible server that you host yourself (Nextcloud, ownCloud, Apache with mod_dav, etc.). For real-time collaboration, connections are peer-to-peer via WebRTC, though a signaling server is used for the initial connection.
+Noteriv does not require a central sync server. GitHub sync uses GitHub's infrastructure. Folder sync uses your existing cloud storage. WebDAV sync connects to any WebDAV-compatible server that you host yourself (Nextcloud, ownCloud, Apache with mod_dav, etc.). S3 sync uses a bucket at a storage service or on a server of your own. For real-time collaboration, connections are peer-to-peer via WebRTC, though a signaling server is used for the initial connection.
 
 ## 16. What is the open-source license?
 

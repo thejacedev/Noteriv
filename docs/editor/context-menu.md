@@ -44,6 +44,8 @@ Copy gives the Markdown here too, not the formatted text you see. What View mode
 | **Default Mode: Live** | This note always opens in Live mode |
 | **Default Mode: Source** | This note always opens in Source mode |
 | **Default Mode: View** | This note always opens in View mode |
+| **Default Mode: Split** | This note always opens in the [Split view](./split-view.md) (since 4.10.0) |
+| **Default Mode: Mindmap** | This note always opens as a [map of its headings](./mindmap-view.md) (since 4.11.0) |
 | **Clear Default Mode** | This note opens in whatever mode is in use, like any other |
 
 The mode a note has as its default is marked with a check. Picking one also switches the note to that mode now. You can still switch modes after the note opens; the default only says how it opens.

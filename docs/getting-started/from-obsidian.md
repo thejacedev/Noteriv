@@ -88,7 +88,7 @@ None of this changes your files. Anything Noteriv does not render stays in the n
 |---|---|---|
 | Source code | Open source, MIT licence | Free to use, not open source |
 | Notes | Plain markdown files on your disk | Plain markdown files on your disk |
-| Sync | Git and WebDAV built in, or any synced folder. WebDAV sync can encrypt file contents, not file names (after 2.4.13) | Obsidian Sync as a paid add-on, or any synced folder |
+| Sync | Git, WebDAV and S3 built in, or any synced folder. WebDAV sync can encrypt file contents, not file names (after 2.4.13) | Obsidian Sync as a paid add-on, or any synced folder |
 | Plugins | A plugin API with a small catalogue | Community plugins and themes |
 
 Obsidian has been around longer and its community plugin library is much larger. If your workflow depends on specific Obsidian plugins, check the second table above before switching.

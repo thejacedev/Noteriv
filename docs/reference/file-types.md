@@ -349,7 +349,7 @@ Stores the saved [workspace layouts](../features/workspaces.md) (after 2.4.13). 
 
 This is a different file from `workspace.json`, which holds the tabs and side panels that are open on this device and is rewritten as you work.
 
-`bookmarks.json`, `types.json` and `workspaces.json` are the three files that the **Vault settings** option of folder sync and WebDAV sync carries. See [What Syncs](../sync/what-syncs.md).
+`bookmarks.json`, `types.json` and `workspaces.json` are the three files that the **Vault settings** option of folder, WebDAV and S3 sync carries. See [What Syncs](../sync/what-syncs.md).
 
 ### Themes Directory
 

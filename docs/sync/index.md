@@ -5,7 +5,7 @@ order: 1
 
 # Sync Overview
 
-Noteriv can sync each vault with SelfHost, Git, a folder or WebDAV. SelfHost runs on its own for each connected vault. Git can also run alongside folder sync or WebDAV.
+Noteriv can sync each vault with SelfHost, Git, a folder, WebDAV or S3 storage. SelfHost runs on its own for each connected vault. Git can also run alongside one of the last three.
 
 ## Sync Providers
 
@@ -40,9 +40,15 @@ WebDAV sync can encrypt the contents of files on your device before they are upl
 See [WebDAV Sync](./webdav-sync.md) for details.
 See [What Syncs](./what-syncs.md) for choosing which files it carries.
 
+### S3 Sync
+
+S3 sync connects a vault to a bucket in S3-compatible storage: Amazon S3, Cloudflare R2, Backblaze B2, or a server of your own (desktop app, since 4.11.0). It follows the same rules as WebDAV sync.
+
+See [S3 Sync](./s3-sync.md) for details.
+
 ## Auto-Sync
 
-When configured, Noteriv automatically syncs at regular intervals. On desktop the default interval is every 5 minutes. This means changes you make are committed and pushed (git) or copied (folder/WebDAV) without manual intervention.
+When configured, Noteriv automatically syncs at regular intervals. On desktop the default interval is every 5 minutes. This means changes you make are committed and pushed (git) or copied (folder/WebDAV/S3) without manual intervention.
 
 The auto-sync interval is configurable in Settings under the Sync section. On desktop you can set it to 1, 5, 10 or 30 minutes, or disable it entirely and sync manually.
 
@@ -94,29 +100,29 @@ Folder sync keeps both versions when a file changed on both sides since the last
 
 ### WebDAV Sync
 
-WebDAV sync keeps both versions when a file changed on both sides since the last sync. The newer one keeps the note's name and the other is saved next to it as a conflict copy. See [WebDAV Sync](./webdav-sync.md#conflicts).
+WebDAV sync keeps both versions when a file changed on both sides since the last sync. The newer one keeps the note's name and the other is saved next to it as a conflict copy. See [WebDAV Sync](./webdav-sync.md#conflicts). S3 sync does the same.
 
 ## Provider Comparison
 
-| Feature | Git | Folder | WebDAV | SelfHost |
-|---|---|---|---|---|
-| Version history | Full git log | None (overwrite) | None (overwrite) | Encrypted revisions |
-| Conflict handling | Merge/rebase | Keeps both versions | Keeps both versions | Keeps both versions |
-| Requires internet | For push/pull | No (local folder) | Yes | Needs access to your server |
-| Setup complexity | Moderate (token) | Low (pick folder) | Moderate (URL/auth) | Server, device token and vault key |
-| Mobile support | Yes (via the provider's API) | No | Yes (since 1.2.0, not encrypted folders) | Yes |
-| Self-hostable | Yes (any git server) | Yes | Yes | Yes |
-| Choosing what syncs | Through `.gitignore` | Yes (after 2.4.13) | Yes (after 2.4.13) | Fixed list of supported files |
-| Encrypts file contents | No | No | Optional (after 2.4.13) | Always, including filenames |
+| Feature | Git | Folder | WebDAV | S3 | SelfHost |
+|---|---|---|---|---|---|
+| Version history | Full git log | None (overwrite) | None (overwrite) | None (overwrite) | Encrypted revisions |
+| Conflict handling | Merge/rebase | Keeps both versions | Keeps both versions | Keeps both versions | Keeps both versions |
+| Requires internet | For push/pull | No (local folder) | Yes | Yes | Needs access to your server |
+| Setup complexity | Moderate (token) | Low (pick folder) | Moderate (URL/auth) | Moderate (bucket and access key) | Server, device token and vault key |
+| Mobile support | Yes (via the provider's API) | No | Yes (since 1.2.0, not encrypted folders) | No | Yes |
+| Self-hostable | Yes (any git server) | Yes | Yes | Yes | Yes |
+| Choosing what syncs | Through `.gitignore` | Yes (after 2.4.13) | Yes (after 2.4.13) | Yes | Fixed list of supported files |
+| Encrypts file contents | No | No | Optional (after 2.4.13) | No | Always, including filenames |
 
 ## Settings Location
 
-The Git remote is stored per vault, so each vault can sync to its own repository. The additional sync provider is stored per vault too (after 3.0.0): each vault has its own folder target or WebDAV server, its own choice of what syncs and its own WebDAV encryption password. They are kept in Noteriv's settings on the device, not in the vault. A vault you have not picked a provider for does not sync with one. See [More Than One Vault on a Device](#more-than-one-vault-on-a-device).
+The Git remote is stored per vault, so each vault can sync to its own repository. The additional sync provider is stored per vault too (after 3.0.0): each vault has its own folder target, WebDAV server or bucket, its own choice of what syncs and its own WebDAV encryption password. They are kept in Noteriv's settings on the device, not in the vault. A vault you have not picked a provider for does not sync with one. See [More Than One Vault on a Device](#more-than-one-vault-on-a-device).
 
 On desktop, sync settings are accessed from:
 
 1. **Sidebar**: The git sync panel at the bottom of the sidebar shows status and has a gear icon for settings.
-2. **Settings modal**: Settings > Sync section, where you configure the auto-sync interval, pull-on-open behavior, and additional sync providers (folder, WebDAV). Once a provider is picked, the same section holds the choice of what it syncs and, for WebDAV, the encryption password.
+2. **Settings modal**: Settings > Sync section, where you configure the auto-sync interval, pull-on-open behavior, and additional sync providers (folder, WebDAV, S3). Once a provider is picked, the same section holds the choice of what it syncs and, for WebDAV, the encryption password.
 
 On mobile, sync settings are in the vault settings screen.
 
@@ -154,7 +160,7 @@ All files in the vault directory are included in sync, with a few exceptions:
 
 Markdown files, canvas files, drawing files, images, PDFs, PDF annotation sidecars, and all other vault content is synced.
 
-The list above is for Git sync. Folder sync and WebDAV sync carry a narrower set of files. Notes and other text files always sync. Images and PDFs sync unless you turn them off, audio and video sync only if you turn them on, and other file types never sync. You can also leave folders out, and add the vault's bookmarks, property types and saved layouts. These choices are in the desktop app and were added after 2.4.13. See [What Syncs](./what-syncs.md).
+The list above is for Git sync. Folder, WebDAV and S3 sync carry a narrower set of files. Notes and other text files always sync. Images and PDFs sync unless you turn them off, audio and video sync only if you turn them on, and other file types never sync. You can also leave folders out, and add the vault's bookmarks, property types and saved layouts. These choices are in the desktop app and were added after 2.4.13. See [What Syncs](./what-syncs.md).
 
 ## Security
 
@@ -170,6 +176,10 @@ WebDAV username and password are stored in Noteriv's settings file on the device
 
 On mobile (since 1.2.0), the server address and username are kept with the vault's entry in the app's settings and the password in the app's own storage on the phone. Neither is in the vault, so neither is synced. Disconnecting WebDAV in Settings, or deleting the vault from the app, removes the password.
 
+### S3 Access Key
+
+The secret access key is saved in the system's password store, not in the settings file and not in the vault. It is never sent to the service: each request is signed with it instead. See [Where the Secret Key Is Kept](./s3-sync.md#where-the-secret-key-is-kept).
+
 ### WebDAV Encryption
 
 WebDAV sync can encrypt the contents of files on the device before they are uploaded (desktop app, after 2.4.13). File and folder names are not encrypted, and folder sync is not encrypted. Every device needs the same encryption password, and a forgotten password cannot be recovered. The password is stored in Noteriv's settings file on the device, like the WebDAV password, and is not sent to the server. See [Encryption](./webdav-sync.md#encryption).
@@ -181,4 +191,4 @@ WebDAV sync can encrypt the contents of files on the device before they are uplo
 - **Folder sync not detecting changes**: Ensure the target folder is accessible and not locked by another process.
 - **WebDAV connection refused**: Verify the server URL includes the protocol (`https://`) and the correct port.
 - **WebDAV sync stops with a message about encryption**: The encryption password on this device does not fit the remote folder. See [When a Sync Stops](./webdav-sync.md#when-a-sync-stops).
-- **A file is missing on the other side**: Folder sync and WebDAV sync only carry the file types and folders you have chosen. See [What Syncs](./what-syncs.md).
+- **A file is missing on the other side**: Folder, WebDAV and S3 sync only carry the file types and folders you have chosen. See [What Syncs](./what-syncs.md).

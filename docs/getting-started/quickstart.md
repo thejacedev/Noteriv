@@ -115,6 +115,10 @@ A clean, read-only rendered view. No editing cursor, no markdown syntax -- just 
 
 The note's text on the left and the finished note on the right, side by side (since 4.10.0). See [Split View](../editor/split-view.md).
 
+### Mindmap view
+
+The note's headings as a map (since 4.11.0). Click one to read the text under it. See [Mindmap View](../editor/mindmap-view.md).
+
 You can also set a default view mode per file by right-clicking in the editor and selecting your preferred mode. This preference persists across sessions.
 
 ## Using the command palette
@@ -155,6 +159,7 @@ You can also set up alternative sync methods here:
 
 - **Folder sync** -- Mirror your vault to a folder managed by Dropbox, Google Drive, OneDrive, or iCloud. Choose push, pull, or bidirectional sync.
 - **WebDAV sync** -- Connect to a Nextcloud, ownCloud, or any WebDAV-compatible server. Enter the URL, credentials, and remote path.
+- **S3 sync** -- Use a bucket in Amazon S3, Cloudflare R2, Backblaze B2 or a server of your own (since 4.11.0). See [S3 Sync](../sync/s3-sync.md).
 
 ## What to explore next
 
