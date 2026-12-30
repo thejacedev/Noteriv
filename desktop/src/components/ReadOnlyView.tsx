@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap } from "@codemirror/view";
 import { selectAll } from "@codemirror/commands";
 import { Annotation, EditorState, type Extension } from "@codemirror/state";
@@ -24,6 +24,7 @@ import { checkboxSync } from "@/lib/checkbox-sync";
 import { readingSelectionExtension } from "@/lib/reading-selection";
 import { handleRoom } from "@/lib/block-drag";
 import { followScrolledLine, type LinePosition } from "@/lib/line-position";
+import type { ReadingPlaces } from "@/lib/reading-place";
 
 /** Marks a change that only brings the view up to date with `content`. */
 const fromContent = Annotation.define<boolean>();
@@ -38,12 +39,14 @@ interface ReadOnlyViewProps {
   notePath?: string;
   /** Told which line is at the top of the screen, for the outline. */
   position?: LinePosition;
+  /** Where the reader was in each open tab, for an editor that shows one after another. */
+  places?: ReadingPlaces;
   /** Ties its scrolling to another view of the note. Not to change while it is open. */
   scrollLink?: Extension;
   className?: string;
 }
 
-export default function ReadOnlyView({ content, onChange, onViewReady, notePath, position, scrollLink, className = "" }: ReadOnlyViewProps) {
+export default function ReadOnlyView({ content, onChange, onViewReady, notePath, position, places, scrollLink, className = "" }: ReadOnlyViewProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -117,6 +120,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     // move the note by its top margin. CodeMirror no longer asks it not to there.
     const { contentDOM } = viewRef.current;
     contentDOM.focus = () => HTMLElement.prototype.focus.call(contentDOM, { preventScroll: true });
+    places?.open(viewRef.current, notePath ?? "");
     onViewReady?.(viewRef.current);
   }, []);
 
@@ -125,25 +129,32 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     return () => { viewRef.current?.destroy(); };
   }, [createEditor]);
 
-  useEffect(() => {
-    if (!viewRef.current) return;
-    const { doc } = viewRef.current.state;
-    const current = doc.toString();
-    if (current === content) return;
-    // The view is told below which note it shows, so here it still has the
-    // last one's path. In the same note only what differs is drawn anew: in
-    // the Split view this runs with every letter typed on the other side.
-    const sameNote = viewRef.current.state.facet(notePathFacet) === (notePath ?? "");
-    viewRef.current.dispatch({
-      changes: (sameNote && changeBetween(current, content)) || { from: 0, to: doc.length, insert: content },
-      annotations: fromContent.of(true),
-    });
-  }, [content]);
+  // Before the element is gone from the page: without it there is no telling where it was scrolled to.
+  useLayoutEffect(() => () => {
+    if (viewRef.current) places?.leave(viewRef.current, viewRef.current.state.facet(notePathFacet));
+  }, [places]);
 
-  // The same view shows whichever note's tab is in front.
+  // The same view shows whichever note's tab is in front. It is told which
+  // one last, so until then it still has the last one's path.
   useEffect(() => {
-    if (viewRef.current) noteSetting.set(viewRef.current, notePath);
-  }, [noteSetting, notePath]);
+    const view = viewRef.current;
+    if (!view) return;
+    const shown = view.state.facet(notePathFacet);
+    const next = notePath ?? "";
+    const anotherNote = shown !== next && !places?.isRenamed(shown, next);
+    if (anotherNote) places?.leave(view, shown);
+    const current = view.state.doc.toString();
+    if (current !== content) {
+      // In the same note only what differs is drawn anew: in the Split view
+      // this runs with every letter typed on the other side.
+      view.dispatch({
+        changes: (!anotherNote && changeBetween(current, content)) || { from: 0, to: view.state.doc.length, insert: content },
+        annotations: fromContent.of(true),
+      });
+    }
+    noteSetting.set(view, notePath);
+    if (anotherNote) places?.arrive(view, next);
+  }, [content, noteSetting, notePath, places]);
 
   // Wiki link click handling is done in page.tsx
 

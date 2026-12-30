@@ -109,6 +109,7 @@ import { weekStartDay } from "@/lib/week-start";
 import { fillTemplate } from "@/lib/template-utils";
 import { createLinePosition } from "@/lib/line-position";
 import { createScrollLink } from "@/lib/scroll-link";
+import { createReadingPlaces, type ReadingPlaces } from "@/lib/reading-place";
 import { isHtmlFile } from "@/lib/html-page";
 import { setLinkPrefs, setVaultPrefs } from "@/lib/vault-prefs";
 import FootnotesPanel from "@/components/FootnotesPanel";
@@ -475,6 +476,9 @@ function Home() {
   const [linePosition] = useState(createLinePosition);
   // The two halves of the Split view scroll together.
   const [scrollLink] = useState(createScrollLink);
+  // Where the reader was in each open tab. The pane at the side can show the
+  // same note at another place, and so can the finished half of the Split view.
+  const [readingPlaces] = useState(() => ({ main: createReadingPlaces(), side: createReadingPlaces(), preview: createReadingPlaces() }));
   const [showFootnotes, setShowFootnotes] = useState(false);
   // A file the file list should scroll to.
   const [revealFile, setRevealFile] = useState<{ path: string; tick: number } | null>(null);
@@ -1022,7 +1026,7 @@ function Home() {
   };
 
   /** An HTML file, as a page or as its source (issue 119). */
-  const renderHtml = (tab: TabState, onChange: (value: string) => void, onViewReady: (view: EditorView) => void) =>
+  const renderHtml = (tab: TabState, places: ReadingPlaces, onChange: (value: string) => void, onViewReady: (view: EditorView) => void) =>
     htmlMode === "view" ? (
       <HtmlView
         content={tab.content}
@@ -1036,7 +1040,7 @@ function Home() {
         }}
       />
     ) : (
-      <SourceEditor key="html" language="html" content={tab.content} onChange={onChange} onViewReady={onViewReady} vaultPath={activeVault?.path} notePath={tab.filePath} />
+      <SourceEditor key="html" language="html" content={tab.content} onChange={onChange} onViewReady={onViewReady} vaultPath={activeVault?.path} notePath={tab.filePath} places={places} />
     );
 
   /** The side panels that have a button, in the ribbon or in the title bar. */
@@ -2436,6 +2440,7 @@ function Home() {
   }, [activeTab]);
 
   const handleFileRename = useCallback((oldPath: string, newPath: string) => {
+    for (const places of Object.values(readingPlaces)) places.rename(oldPath, newPath);
     // Update any open tabs that reference the old path: the file itself,
     // or the files inside it when a folder was renamed.
     setTabs((prev) =>
@@ -2449,7 +2454,13 @@ function Home() {
     setActiveTab((current) => (current ? pathAfterRename(current, oldPath, newPath) : current));
     setBookmarks((b) => renameBookmarkPaths(b, oldPath, newPath));
     if (activeVault) renameRecentFiles(localStorage, activeVault.path, oldPath, newPath);
-  }, [activeVault]);
+  }, [activeVault, readingPlaces]);
+
+  // A tab that was closed is forgotten: opened again, its note starts at the top.
+  useEffect(() => {
+    const open = tabs.map((t) => t.filePath);
+    for (const places of Object.values(readingPlaces)) places.keepOnly(open);
+  }, [tabs, readingPlaces]);
 
   // Whatever way a file came to the front, it is one of the last ones opened.
   useEffect(() => {
@@ -4661,15 +4672,15 @@ function Home() {
                   {(viewMode === "live" || viewMode === "view") && propertiesEditor}
                   <div className="flex-1 overflow-hidden">
                     {htmlTab ? (
-                      renderHtml(currentTab, handleContentChange, handleEditorViewReady)
+                      renderHtml(currentTab, readingPlaces.main, handleContentChange, handleEditorViewReady)
                     ) : (isBoardFile(currentTab.filePath) || isBoardContent(content)) && viewMode !== "source" ? (
                       <BoardView content={content} onChange={handleContentChange} />
                     ) : viewMode === "view" ? (
-                      <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} position={linePosition} />
+                      <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} position={linePosition} places={readingPlaces.main} />
                     ) : viewMode === "source" || viewMode === "split" ? (
-                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} scrollLink={scrollLink.text} />
+                      <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} scrollLink={scrollLink.text} places={readingPlaces.main} />
                     ) : (
-                      <Editor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} hideProperties focusMode={focusMode} />
+                      <Editor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} hideProperties focusMode={focusMode} places={readingPlaces.main} />
                     )}
                   </div>
                 </div>
@@ -4679,7 +4690,7 @@ function Home() {
                   <div className="flex flex-col h-full overflow-hidden">
                     {propertiesEditor}
                     <div className="flex-1 overflow-hidden">
-                      <ReadOnlyView content={content} onChange={handlePreviewChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} scrollLink={scrollLink.note} />
+                      <ReadOnlyView content={content} onChange={handlePreviewChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} scrollLink={scrollLink.note} places={readingPlaces.preview} />
                     </div>
                   </div>
                 ) : sideTabState ? (
@@ -4694,13 +4705,13 @@ function Home() {
                     </div>
                     <div className="flex-1 overflow-hidden">
                       {isHtmlFile(sideTabState.filePath) ? (
-                        renderHtml(sideTabState, handleSplitContentChange, (view) => { splitEditorViewRef.current = view; })
+                        renderHtml(sideTabState, readingPlaces.side, handleSplitContentChange, (view) => { splitEditorViewRef.current = view; })
                       ) : (isBoardFile(sideTabState.filePath) || isBoardContent(splitContent)) && sideMode !== "source" ? (
                         <BoardView content={splitContent} onChange={handleSplitContentChange} />
                       ) : sideMode === "view" ? (
-                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={sideTabState.filePath} />
+                        <ReadOnlyView content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitReadViewRef.current = view; }} notePath={sideTabState.filePath} places={readingPlaces.side} />
                       ) : sideMode === "source" ? (
-                        <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={sideTabState.filePath} />
+                        <SourceEditor content={splitContent} onChange={handleSplitContentChange} onViewReady={(view) => { splitEditorViewRef.current = view; }} vaultPath={activeVault?.path} notePath={sideTabState.filePath} places={readingPlaces.side} />
                       ) : (
                         // The YAML is shown here, folded, unless properties are hidden everywhere. The editor takes that up when it is made.
                         <Editor
@@ -4710,6 +4721,7 @@ function Home() {
                           onViewReady={(view) => { splitEditorViewRef.current = view; }}
                           vaultPath={activeVault?.path}
                           notePath={sideTabState.filePath}
+                          places={readingPlaces.side}
                           hideProperties={settings.hideProperties === "always"}
                           focusMode={false}
                         />

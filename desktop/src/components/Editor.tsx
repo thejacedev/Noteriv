@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap, drawSelection } from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -31,6 +31,7 @@ import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-
 import { foldedImageData } from "@/lib/image-data-fold";
 import { followCursorLine, type LinePosition } from "@/lib/line-position";
 import { hiddenProperties, startBelowProperties } from "@/lib/hidden-properties";
+import type { ReadingPlaces } from "@/lib/reading-place";
 
 interface EditorProps {
   content: string;
@@ -41,13 +42,15 @@ interface EditorProps {
   notePath?: string;
   /** Told which line the cursor is on, for the outline. */
   position?: LinePosition;
+  /** Where the reader was in each open tab, for an editor that shows one after another. */
+  places?: ReadingPlaces;
   /** Leave the YAML at the top out: its values are shown beside the editor (issue 122). Not to change while it is open. */
   hideProperties?: boolean;
   className?: string;
   focusMode?: boolean;
 }
 
-export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, position, hideProperties = false, className = "", focusMode = false }: EditorProps) {
+export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, position, places, hideProperties = false, className = "", focusMode = false }: EditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
@@ -121,6 +124,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
 
     viewRef.current = new EditorView({ state: startBelowProperties(opened), parent: editorRef.current });
     setEditorViewForImages(viewRef.current);
+    places?.open(viewRef.current, notePath ?? "");
     onViewReady?.(viewRef.current);
   }, []);
 
@@ -129,21 +133,24 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
     return () => { viewRef.current?.destroy(); };
   }, [createEditor]);
 
-  // Sync external content changes
-  useEffect(() => {
-    if (!viewRef.current) return;
-    const current = viewRef.current.state.doc.toString();
-    if (current !== content) {
-      // The editor is told below which note it shows, so here it still has the last one's path.
-      const anotherNote = viewRef.current.state.facet(notePathFacet) !== (notePath ?? "");
-      replaceDocument(viewRef.current, historyConfig.current, content, anotherNote);
-    }
-  }, [content]);
+  // Before the element is gone from the page: without it there is no telling where it was scrolled to.
+  useLayoutEffect(() => () => {
+    if (viewRef.current) places?.leave(viewRef.current, viewRef.current.state.facet(notePathFacet));
+  }, [places]);
 
-  // The same editor shows whichever note's tab is in front.
+  // The same view shows whichever note's tab is in front. It is told which
+  // one last, so until then it still has the last one's path.
   useEffect(() => {
-    if (viewRef.current) noteSetting.set(viewRef.current, notePath);
-  }, [noteSetting, notePath]);
+    const view = viewRef.current;
+    if (!view) return;
+    const shown = view.state.facet(notePathFacet);
+    const next = notePath ?? "";
+    const anotherNote = shown !== next && !places?.isRenamed(shown, next);
+    if (anotherNote) places?.leave(view, shown);
+    if (view.state.doc.toString() !== content) replaceDocument(view, historyConfig.current, content, anotherNote);
+    noteSetting.set(view, notePath);
+    if (anotherNote) places?.arrive(view, next);
+  }, [content, noteSetting, notePath, places]);
 
   // Toggle focus mode via CSS class on editor container
   useEffect(() => {

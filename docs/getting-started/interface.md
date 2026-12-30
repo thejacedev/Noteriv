@@ -45,7 +45,7 @@ In the top-left corner, the current vault name is displayed. Clicking it opens a
 
 Open files appear as tabs in the title bar, similar to a web browser or code editor. Tabs show the filename and a dot indicator when the file has unsaved changes.
 
-- **Click** a tab to switch to that file.
+- **Click** a tab to switch to that file. A note you come back to is where you left it, with the cursor where it was, and a note you open for the first time starts at its top (since 4.10.0; before that a note opened as far down as the one before it).
 - **Middle-click** or click the X to close a tab. On Linux, a middle click pastes the selected text only where you click: up to 3.4.0, middle-clicking a tab also pasted it into the note that had the cursor.
 - **Drag** tabs to reorder them.
 - **Right-click** a tab for a context menu with additional options:

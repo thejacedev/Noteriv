@@ -117,7 +117,9 @@ Select text with the mouse, or press `Ctrl+A` for the whole note, and copy it wi
 
 ## Scroll Position
 
-View mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position.
+View mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position. (Since 4.10.0; before that a note went back to its top when you changed the mode.)
+
+Each open tab keeps its own position too, in every mode: come back to a tab and you are at the line you left. Closing the tab forgets it.
 
 ## New Notes Open in Live Mode
 
