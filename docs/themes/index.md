@@ -23,7 +23,7 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Dark** | morhetz | Retro groove color scheme with warm, earthy tones. |
 | **Tokyo Night** | enkia | Clean dark theme inspired by the neon lights of Tokyo. |
 | **GitHub Dark** | GitHub | GitHub's default dark theme with cool blue accents. |
-| **E-Ink Dark** | Noteriv | An e-reader at night: light ink on dark paper, and no other color. |
+| **E-Ink Dark** | Noteriv | White on black, with no gray between them. |
 
 ### Light Themes
 
@@ -37,11 +37,23 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Light** | morhetz | Warm paper background with Gruvbox's deeper accent colors. |
 | **Tokyo Night Light** | enkia | Soft grey light theme with Tokyo Night's blues and purples. |
 | **GitHub Light** | GitHub | GitHub's default light theme. |
-| **E-Ink Light** | Noteriv | Black ink on gray paper, like an e-reader, and no other color. |
+| **E-Ink Light** | Noteriv | Black on white, with no gray between them. |
 
 The six from Nord Light to GitHub Light were added in 4.5.0 and the two E-Ink themes in 4.11.0. They are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
 
-The E-Ink themes use the paper and ink of [Frontlight E Ink Reader](https://github.com/DavidHurtadoAI/frontlight-e-ink-reader), an Obsidian theme by David Hurtado. Text, headings, callouts and highlights are shades of gray, and links are underlined. Brown highlights, images and emoji keep their colors.
+### The E-Ink Themes
+
+Since 4.12.0 the two E-Ink themes use black and white only. Before that they were shades of gray. There are no grays, shadows or see-through parts in the app itself, so an e-reader screen has nothing to blend:
+
+- What is open, chosen or switched on is filled in.
+- What is under the pointer has an outline, and what cannot be used has a dashed one.
+- `==text==` is filled in. Each [colored highlight](../editor/live-mode.md#highlights) has a line of its own kind: red a thick box, orange a dashed one, yellow a thin one, green a dotted one, blue a thick underline, purple a double one, brown a dotted one.
+- Lines added to a note are bold in its history, and lines taken out are struck through.
+- In focus mode, the line you are on has a box, because the others cannot be dimmed.
+- A drawing shows as ink on paper. Its file keeps the colors you drew with.
+- Nothing fades or slides.
+
+Pictures, PDFs, web pages and emoji keep their colors, and so do the previews of other themes and the buttons for picking a color. The smooth edges of letters and corners are still gray, because your system draws those.
 
 ## Switching Themes
 
