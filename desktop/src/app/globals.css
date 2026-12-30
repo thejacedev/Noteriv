@@ -20,6 +20,8 @@
   --editor-font: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --text-font: var(--font-sans);
   --font-mono: var(--editor-font);
+  /* What lies over the page behind a dialog. */
+  --overlay: rgba(0, 0, 0, 0.6);
 }
 
 * {

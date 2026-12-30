@@ -556,6 +556,7 @@ function DrawingNodeView({
         style={{ position: "absolute", top: 0, left: 0, width: node.width, height: node.height, overflow: "visible" }}
       >
         <polyline
+          className="canvas-pen"
           points={polylinePoints}
           fill="none"
           stroke={node.strokeColor || "#cdd6f4"}
@@ -2285,6 +2286,7 @@ export default function Canvas({ filePath, vaultPath, onSave, onFileSelect, onCl
           {isDrawing && currentDrawPoints.length >= 2 && (
             <svg className="canvas-drawing-live-svg">
               <polyline
+                className="canvas-pen"
                 points={currentDrawPoints.map(([px, py]) => `${px},${py}`).join(" ")}
                 fill="none"
                 stroke={drawStrokeColor}

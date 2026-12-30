@@ -24,6 +24,33 @@ function getCurrentThemeColors(): Record<string, string> {
   return vars;
 }
 
+/** What the page draws with lines where the theme has two colors and no tints (see isTwoColor). */
+const TWO_COLOR_STYLES = `
+  a { text-decoration: underline; }
+  mark { background: var(--text); color: var(--bg); }
+  mark :is(a, strong, em, del, code) { color: inherit; background: none; }
+  mark[class*="md-highlight-"] { background: none; color: inherit; border: 0 solid var(--text); }
+  mark.md-highlight-red { border-width: 2px; }
+  mark.md-highlight-orange { border: 2px dashed var(--text); }
+  mark.md-highlight-yellow { border-width: 1px; }
+  mark.md-highlight-green { border: 2px dotted var(--text); }
+  mark.md-highlight-blue { border-bottom-width: 3px; }
+  mark.md-highlight-purple { border-bottom: 3px double var(--text); }
+  mark.md-highlight-brown { border-bottom: 3px dotted var(--text); }
+  mark.md-highlight-black { background: #000; color: #fff; border-width: 1px; box-shadow: none; }
+  mark.md-highlight-white { background: #fff; color: #000; border-width: 1px; box-shadow: none; }
+  .md-spoiler { background: var(--text); }
+  .md-spoiler:focus, .md-spoiler:focus-within { background: none; outline: 1px dashed var(--text); }
+  code { border: 1px solid var(--text); }
+  pre code, mark code { border: none; }
+  td { border-bottom-color: var(--text); }
+  li input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; width: 13px; height: 13px; opacity: 1;
+    border: 1px solid var(--text); border-radius: 2px; vertical-align: -2px;
+  }
+  li input[type="checkbox"]:checked { background: var(--text); box-shadow: inset 0 0 0 2px var(--bg); }
+`;
+
 /** Generate a complete standalone HTML page from markdown content using current theme */
 export function generatePublishHTML(markdown: string, title: string): string {
   const body = spoilersForPage(wikiLinksForExport(markdownToHTML(withoutProperties(markdown))));
@@ -148,7 +175,7 @@ export function generatePublishHTML(markdown: string, title: string): string {
     color: var(--muted);
     text-align: center;
   }
-</style>
+${document.documentElement.dataset.twoColor ? TWO_COLOR_STYLES : ""}</style>
 </head>
 <body${dir === "rtl" ? ' dir="rtl"' : ""}>
 ${body}

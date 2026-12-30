@@ -6,6 +6,24 @@ import {
   type CodeBlockProcessor,
   type CodeBlockProcessorContext,
 } from "@/lib/markdown-code-block-registry";
+import { mermaidTheme, twoColorVariables, withSlicePatterns } from "@/lib/mermaid-theme";
+
+/** How to draw the diagrams on the page again, when another theme shows. */
+const diagrams = new WeakMap<Element, () => void>();
+let shownColors: string | null = null;
+
+function redrawWithTheme(container: HTMLElement, draw: () => void): void {
+  diagrams.set(container, draw);
+  if (shownColors !== null) return;
+  const root = document.documentElement;
+  const colors = () => ["--bg-primary", "--bg-tertiary", "--text-primary", "--accent"].map((name) => root.style.getPropertyValue(name)).join();
+  shownColors = colors();
+  new MutationObserver(() => {
+    if (colors() === shownColors) return;
+    shownColors = colors();
+    for (const el of document.querySelectorAll(".mermaid-widget")) diagrams.get(el)?.();
+  }).observe(root, { attributes: true, attributeFilter: ["style"] });
+}
 
 // Simple token-based syntax highlighting
 // Each language defines regex patterns with associated CSS classes
@@ -480,64 +498,44 @@ class CodeBlockWidget extends WidgetType {
     inner.innerHTML = '<div class="mermaid-loading"><div class="mermaid-loading-spinner"></div>Rendering diagram...</div>';
     container.appendChild(inner);
 
-    // Lazy-load mermaid and render
-    (async () => {
+    const draw = async () => {
       try {
         const mod = await import("mermaid");
         const mermaid = mod.default;
-
-        // Read theme colors from CSS variables so mermaid follows the active theme
-        const cs = getComputedStyle(document.documentElement);
-        const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
-        const bgPrimary = v("--bg-primary", "#1e1e2e");
-        const bgSecondary = v("--bg-secondary", "#181825");
-        const bgTertiary = v("--bg-tertiary", "#313244");
-        const border = v("--border", "#45475a");
-        const textPrimary = v("--text-primary", "#cdd6f4");
-        const textMuted = v("--text-muted", "#6c7086");
-        const accent = v("--accent", "#89b4fa");
-
-        // Re-init each render so theme switches take effect
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: "dark",
-          themeVariables: {
-            darkMode: true,
-            primaryColor: bgTertiary,
-            primaryTextColor: textPrimary,
-            primaryBorderColor: accent,
-            lineColor: textMuted,
-            secondaryColor: border,
-            tertiaryColor: bgPrimary,
-            background: bgPrimary,
-            mainBkg: bgTertiary,
-            nodeBorder: accent,
-            clusterBkg: bgSecondary,
-            clusterBorder: border,
-            titleColor: textPrimary,
-            edgeLabelBackground: bgSecondary,
-            nodeTextColor: textPrimary,
-          },
-          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-          // See `markdown/mermaid.ts`: the diagram source is note content, and
-          // a `click` directive under `loose` puts a `javascript:` URL into the
-          // rendered SVG. `strict` is mermaid's default.
-          securityLevel: "strict",
-        });
+        const root = document.documentElement;
+        const cs = getComputedStyle(root);
+        const { theme, themeVariables } = mermaidTheme((name) => cs.getPropertyValue(name).trim());
+        // Again for each diagram, because the theme may have changed.
+        const initialize = (variables: Record<string, unknown>) =>
+          mermaid.initialize({
+            startOnLoad: false,
+            theme,
+            themeVariables: variables,
+            fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+            // See `markdown/mermaid.ts`: the diagram source is note content, and
+            // a `click` directive under `loose` puts a `javascript:` URL into the
+            // rendered SVG. `strict` is mermaid's default.
+            securityLevel: "strict",
+          });
+        initialize(themeVariables);
+        const two = "twoColor" in root.dataset ? { ink: cs.getPropertyValue("--two-ink").trim(), paper: cs.getPropertyValue("--two-paper").trim() } : null;
+        if (two) initialize(twoColorVariables(mermaid.mermaidAPI.getConfig().themeVariables ?? {}, two.ink, two.paper));
         const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const { svg } = await mermaid.render(id, this.code);
         // Mermaid's own output, sanitized by mermaid at the `strict` level set
         // above; see `markdown/mermaid.ts` for why it is not also run through
         // `lib/sanitize-html`.
         if (container.isConnected) {
-          inner.innerHTML = svg;
+          inner.innerHTML = two ? withSlicePatterns(svg, two.ink, two.paper) : svg;
         }
       } catch (err: any) {
         if (container.isConnected) {
           inner.innerHTML = `<div class="mermaid-error"><div class="mermaid-error-title">&#9888; Diagram Error</div><div class="mermaid-error-message">${escapeHtml(err?.message || String(err))}</div></div>`;
         }
       }
-    })();
+    };
+    void draw();
+    redrawWithTheme(container, draw);
 
     return container;
   }

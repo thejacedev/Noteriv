@@ -146,6 +146,7 @@ export default function VaultInsights({ vaultPath, onFileSelect, onClose }: Vaul
                 width={CELL_SIZE}
                 height={CELL_SIZE}
                 rx={2}
+                data-level={day.level}
                 fill={day.level === 0 ? bgSurface : accent}
                 opacity={day.level === 0 ? 1 : LEVEL_OPACITY[day.level]}
                 onMouseEnter={(e) => {
@@ -166,6 +167,7 @@ export default function VaultInsights({ vaultPath, onFileSelect, onClose }: Vaul
             <div
               key={lvl}
               className="vi-heatmap-legend-cell"
+              data-level={lvl}
               style={{
                 background: lvl === 0 ? bgSurface : accent,
                 opacity: lvl === 0 ? 1 : LEVEL_OPACITY[lvl],

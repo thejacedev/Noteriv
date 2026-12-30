@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { BUILT_IN_THEMES, switchKnobColor, type ThemeColors } from "../theme-utils";
+import { describe, expect, it, vi } from "vitest";
+import { applyTheme, BUILT_IN_THEMES, isTwoColor, switchKnobColor, type ThemeColors } from "../theme-utils";
 
 const SLOTS: (keyof ThemeColors)[] = [
   "bgPrimary", "bgSecondary", "bgTertiary", "border",
@@ -41,7 +41,7 @@ describe("built-in themes", () => {
 
   // The light sides of the dark themes (issue 109).
   const light = BUILT_IN_THEMES.filter((t) => t.id.startsWith("builtin-") && !t.id.includes("e-ink"));
-  // Ink on paper, by day and by night (issue 172).
+  // Black on white and white on black (issues 172 and 175).
   const eInk = BUILT_IN_THEMES.filter((t) => t.id.startsWith("builtin-e-ink-"));
 
   it("has a light side for each dark theme that had none", () => {
@@ -72,10 +72,33 @@ describe("built-in themes", () => {
     expect(luminance(eInk[1].colors.bgPrimary)).toBeLessThan(0.05);
   });
 
-  it.each(eInk.map((t) => [t.name, t.colors] as const))("%s has no color, only shades", (_, colors) => {
-    for (const slot of SLOTS) {
-      const parts = [1, 3, 5].map((at) => parseInt(colors[slot].slice(at, at + 2), 16));
-      expect(Math.max(...parts) - Math.min(...parts), slot).toBeLessThanOrEqual(10);
+  it.each(eInk.map((t) => [t.name, t.colors] as const))("%s is black and white, with nothing between them", (_, colors) => {
+    expect([...new Set(SLOTS.map((slot) => colors[slot]))].sort()).toEqual(["#000000", "#ffffff"]);
+  });
+
+  it("knows a theme with two colors from the others", () => {
+    expect(BUILT_IN_THEMES.filter((t) => isTwoColor(t.colors)).map((t) => t.name)).toEqual(["E-Ink Light", "E-Ink Dark"]);
+    const amber = Object.fromEntries(SLOTS.map((slot) => [slot, slot.startsWith("bg") ? "#1A0F00" : "#ffb000"])) as unknown as ThemeColors;
+    expect(isTwoColor(amber)).toBe(true);
+    expect(isTwoColor({ ...amber, bgPrimary: "#1a0f00" })).toBe(true);
+    expect(isTwoColor({ ...amber, border: "#805800" })).toBe(false);
+    expect(isTwoColor({ ...amber, bgSecondary: "#ffb000" })).toBe(false);
+  });
+
+  it("marks the page while a theme with two colors shows, and gives it no third", () => {
+    const set = new Map<string, string>();
+    const root = { style: { setProperty: (name: string, value: string) => set.set(name, value) }, dataset: {} as Record<string, string> };
+    vi.stubGlobal("document", { documentElement: root });
+    try {
+      for (const { name, colors } of eInk) {
+        applyTheme(BUILT_IN_THEMES.find((t) => t.name === name)!);
+        expect(root.dataset.twoColor).toBe(name === "E-Ink Light" ? "light" : "dark");
+        expect(new Set(set.values())).toEqual(new Set([colors.bgPrimary, colors.textPrimary]));
+      }
+      applyTheme(BUILT_IN_THEMES[0]);
+      expect("twoColor" in root.dataset).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

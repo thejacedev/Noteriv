@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
-import { EditorView, keymap, drawSelection } from "@codemirror/view";
+import { EditorView, highlightActiveLine, keymap, drawSelection } from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
@@ -54,6 +54,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
+  const focusLine = useRef(new Compartment());
   const [noteSetting] = useState(() => notePathSetting(notePath));
   const onChangeRef = useRef(onChange);
   const vaultPathRef = useRef(vaultPath);
@@ -119,6 +120,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
           }
         }),
         EditorView.lineWrapping,
+        focusLine.current.of(editorRef.current.classList.contains("editor-focus-mode") ? highlightActiveLine() : []),
       ],
     });
 
@@ -152,10 +154,12 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
     if (anotherNote) places?.arrive(view, next);
   }, [content, noteSetting, notePath, places]);
 
-  // Toggle focus mode via CSS class on editor container
+  // Focus mode fades every line but the one with the cursor, so that line has
+  // to be marked.
   useEffect(() => {
     if (!editorRef.current) return;
     editorRef.current.classList.toggle("editor-focus-mode", focusMode);
+    viewRef.current?.dispatch({ effects: focusLine.current.reconfigure(focusMode ? highlightActiveLine() : []) });
   }, [focusMode]);
 
   // A picture dragged in from outside the app is saved in the attachment

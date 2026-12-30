@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import "katex/dist/katex.min.css";
 import "./fonts.css";
 import "./globals.css";
+import "./two-color.generated.css";
+import "./two-color.css";
 
 export const metadata: Metadata = {
   title: "Noteriv",
