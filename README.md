@@ -223,15 +223,15 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🎛️ Customization</b>: 16 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
+<summary><b>🎛️ Customization</b>: 18 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
 <br />
 
-**Themes.** 16 built-in themes on the desktop (10 on the phone), dark and light:
+**Themes.** 18 built-in themes on the desktop (10 on the phone), dark and light:
 
 | | |
 |---|---|
-| **Dark** | Catppuccin Mocha, Nord, Dracula, Solarized Dark, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark |
-| **Light** | Catppuccin Latte, Solarized Light; desktop also Nord Light, Dracula Light, One Light, Gruvbox Light, Tokyo Night Light, GitHub Light |
+| **Dark** | Catppuccin Mocha, Nord, Dracula, Solarized Dark, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark; desktop also E-Ink Dark |
+| **Light** | Catppuccin Latte, Solarized Light; desktop also Nord Light, Dracula Light, One Light, Gruvbox Light, Tokyo Night Light, GitHub Light, E-Ink Light |
 
 Plus community themes from [NoterivThemes](https://github.com/thejacedev/NoterivThemes), custom themes with import/export (desktop), and 8 accent colors: Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal.
 
@@ -591,7 +591,7 @@ desktop/
 │   │       └── slash-commands.ts  / command menu
 │   ├── lib/              33 utility modules
 │   │   ├── settings.ts          App settings + defaults
-│   │   ├── theme-utils.ts       16 built-in themes + community
+│   │   ├── theme-utils.ts       18 built-in themes + community
 │   │   ├── plugin-api.ts        Plugin sandbox + API
 │   │   ├── css-snippets.ts      CSS snippet system
 │   │   ├── hotkeys.ts           70+ rebindable shortcuts

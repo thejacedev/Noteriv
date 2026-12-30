@@ -267,7 +267,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 Inter and JetBrains Mono come with the app since 3.0.7, so notes look the same on every computer. Up to 3.0.6 the app only named these fonts and note text was monospace everywhere; on a computer without them it fell back to the system's default monospace.
 
 - **Tab size** -- 2, 4, or 8 spaces (4 by default). It sets how wide a tab is drawn and how far the `Tab` key indents a line. Up to 3.0.8 the setting had no effect: `Tab` always inserted two spaces.
-- **Theme** -- 16 built-in themes (8 dark, 8 light) plus community themes and custom theme creation.
+- **Theme** -- 18 built-in themes (9 dark, 9 light) plus community themes and custom theme creation.
 - **Accent color** -- 8 options: Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal.
 - **CSS snippets** -- Fine-tune any visual element with custom CSS.
 

@@ -49,7 +49,7 @@ Yes. Noteriv has a community plugin system. Plugins are JavaScript files that ex
 
 ## 10. Can I customize the theme?
 
-Yes. Noteriv ships with 16 built-in themes on the desktop (8 dark, 8 light) and 10 on the phone, and supports custom themes. Create a theme by writing a JSON file with 18 color properties and saving it to `.noteriv/themes/` in your vault. You can also install community themes from the [NoterivThemes](https://github.com/thejacedev/NoterivThemes) repository. For finer control, CSS snippets let you override any visual style. See [Themes](./themes/) for details.
+Yes. Noteriv ships with 18 built-in themes on the desktop (9 dark, 9 light) and 10 on the phone, and supports custom themes. Create a theme by writing a JSON file with 18 color properties and saving it to `.noteriv/themes/` in your vault. You can also install community themes from the [NoterivThemes](https://github.com/thejacedev/NoterivThemes) repository. For finer control, CSS snippets let you override any visual style. See [Themes](./themes/) for details.
 
 ## 11. Does Noteriv have Vim mode?
 

@@ -5,7 +5,7 @@ order: 1
 
 # Themes
 
-Noteriv ships with 16 built-in themes on the desktop and 10 on the phone, and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
+Noteriv ships with 18 built-in themes on the desktop and 10 on the phone, and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
 
 ## Built-In Themes
 
@@ -23,6 +23,7 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Dark** | morhetz | Retro groove color scheme with warm, earthy tones. |
 | **Tokyo Night** | enkia | Clean dark theme inspired by the neon lights of Tokyo. |
 | **GitHub Dark** | GitHub | GitHub's default dark theme with cool blue accents. |
+| **E-Ink Dark** | Noteriv | An e-reader at night: light ink on dark paper, and no other color. |
 
 ### Light Themes
 
@@ -36,8 +37,11 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Light** | morhetz | Warm paper background with Gruvbox's deeper accent colors. |
 | **Tokyo Night Light** | enkia | Soft grey light theme with Tokyo Night's blues and purples. |
 | **GitHub Light** | GitHub | GitHub's default light theme. |
+| **E-Ink Light** | Noteriv | Black ink on gray paper, like an e-reader, and no other color. |
 
-The last six were added in 4.5.0 and are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
+The six from Nord Light to GitHub Light were added in 4.5.0 and the two E-Ink themes in 4.11.0. They are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
+
+The E-Ink themes use the paper and ink of [Frontlight E Ink Reader](https://github.com/DavidHurtadoAI/frontlight-e-ink-reader), an Obsidian theme by David Hurtado. Text, headings, callouts and highlights are shades of gray, and links are underlined. Brown highlights, images and emoji keep their colors.
 
 ## Switching Themes
 

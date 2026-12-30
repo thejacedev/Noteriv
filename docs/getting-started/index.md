@@ -78,7 +78,7 @@ Here is a quick look at what Noteriv offers. Each of these is covered in more de
 | Sync | GitHub, folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
 | Collaboration | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper browser extension |
 | AI | MCP server with 33 tools for connecting AI assistants to your vault |
-| Customization | 16 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
+| Customization | 18 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
 
 ## Tech stack
 
