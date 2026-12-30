@@ -195,7 +195,7 @@ import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
 import { copySelection, deleteSelection, pasteText, selectWholeNote, writeClipboard } from "@/lib/editor-clipboard";
 import { readingSelection, type ReadingSelection } from "@/lib/reading-selection";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "@/lib/daily-note";
-import { DEFAULT_ZOOM, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
+import { DEFAULT_ZOOM, showZoom, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
 const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
@@ -4270,7 +4270,8 @@ function Home() {
     const nextSettings = { ...currentSettings, interfaceZoom };
     settingsRef.current = nextSettings;
     setSettings(nextSettings);
-    applySettings(nextSettings);
+    // Only the zoom: all settings would put the accent color over the theme's.
+    showZoom(interfaceZoom);
 
     if (fontSizeSaveRef.current) clearTimeout(fontSizeSaveRef.current);
     fontSizeSaveRef.current = setTimeout(async () => {

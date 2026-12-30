@@ -464,7 +464,78 @@ export const BUILT_IN_THEMES: ThemeDefinition[] = [
       scrollbarHover: "#c8d1da",
     },
   },
+  // Shades of ink on paper and no other color (issue 172). Paper and ink are
+  // those of the Obsidian theme Frontlight E Ink Reader by David Hurtado (MIT).
+  {
+    id: "builtin-e-ink-light",
+    name: "E-Ink Light",
+    author: "Noteriv",
+    version: "1.0.0",
+    description: "Black ink on gray paper, like an e-reader",
+    colors: {
+      bgPrimary: "#e8e7e2",
+      bgSecondary: "#dddbd5",
+      bgTertiary: "#d0cec7",
+      border: "#b3b1a9",
+      textPrimary: "#1a1a19",
+      textSecondary: "#3d3c39",
+      textMuted: "#66645e",
+      accent: "#1a1a19",
+      green: "#4f4e49",
+      red: "#1a1a19",
+      yellow: "#74726b",
+      blue: "#2f2e2c",
+      mauve: "#2f2e2c",
+      peach: "#55534e",
+      teal: "#5f5d57",
+      pink: "#45443f",
+      scrollbar: "#b3b1a9",
+      scrollbarHover: "#96948c",
+    },
+  },
+  {
+    id: "builtin-e-ink-dark",
+    name: "E-Ink Dark",
+    author: "Noteriv",
+    version: "1.0.0",
+    description: "An e-reader at night: light ink on dark paper",
+    colors: {
+      bgPrimary: "#1b1b1a",
+      bgSecondary: "#141413",
+      bgTertiary: "#2e2e2c",
+      border: "#474642",
+      textPrimary: "#dddcd8",
+      textSecondary: "#bab8b2",
+      textMuted: "#8c8a83",
+      accent: "#dddcd8",
+      green: "#b0aea7",
+      red: "#f2f1ed",
+      yellow: "#a19f98",
+      blue: "#cbc9c4",
+      mauve: "#cbc9c4",
+      peach: "#a8a69f",
+      teal: "#9c9a93",
+      pink: "#bfbdb7",
+      scrollbar: "#474642",
+      scrollbarHover: "#5f5e58",
+    },
+  },
 ];
+
+/** How light a #rrggbb color is, from 0 (black) to 1 (white), as WCAG counts it. 0 for a color in another form. */
+function luminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!match) return 0;
+  const [r, g, b] = match.slice(1)
+    .map((part) => parseInt(part, 16) / 255)
+    .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The knob of a switch that is on: white, or the page's color where white would not show on the accent. */
+export function switchKnobColor({ accent, bgPrimary }: Pick<ThemeColors, "accent" | "bgPrimary">): string {
+  return luminance(accent) > 0.6 ? bgPrimary : "#ffffff";
+}
 
 /** Mix two hex colors: t=0 → a, t=1 → b. Returns #rrggbb. Falls back to `a`
  *  if either input isn't a parseable hex (custom themes using rgb()/names). */
@@ -512,6 +583,7 @@ export function applyTheme(theme: ThemeDefinition): void {
   root.setProperty("--bg-surface", theme.colors.bgTertiary);
   root.setProperty("--bg-hover", mixHex(theme.colors.bgTertiary, theme.colors.textPrimary, 0.12));
   root.setProperty("--accent-hover", mixHex(theme.colors.accent, theme.colors.textPrimary, 0.15));
+  root.setProperty("--switch-knob", switchKnobColor(theme.colors));
 }
 
 let lastApplyRequest = 0;

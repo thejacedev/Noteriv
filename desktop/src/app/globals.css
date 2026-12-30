@@ -1728,6 +1728,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   pointer-events: none;
 }
 .st-toggle.st-toggle-on .st-toggle-thumb {
+  background: var(--switch-knob, #fff);
   transform: translateX(16px);
 }
 
@@ -4084,7 +4085,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .canvas-toolbar-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--bg-primary);
 }
 
 .canvas-toolbar-btn:disabled {
@@ -6626,7 +6627,7 @@ button.model-contents-row:hover {
   padding: 6px 16px;
   font-size: 12px;
   font-weight: 500;
-  color: #fff;
+  color: var(--bg-primary);
   background: var(--accent);
   border: none;
   border-radius: 6px;

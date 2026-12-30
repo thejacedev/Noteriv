@@ -75,7 +75,7 @@
 
 .canvas-toolbar-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--bg-primary);
 }
 
 .canvas-toolbar-btn:disabled {
@@ -783,7 +783,7 @@
 .canvas-card-button.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--bg-primary);
 }
 
 .canvas-card-status {
