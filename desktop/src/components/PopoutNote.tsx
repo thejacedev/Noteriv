@@ -17,12 +17,26 @@ import { setVaultPrefs } from "@/lib/vault-prefs";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
-import { parseDestination } from "@/lib/link-resolve";
+import { parseDestination, percentDecode } from "@/lib/link-resolve";
+import { noteContaining } from "@/lib/note-path";
 import { setVimCommands } from "@/lib/vim-store";
+import { findAnchorLine, splitWikiTarget } from "@/lib/wiki-link-utils";
 import VimMode from "@/components/VimMode";
 import "@/styles/popout.css";
 
 const NOTE = /\.(md|markdown)$/i;
+
+/**
+ * The "#Heading" or "#^block" of a link that stays in its note, or null for
+ * any other link. `wikiTarget` is what a wiki link says, and `markdownDest`
+ * the destination of a markdown link as it is written.
+ */
+function placeInNote(wikiTarget: string | null | undefined, markdownDest: string | null | undefined): string | null {
+  if (wikiTarget) return wikiTarget.startsWith("#") ? wikiTarget : null;
+  if (!markdownDest) return null;
+  const { path, fragment } = parseDestination(markdownDest);
+  return !path && fragment ? percentDecode(fragment) ?? fragment : null;
+}
 
 /**
  * One note in a window of its own. It is a small editor rather than the
@@ -313,11 +327,36 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     [vaultPath, path, stampFor]
   );
 
-  // A click on a link to another note shows that note here.
+  /** Goes to the heading or block of this note that a link names: "#Heading", "#^block". */
+  const showPlace = useCallback((fragment: string) => {
+    const view = viewRef.current;
+    const { anchor } = splitWikiTarget(fragment);
+    const line = view && anchor ? findAnchorLine(view.state.doc.toString(), anchor) : null;
+    if (!view || line === null) return;
+    const pos = view.state.doc.line(line).from;
+    // EditorView is imported as a type only here; reach the static through the instance.
+    const View = view.constructor as typeof EditorView;
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: View.scrollIntoView(pos, { y: "start", yMargin: 24 }),
+    });
+    view.focus();
+  }, []);
+
+  // A click on a link to another note shows that note here, and one on a
+  // link to a heading of this note goes there.
   const followLink = useCallback(
     (event: React.MouseEvent) => {
-      const link = (event.target as HTMLElement).closest<HTMLElement>(".md-wikilink[data-target]");
+      const link = (event.target as HTMLElement).closest<HTMLElement>(".md-wikilink[data-target], a.md-link[data-vault-link]");
       const target = link?.getAttribute("data-target");
+      const place = placeInNote(target, link?.getAttribute("data-vault-link"));
+      // In an embedded note such a link names a heading of that note, which is not the one shown here.
+      if (event.button === 0 && link && place && !noteContaining(link)) {
+        event.preventDefault();
+        event.stopPropagation();
+        showPlace(place);
+        return;
+      }
       const toNote = Boolean(target && vaultPath && target.split("#")[0]);
       if (!toNote && !(event.button === 0 && webLink(event))) return;
       // On the press, and kept from the editor: it would move the cursor
@@ -327,7 +366,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       event.stopPropagation();
       if (toNote) void showNote(target!);
     },
-    [vaultPath, showNote]
+    [vaultPath, showNote, showPlace]
   );
 
   // What Vim's commands about the app do in this window (issue 146). It saves
@@ -338,7 +377,9 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       close,
       saveAndClose: close,
       followLink: (link) => {
-        if (link.kind === "wiki") void showNote(link.target);
+        const place = link.kind === "wiki" ? placeInNote(link.target, null) : placeInNote(null, link.destination);
+        if (place) showPlace(place);
+        else if (link.kind === "wiki") void showNote(link.target);
         else if (/^<?(https?:|mailto:)/i.test(link.destination)) {
           const { path: address, fragment } = parseDestination(link.destination);
           void window.electronAPI?.openExternal(address + fragment);
@@ -346,7 +387,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       },
     });
     return () => setVimCommands({});
-  }, [showNote]);
+  }, [showNote, showPlace]);
 
   const name = path.split(/[\\/]/).pop()?.replace(NOTE, "") || "Note";
   return (

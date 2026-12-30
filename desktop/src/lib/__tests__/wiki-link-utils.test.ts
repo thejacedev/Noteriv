@@ -81,6 +81,46 @@ describe("findAnchorLine", () => {
   });
 });
 
+describe("a heading named the way a web link does", () => {
+  const line = (note: string, text: string) => findAnchorLine(note, { type: "heading", text });
+
+  it("is found by its slug, in any letter case", () => {
+    const note = "# Start\n\n## Far away\n\n## What's *new* in 4.10?\n\n## 日本語 の見出し";
+    expect(line(note, "far-away")).toBe(3);
+    expect(line(note, "Far-Away")).toBe(3);
+    expect(line(note, "whats-new-in-410")).toBe(5);
+    expect(line(note, "日本語-の見出し")).toBe(7);
+    expect(line(note, "far-awa")).toBeNull();
+  });
+
+  it("is the one with that text, when there is one", () => {
+    const note = "## Far away\n\n## Far-away\n\n## Setup\n\n## Setup\n\n## Setup 1";
+    expect(line(note, "far-away")).toBe(3);
+    expect(line(note, "far-away-1")).toBe(3);
+    expect(line(note, "Far away")).toBe(1);
+    expect(line(note, "setup-1")).toBe(7);
+    expect(line(note, "Setup 1")).toBe(9);
+  });
+
+  it("is found with fewer hyphens than GitHub writes, if no other heading has that slug", () => {
+    expect(line("## Pros & cons", "pros--cons")).toBe(1);
+    expect(line("## Pros & cons", "pros-cons")).toBe(1);
+    expect(line("## 🚀 Launch", "launch")).toBe(1);
+    expect(line("## Pros & cons\n\n## Pros cons", "pros-cons")).toBe(3);
+  });
+
+  it("is not a heading without letters", () => {
+    const note = "## 🚀\n\n## ???\n\n## -";
+    expect(line(note, "--")).toBeNull();
+    expect(line(note, "***")).toBeNull();
+    expect(line(note, "missing")).toBeNull();
+  });
+
+  it("is not in the properties or in code", () => {
+    expect(line("---\n# Far away\n---\n\n```\n## Far away\n```\n", "far-away")).toBeNull();
+  });
+});
+
 describe("links with a heading or block part", () => {
   it("count as backlinks to the note", async () => {
     const files = [

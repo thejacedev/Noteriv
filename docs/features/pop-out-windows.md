@@ -93,7 +93,9 @@ A pop-out window stays on the path the note had when the window opened. It does 
 
 Clicking a `[[wiki-link]]` to another note shows that note in the same window, in place of the one that was there. Anything waiting to be saved is saved first. If that save is refused, the window stays on the note.
 
-The link is matched against note names and paths. The part after `#` is not used, so the note opens at its top, and a link written with an alias is not followed.
+The link is matched against note names and paths. The part after `#` is not used, so the note opens at its top, and a link written with an alias is not followed. A [markdown link](./wiki-links.md#markdown-links) to another note, such as `[text](Plan.md)`, is not followed either.
+
+Clicking a link to a heading or block of the note itself goes there (since 4.10.0): `[[#Next steps]]`, `[text](#next-steps)` or `[[#^intro]]`.
 
 ## Closing
 

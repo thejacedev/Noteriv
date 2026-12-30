@@ -42,6 +42,10 @@ describe("a click on a markdown link", () => {
       type: "heading",
       text: "Next steps",
     });
+    // As a web link says it. The note's text decides which heading that is (`findAnchorLine`).
+    expect(markdown("Inbox.md", "Projects/Plan.md#next-steps")?.anchor).toEqual({ type: "heading", text: "next-steps" });
+    expect(markdown("Inbox.md", "<#Next steps>")?.anchor).toEqual({ type: "heading", text: "Next steps" });
+    expect(markdown("Inbox.md", "#%C3%BCber-uns")?.anchor).toEqual({ type: "heading", text: "über-uns" });
     expect(markdown("Inbox.md", "Projects/Plan.md#^b1")?.anchor).toEqual({ type: "block", id: "b1" });
     expect(markdown("Inbox.md", "Notes/C%23%20basics.md#Types")).toEqual({
       filePath: from("Notes/C# basics.md"),

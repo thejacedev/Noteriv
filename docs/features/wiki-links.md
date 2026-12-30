@@ -41,7 +41,7 @@ You can link to a specific heading within a note by appending `#` and the headin
 See [[architecture#Caching Strategy]] for details.
 ```
 
-When you click this link, Noteriv opens the `architecture.md` file and scrolls to the heading "Caching Strategy". The heading is matched by its text. Letter case, extra spaces and inline formatting such as bold are ignored.
+When you click this link, Noteriv opens the `architecture.md` file and scrolls to the heading "Caching Strategy". The heading is matched by its text. Letter case, extra spaces and inline formatting such as bold are ignored. When no heading has that text, the form web links use is tried, so `[[architecture#caching-strategy]]` works too (since 4.10.0). See [Links to a Heading](#links-to-a-heading).
 
 To link to one paragraph, give the paragraph a block id and link to that:
 
@@ -245,12 +245,33 @@ Back to [the top](#Overview).
 | Link | A click |
 |---|---|
 | `[text](Projects/Plan.md)` | Opens the note |
-| `[text](Projects/Plan.md#Scope)` | Opens the note at the heading `Scope` |
+| `[text](Projects/Plan.md#Scope)` | Opens the note at the heading `Scope`. See [Links to a Heading](#links-to-a-heading) |
 | `[text](Projects/Plan.md#^intro)` | Opens the note at the block `^intro` |
 | `[text](files/paper.pdf#page=3)` | Opens the PDF at page 3. Other files open in their own views |
 | `[text](#Overview)` | Goes to the heading `Overview` in the note you are in |
 
 This works in live mode and in view mode. A link that leads to no file does nothing when clicked. Versions up to 2.4.13 do not open a markdown link to a note.
+
+### Links to a Heading
+
+The part after `#` can name the heading `Next steps` in two ways, in a link within the note and in a link to another note:
+
+| Written | How the heading is named |
+|---|---|
+| `[text](<#Next steps>)`, `[text](#Next%20steps)` | By its text, as in a [wiki-link](#heading-anchors) |
+| `[text](#next-steps)` | The way web pages and GitHub name it (since 4.10.0). Up to 4.9.0 a click on such a link does nothing |
+
+The second form is made from the heading's text the way GitHub makes it: in lower case, with a hyphen for each space, and without punctuation, emoji and formatting. Letters of every language stay as they are.
+
+| Heading | Link |
+|---|---|
+| `## Next steps` | `#next-steps` |
+| `## What's *new* in 4.10?` | `#whats-new-in-410` |
+| `## Über uns` | `#über-uns` |
+| `## Pros & cons` | `#pros--cons`. `#pros-cons` works too |
+| A second `## Setup` in the same note | `#setup-1`, and `#setup-2` for the third |
+
+A heading with exactly the text you wrote comes first. The other form is tried when there is none.
 
 ### How a Path Is Read
 

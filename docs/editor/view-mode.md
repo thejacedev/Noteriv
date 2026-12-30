@@ -22,7 +22,7 @@ In view mode, every Markdown construct is rendered to its final visual form:
 
 ### Headings
 
-Headings (`#` through `######`) are rendered at their proper sizes and weights. An anchor ID is generated for each heading, which enables linking to specific sections via `[link](#heading-name)` syntax.
+Headings (`#` through `######`) are rendered at their proper sizes and weights. A link can go to a heading of the note: `[link](#heading-name)` leads to the heading "Heading name" (since 4.10.0), and so do `[link](<#Heading name>)` and `[[#Heading name]]`. See [Links to a Heading](../features/wiki-links.md#links-to-a-heading).
 
 ### Links
 

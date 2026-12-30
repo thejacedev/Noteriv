@@ -57,7 +57,7 @@ If two headings at the same level have identical text (case-insensitive), the se
 Line 22, Col 1: Duplicate heading "Setup" (same as line 5)
 ```
 
-Duplicate headings are problematic for heading anchors (only one can be reliably targeted) and for the outline panel (two identical entries are confusing). The lint rule compares at the same heading level, so an `## Overview` and a `### Overview` are not considered duplicates.
+Duplicate headings are problematic for heading anchors (a link with the heading's text goes to the first one, and the [numbered form](./wiki-links.md#links-to-a-heading), `#setup-1`, changes when headings are added or moved) and for the outline panel (two identical entries are confusing). The lint rule compares at the same heading level, so an `## Overview` and a `### Overview` are not considered duplicates.
 
 ### Unclosed Code Blocks (Error)
 

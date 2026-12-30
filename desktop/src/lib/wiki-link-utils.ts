@@ -2,7 +2,7 @@
  * Shared utilities for wiki link parsing, resolution, and backlink scanning.
  */
 
-import { extractHeadings } from "./toc-utils";
+import { extractHeadings, type TocEntry } from "./toc-utils";
 import { folderOf, joinPath } from "./link-resolve";
 
 /** The place inside a note that a wiki link points at. */
@@ -51,6 +51,30 @@ function normalizeHeading(text: string): string {
     .toLowerCase();
 }
 
+/** A slug with its runs of hyphens as one, and none at its ends. */
+function looseSlug(slug: string): string {
+  return slug.replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
+/**
+ * The heading a link names. By its text first, which is how a wiki link says
+ * it, and when no heading has that text by its slug, which is how a web link
+ * does: `[text](#far-away)` for "## Far away". Links to "Pros & cons" say
+ * `#pros--cons` on GitHub and `#pros-cons` elsewhere, and in the tables of
+ * contents Noteriv wrote up to 4.9.0, so hyphens are counted only at first.
+ */
+function findHeading(headings: TocEntry[], name: string): TocEntry | undefined {
+  const text = normalizeHeading(name);
+  if (!text) return undefined;
+  const slug = name.trim().toLowerCase();
+  const loose = looseSlug(slug);
+  return (
+    headings.find((h) => normalizeHeading(h.text) === text) ??
+    headings.find((h) => h.slug === slug) ??
+    (loose ? headings.find((h) => looseSlug(h.slug) === loose) : undefined)
+  );
+}
+
 /** Number of lines taken by YAML frontmatter at the top of a note, or 0. */
 export function frontmatterLineCount(lines: string[]): number {
   if (lines[0]?.trim() !== "---") return 0;
@@ -61,7 +85,7 @@ export function frontmatterLineCount(lines: string[]): number {
 }
 
 /**
- * Find the 1-based line a wiki link anchor points at, or null when the note
+ * Find the 1-based line a link's anchor points at, or null when the note
  * has no such heading or block.
  */
 export function findAnchorLine(content: string, anchor: WikiAnchor): number | null {
@@ -69,12 +93,7 @@ export function findAnchorLine(content: string, anchor: WikiAnchor): number | nu
   const skip = frontmatterLineCount(lines);
 
   if (anchor.type === "heading") {
-    const want = normalizeHeading(anchor.text);
-    if (!want) return null;
-    const hit = extractHeadings(content).find(
-      (h) => h.line > skip && normalizeHeading(h.text) === want
-    );
-    return hit ? hit.line : null;
+    return findHeading(extractHeadings(content).filter((h) => h.line > skip), anchor.text)?.line ?? null;
   }
 
   const id = anchor.id.toLowerCase();

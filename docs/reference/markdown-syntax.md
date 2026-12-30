@@ -161,9 +161,10 @@ KaTeX supports a wide range of LaTeX commands including fractions (`\frac`), int
 [the plan](Projects/Plan.md)
 [its scope](Projects/Plan.md#Scope)
 [a neighbour](./Other.md)
+[further down](#next-steps)
 ```
 
-In the desktop app (after 2.4.13), a markdown link whose address is a path opens that note or file. The path is looked for from the top of the vault and then from the folder of the note the link is in; `./` and `../` start at the note's folder, and `/` at the top of the vault. See [Markdown Links](/features/wiki-links#markdown-links).
+In the desktop app (after 2.4.13), a markdown link whose address is a path opens that note or file. The path is looked for from the top of the vault and then from the folder of the note the link is in; `./` and `../` start at the note's folder, and `/` at the top of the vault. What follows `#` names a heading, by its text or as web pages write it: `#next-steps` for the heading "Next steps" (since 4.10.0). See [Markdown Links](/features/wiki-links#markdown-links).
 
 ### Wiki-Links
 
