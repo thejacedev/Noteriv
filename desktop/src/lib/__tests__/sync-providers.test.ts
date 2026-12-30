@@ -13,6 +13,7 @@ describe("autoSyncApplies", () => {
     expect(autoSyncApplies(undefined, "folder")).toBe(true);
     expect(autoSyncApplies("", "webdav")).toBe(true);
     expect(autoSyncApplies("", "folder")).toBe(true);
+    expect(autoSyncApplies(null, "s3")).toBe(true);
   });
 
   it("is false when nothing is set up", () => {
@@ -25,6 +26,7 @@ describe("what sync is given", () => {
   const base = {
     folderSync: { targetPath: "/cloud/Notes", direction: "both" as const },
     webdavSync: { url: "https://dav.example", username: "u", password: "p", remotePath: "/Notes", encryptionPassword: "" },
+    s3Sync: { endpoint: "https://s3.example", bucket: "notes", region: "", accessKeyId: "ID", prefix: "Noteriv" },
     syncFilter: { images: true, pdfs: false, audio: false, video: true, settings: true, excludeFolders: " Archive/ \n\n/Work\\Private\n../outside\n" },
   };
 
@@ -54,5 +56,14 @@ describe("what sync is given", () => {
       webdavSync: { ...base.webdavSync, encryptionPassword: "pw" },
     });
     expect(secret?.encryptionPassword).toBe("pw");
+  });
+
+  it("tells S3 sync which vault it is for, so that the backend finds its secret key", () => {
+    expect(providerConfig({ ...base, extraSyncProvider: "s3" }, "v1")).toEqual({
+      ...base.s3Sync,
+      vaultId: "v1",
+      filter: syncFilterConfig(base.syncFilter),
+    });
+    expect(providerConfig({ ...base, extraSyncProvider: "s3" })).toBeNull();
   });
 });

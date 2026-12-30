@@ -108,6 +108,9 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
       );
     } else {
       extensions.push(EditorState.readOnly.of(true));
+      // A checkbox in the text goes around that. Ticked here it would look
+      // ticked in the note, which nobody told.
+      extensions.push(EditorState.changeFilter.of((tr) => tr.annotation(fromContent) === true));
     }
 
     const state = EditorState.create({

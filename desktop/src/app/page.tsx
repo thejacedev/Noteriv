@@ -190,6 +190,7 @@ import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { relativePathFromVault } from "@/lib/knowledge/path-safety";
 import type { KnowledgeSourcePreset } from "@/components/KnowledgeIngest";
+import type { MindmapHandle } from "@/components/MindmapView";
 import type { EditorView } from "@codemirror/view";
 import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
 import { copySelection, deleteSelection, pasteText, selectWholeNote, writeClipboard } from "@/lib/editor-clipboard";
@@ -209,6 +210,7 @@ const ImageDialog = dynamic(() => import("@/components/ImageDialog"), { ssr: fal
 // The pop-out holds an editor, which cannot be loaded where there is no page to draw on.
 const PopoutNote = dynamic(() => import("@/components/PopoutNote"), { ssr: false });
 const WebViewer = dynamic(() => import("@/components/WebViewer"), { ssr: false });
+const MindmapView = dynamic(() => import("@/components/MindmapView"), { ssr: false });
 const SourceEditor = dynamic(() => import("@/components/SourceEditor"), { ssr: false });
 const HtmlView = dynamic(() => import("@/components/HtmlView"), { ssr: false });
 const ReadOnlyView = dynamic(() => import("@/components/ReadOnlyView"), { ssr: false });
@@ -224,9 +226,9 @@ const PDFViewer = dynamic(() => import("@/components/PDFViewer"), { ssr: false }
 const VaultInsights = dynamic(() => import("@/components/VaultInsights"), { ssr: false });
 const KnowledgeIngest = dynamic(() => import("@/components/KnowledgeIngest"), { ssr: false });
 
-type ViewMode = "live" | "source" | "view" | "split";
-type HtmlMode = Exclude<ViewMode, "live" | "split">;
-const VIEW_MODE_NAMES: Record<ViewMode, string> = { live: "Live", view: "View", source: "Source", split: "Split" };
+type ViewMode = "live" | "source" | "view" | "split" | "mindmap";
+type HtmlMode = Exclude<ViewMode, "live" | "split" | "mindmap">;
+const VIEW_MODE_NAMES: Record<ViewMode, string> = { live: "Live", view: "View", source: "Source", split: "Split", mindmap: "Mindmap" };
 type AppState = "loading" | "setup" | "app";
 
 interface TabState {
@@ -586,6 +588,7 @@ function Home() {
   // The read-only view gets its own ref: formatting commands write through
   // editorViewRef and must never reach it.
   const readViewRef = useRef<EditorView | null>(null);
+  const mindmapRef = useRef<MindmapHandle | null>(null);
   const splitReadViewRef = useRef<EditorView | null>(null);
 
   // A save set the date the note was last changed (issue 69): show it in the note.
@@ -620,7 +623,7 @@ function Home() {
     /** The end of the note's text instead: a new note, see `placeCursorInNewNote`. */
     end?: boolean;
     expires: number;
-    appliedTo?: EditorView;
+    appliedTo?: EditorView | MindmapHandle;
   } | null>(null);
   const [jumpTick, setJumpTick] = useState(0);
   // A new note that starts with properties (from "Fill in created and
@@ -897,14 +900,16 @@ function Home() {
   const htmlTab = !!currentTab && !currentTab.kind && isHtmlFile(currentTab.filePath);
   // The mode the tab in front is shown in, and the way to change it.
   const boardTab = !!currentTab && !currentTab.kind && !htmlTab && (isBoardFile(currentTab.filePath) || isBoardContent(content));
-  // A board is not split: it is edited as a board, or as its source.
-  const shownMode: ViewMode = htmlTab ? htmlMode : boardTab && viewMode === "split" ? "live" : viewMode;
+  // A board is not split, and is no map: it is edited as a board, or as its source.
+  const shownMode: ViewMode = htmlTab ? htmlMode : boardTab && (viewMode === "split" || viewMode === "mindmap") ? "live" : viewMode;
   const changeShownMode = useCallback((mode: ViewMode) => {
     if (htmlTab) {
       if (mode === "source" || mode === "view") setHtmlMode(mode);
       return;
     }
     setViewMode(mode);
+    // A place just gone to in the text is not one to go to in the map as well.
+    if (mode === "mindmap") pendingJumpRef.current = null;
     // The right half is for one thing at a time, and this note was asked for last.
     if (mode === "split") {
       splitEditorViewRef.current = null;
@@ -977,7 +982,16 @@ function Home() {
   // too, so that the left half is the text and the right one is not.
   const previewShown = shownMode === "split" && !!currentTab && !currentTab.kind && (!splitTabState || splitTabState === currentTab);
   const sideTabState = previewShown ? null : splitTabState;
-  const sideMode: ViewMode = viewMode === "split" ? "view" : viewMode;
+  // Beside a map there is text to write in: the same note's, or another one's.
+  const sideMode: ViewMode = viewMode === "split" ? "view" : viewMode === "mindmap" ? "live" : viewMode;
+
+  // A map has no editor. The one that was there before is gone, and takes
+  // what it is told without passing it on to anyone.
+  useEffect(() => {
+    if (shownMode !== "mindmap") return;
+    editorViewRef.current = null;
+    readViewRef.current = null;
+  }, [shownMode]);
 
   useEffect(() => {
     contentRef.current = content;
@@ -1557,9 +1571,9 @@ function Home() {
         await window.electronAPI.gitSync(activeVault.path, msg, activeVault.id);
       }
 
-      // Extra sync provider (folder or WebDAV)
+      // Extra sync provider (folder, WebDAV or S3)
       if (settings.extraSyncProvider !== "none") {
-        const config = providerConfig(settings);
+        const config = providerConfig(settings, activeVault.id);
         if (config) {
           const vaultPath = activeVault.path;
           const result = await window.electronAPI.syncProviderSync(
@@ -1595,7 +1609,7 @@ function Home() {
     } finally {
       syncInFlightRef.current = false;
     }
-  }, [activeVault, saveWorkspace, settings.commitMessageFormat, settings.extraSyncProvider, settings.folderSync, settings.webdavSync, settings.syncFilter, showKnowledgeIngest, runSelfHost]);
+  }, [activeVault, saveWorkspace, settings.commitMessageFormat, settings.extraSyncProvider, settings.folderSync, settings.webdavSync, settings.s3Sync, settings.syncFilter, showKnowledgeIngest, runSelfHost]);
 
   // performSync is recreated whenever the open tabs change, so the timers
   // below call it through a ref; otherwise every keystroke would restart them.
@@ -1656,7 +1670,7 @@ function Home() {
           gitReady = status.isRepo && Boolean(status.remote);
         } catch {}
       }
-      // A folder or WebDAV provider syncs on the timer whether or not Git is set up.
+      // A folder, WebDAV or S3 provider syncs on the timer whether or not Git is set up.
       if (gitReady || hasExtra) performSyncRef.current();
     }, minutes * 60_000);
     return () => clearInterval(interval);
@@ -1820,7 +1834,7 @@ function Home() {
     } catch (err) {
       const force = await confirmDialog({
         title: "Remove the vault anyway?",
-        message: `${err instanceof Error ? err.message : String(err)} If you remove it now, its SelfHost device token and vault key stay in the system credential store, under com.noteriv.SelfHost.`,
+        message: `${err instanceof Error ? err.message : String(err)} If you remove it now, the keys it syncs with stay in the system credential store, under com.noteriv.SelfHost or com.noteriv.S3.`,
         confirmLabel: "Remove anyway",
         danger: true,
       });
@@ -1901,7 +1915,7 @@ function Home() {
   // A note that was just made opens in Live, not in View (issue 100). Source
   // is a way of editing too, and is left as it is.
   const editNewNote = useCallback(() => {
-    setViewMode((mode) => (mode === "view" ? "live" : mode));
+    setViewMode((mode) => (mode === "view" || mode === "mindmap" ? "live" : mode));
   }, []);
 
   const openFile = useCallback(async (filePath: string, how: OpenHow = {}) => {
@@ -2926,8 +2940,8 @@ function Home() {
     const items: ContextMenuItem[] = [
       ...textItems,
       ...(isText ? [
-        ...(["live", "view", "source", "split"] as const).filter((mode) => (
-          mode === "live" ? !htmlTab : mode === "split" ? !htmlTab && !boardTab : true
+        ...(["live", "view", "source", "split", "mindmap"] as const).filter((mode) => (
+          mode === "live" ? !htmlTab : mode === "split" || mode === "mindmap" ? !htmlTab && !boardTab : true
         )).map((mode) => ({
           label: `Default Mode: ${VIEW_MODE_NAMES[mode]}${currentFileMode === mode ? " ✓" : ""}`,
           onClick: () => setDefaultMode(mode),
@@ -3443,6 +3457,19 @@ function Home() {
     if (pendingJumpRef.current) setJumpTick((t) => t + 1);
   }, []);
 
+  const handleMindmapReady = useCallback((map: MindmapHandle | null) => {
+    mindmapRef.current = map;
+    if (map && pendingJumpRef.current) setJumpTick((t) => t + 1);
+  }, []);
+
+  /** From a heading in the map to the same heading in the note, to write there. */
+  const openNoteAtLine = useCallback((line: number) => {
+    if (!activeTabRef.current) return;
+    pendingJumpRef.current = { filePath: activeTabRef.current, line, expires: Date.now() + 3000 };
+    setViewMode("live");
+    setJumpTick((t) => t + 1);
+  }, []);
+
   /** Opens a web or mail address. A web page can be read in the app when the user has chosen that. */
   const openWebAddress = useCallback((href: string) => {
     if (openLinksInReaderRef.current && /^https?:/i.test(href)) setWebReaderUrl(href);
@@ -3611,6 +3638,15 @@ function Home() {
       return;
     }
     if (pending.filePath !== activeTab) return;
+
+    if (shownMode === "mindmap") {
+      const map = mindmapRef.current;
+      const line = pending.anchor ? findAnchorLine(content, pending.anchor) : pending.line ?? null;
+      if (!map || pending.appliedTo === map || line === null) return;
+      pending.appliedTo = map;
+      map.showLine(line);
+      return;
+    }
 
     const view = shownMode === "view" ? readViewRef.current : editorViewRef.current;
     // Not mounted yet, or still showing the previous note: a later run handles it.
@@ -3796,6 +3832,10 @@ function Home() {
    * footnotes or the lint panel did nothing (issue 118).
    */
   const goToLine = useCallback((line: number, y: "start" | "nearest") => {
+    if (shownMode === "mindmap") {
+      mindmapRef.current?.showLine(line);
+      return;
+    }
     const reading = shownMode === "view";
     const view = reading ? readViewRef.current : editorViewRef.current;
     if (!view || !view.dom.isConnected || line < 1 || line > view.state.doc.lines) return;
@@ -4066,6 +4106,10 @@ function Home() {
         if (previewShown) handleCloseSplit();
         changeShownMode(previewShown ? "live" : "split");
       },
+      toggleMindmap: () => {
+        if (!currentTab || currentTab.kind || htmlTab || boardTab) return;
+        changeShownMode(shownMode === "mindmap" ? "live" : "mindmap");
+      },
       toggleFullscreen: handleToggleFullscreen,
       zenMode: handleZenMode,
       settings: () => setShowSettings(true),
@@ -4171,7 +4215,7 @@ function Home() {
           if (settings.hideProperties === "always") {
             showNotePropertiesPane(true);
           } else {
-            if (viewMode === "source" || (viewMode === "split" && !previewShown)) setViewMode("live");
+            if (viewMode === "source" || viewMode === "mindmap" || (viewMode === "split" && !previewShown)) setViewMode("live");
             setPropertiesCollapsed(false);
             setAddPropertyFor(currentTab.filePath);
           }
@@ -4194,8 +4238,16 @@ function Home() {
       },
       revealActiveFile: () => { if (activeTab) { if (sidebarCollapsed) handleToggleSidebar(); revealInFileList(activeTab); } },
       collapseAllFolders: () => setExpandedFolders([]),
-      foldAll: () => { const v = shownView(); if (v) foldAllHeadingsAndLists(v); },
-      unfoldAll: () => { const v = shownView(); if (v) unfoldAll(v); },
+      foldAll: () => {
+        const v = shownView();
+        if (shownMode === "mindmap") mindmapRef.current?.foldAll();
+        else if (v) foldAllHeadingsAndLists(v);
+      },
+      unfoldAll: () => {
+        const v = shownView();
+        if (shownMode === "mindmap") mindmapRef.current?.unfoldAll();
+        else if (v) unfoldAll(v);
+      },
       toggleTextDirection,
       toggleVimMode: () => {
         const vimMode = !settingsRef.current.vimMode;
@@ -4435,7 +4487,7 @@ function Home() {
           viewMode={shownMode}
           showViewModes={!currentTab?.kind}
           showLiveMode={!htmlTab}
-          showSplitMode={!htmlTab && !boardTab}
+          showNoteModes={!htmlTab && !boardTab}
           pinnedTabs={pinnedTabs}
           onTabSelect={setActiveTab}
           onTabClose={closeTab}
@@ -4661,7 +4713,8 @@ function Home() {
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
                     !htmlTab &&
-                    viewMode !== "view" && (
+                    viewMode !== "view" &&
+                    viewMode !== "mindmap" && (
                       <FormattingToolbar
                         onAction={handleCommandExecute}
                         onHighlightColor={(at) => {
@@ -4678,6 +4731,8 @@ function Home() {
                       <BoardView content={content} onChange={handleContentChange} />
                     ) : viewMode === "view" ? (
                       <ReadOnlyView content={content} onChange={handleContentChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} position={linePosition} places={readingPlaces.main} />
+                    ) : viewMode === "mindmap" ? (
+                      <MindmapView key={currentTab.filePath} content={content} title={fileNameOf(currentTab.filePath).replace(/\.(md|markdown)$/i, "")} notePath={currentTab.filePath} position={linePosition} onOpenLine={openNoteAtLine} onReady={handleMindmapReady} />
                     ) : viewMode === "source" || viewMode === "split" ? (
                       <SourceEditor content={content} onChange={handleContentChange} onViewReady={handleEditorViewReady} vaultPath={activeVault?.path} notePath={currentTab.filePath} position={linePosition} scrollLink={scrollLink.text} places={readingPlaces.main} />
                     ) : (

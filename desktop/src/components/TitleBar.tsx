@@ -24,19 +24,19 @@ interface TitleBarProps {
   vaults: Vault[];
   activeVault: Vault | null;
   sidebarCollapsed: boolean;
-  viewMode: "live" | "source" | "view" | "split";
+  viewMode: "live" | "source" | "view" | "split" | "mindmap";
   pinnedTabs: Set<string>;
   onTabSelect: (filePath: string) => void;
   onTabClose: (filePath: string) => void;
   onTabReorder: (from: number, to: number) => void;
   onToggleSidebar: () => void;
-  onViewModeChange: (mode: "live" | "source" | "view" | "split") => void;
+  onViewModeChange: (mode: "live" | "source" | "view" | "split" | "mindmap") => void;
   // Hidden for non-markdown tabs (canvas/pdf/drawing). Defaults to shown.
   showViewModes?: boolean;
   /** Off for an HTML file, which is only read or edited as text (issue 119). */
   showLiveMode?: boolean;
-  /** Off for an HTML file and for a board (issue 171). */
-  showSplitMode?: boolean;
+  /** Split and Mindmap: off for an HTML file and for a board (issues 171 and 164). */
+  showNoteModes?: boolean;
   onNewFile: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
@@ -71,7 +71,7 @@ export default function TitleBar({
   onViewModeChange,
   showViewModes = true,
   showLiveMode = true,
-  showSplitMode = true,
+  showNoteModes = true,
   onNewFile,
   onSave,
   onOpenSettings,
@@ -222,13 +222,22 @@ export default function TitleBar({
       >
         Source
       </button>
-      {showSplitMode && (
+      {showNoteModes && (
         <button
           onClick={() => onViewModeChange("split")}
           className={`view-toggle-btn ${viewMode === "split" ? "vt-active" : ""}`}
           title="Split: the note's text on the left, and the finished note on the right"
         >
           Split
+        </button>
+      )}
+      {showNoteModes && (
+        <button
+          onClick={() => onViewModeChange("mindmap")}
+          className={`view-toggle-btn ${viewMode === "mindmap" ? "vt-active" : ""}`}
+          title="Mindmap: the note's headings as a map. A click on one shows the text under it"
+        >
+          Mindmap
         </button>
       )}
     </div>

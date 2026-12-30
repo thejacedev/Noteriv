@@ -58,7 +58,7 @@ export function extractHeadings(content: string, minLevel: number = 1, maxLevel:
 }
 
 /** A heading as a page shows it, as far as its slug can tell: the rest of the markup is punctuation, which a slug drops. */
-function shownHeading(text: string): string {
+export function shownHeading(text: string): string {
   return text
     .replace(/\s+#+\s*$/, "") // closing hashes: "## Title ##"
     .replace(linkPattern(), "$1")

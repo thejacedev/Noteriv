@@ -31,6 +31,9 @@ pub(crate) enum Destination {
     Folder(PathBuf),
     /// A folder on a WebDAV server: its address, with no `/` at the end.
     WebDav(String),
+    /// A place in a bucket: the address of the service, the bucket and the
+    /// folder in it, with no `/` at the end.
+    S3(String),
 }
 
 impl Destination {
@@ -38,13 +41,21 @@ impl Destination {
         Destination::WebDav(root.trim_end_matches('/').to_string())
     }
 
+    pub(crate) fn s3(root: &str) -> Destination {
+        Destination::S3(root.trim_end_matches('/').to_string())
+    }
+
     /// What a record's `remote` says. The folder provider writes
-    /// "folder", the target and the direction on three lines; the WebDAV
-    /// provider writes the address on the first line.
+    /// "folder", the target and the direction on three lines; the S3 provider
+    /// "s3" and the place on two; the WebDAV provider writes the address on
+    /// the first line.
     fn of_record(remote: &str) -> Option<Destination> {
         if let Some(rest) = remote.strip_prefix("folder\n") {
             let target = rest.rsplit_once('\n').map_or(rest, |(target, _direction)| target);
             return (!target.is_empty()).then(|| Destination::Folder(PathBuf::from(target)));
+        }
+        if let Some(root) = remote.strip_prefix("s3\n") {
+            return (!root.is_empty()).then(|| Destination::s3(root));
         }
         let root = remote.split('\n').next().unwrap_or("");
         (root.starts_with("http://") || root.starts_with("https://")).then(|| Destination::webdav(root))
@@ -55,7 +66,7 @@ impl Destination {
     fn overlaps(&self, other: &Destination) -> bool {
         match (self, other) {
             (Destination::Folder(a), Destination::Folder(b)) => a.starts_with(b) || b.starts_with(a),
-            (Destination::WebDav(a), Destination::WebDav(b)) => {
+            (Destination::WebDav(a), Destination::WebDav(b)) | (Destination::S3(a), Destination::S3(b)) => {
                 let inside = |inner: &str, outer: &str| {
                     inner.strip_prefix(outer).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
                 };
@@ -223,6 +234,8 @@ mod tests {
             Destination::of_record("https://dav.example.com/files/me/Noteriv/\nme\nencrypted"),
             Some(Destination::WebDav("https://dav.example.com/files/me/Noteriv".into()))
         );
+        assert_eq!(Destination::of_record("s3\nhttps://s3.example/notes/Work"), Some(Destination::s3("https://s3.example/notes/Work")));
+        assert_eq!(Destination::of_record("s3\n"), None);
         assert_eq!(Destination::of_record(""), None);
         assert_eq!(Destination::of_record("folder\n"), None);
         assert_eq!(Destination::of_record("something else"), None);
@@ -245,6 +258,13 @@ mod tests {
         assert!(!dav("https://d.example/dav/Noteriv").overlaps(&dav("https://other.example/dav/Noteriv")));
 
         assert!(!folder("/cloud/Noteriv").overlaps(&dav("https://d.example/cloud/Noteriv")));
+
+        // A bucket with no folder given holds every folder in it.
+        let s3 = Destination::s3;
+        assert!(s3("https://s3.example/notes").overlaps(&s3("https://s3.example/notes/Work")));
+        assert!(!s3("https://s3.example/notes/Work").overlaps(&s3("https://s3.example/notes/Home")));
+        assert!(!s3("https://s3.example/notes").overlaps(&s3("https://s3.example/notes2")));
+        assert!(!s3("https://s3.example/notes").overlaps(&dav("https://s3.example/notes")));
     }
 
     #[test]

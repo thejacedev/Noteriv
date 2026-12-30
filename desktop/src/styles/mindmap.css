@@ -1,0 +1,281 @@
+/* ─── Mindmap view (issue 164) ─── */
+
+.mm-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  background-color: var(--bg-primary);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-muted) 28%, transparent) 1px, transparent 1px);
+}
+
+.mm-view.mm-moving {
+  cursor: grabbing;
+}
+
+.mm-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.mm-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mm-lines path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.mm-node {
+  position: absolute;
+  width: max-content;
+  max-width: 280px;
+}
+
+.mm-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--mm) 60%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mm) 12%, var(--bg-primary));
+  color: var(--text-primary);
+  font-family: var(--text-font, "Inter", system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Room for the fold button, which is half over the box. */
+.mm-folds .mm-label {
+  padding-right: 24px;
+}
+
+.mm-label:hover {
+  border-color: var(--mm);
+}
+
+.mm-label:focus-visible,
+.mm-fold:focus-visible,
+.mm-tools button:focus-visible,
+.mm-popup button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mm-picked .mm-label {
+  border-color: var(--mm);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mm) 45%, transparent);
+}
+
+.mm-root .mm-label {
+  padding: 9px 16px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mm-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-level {
+  flex: none;
+  color: color-mix(in srgb, var(--mm) 70%, var(--text-primary));
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* On the edge of its heading, where the line to the next ones starts. */
+.mm-fold {
+  position: absolute;
+  top: 50%;
+  right: -10px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1.5px solid var(--mm);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mm-fold:hover {
+  background: color-mix(in srgb, var(--mm) 30%, var(--bg-primary));
+}
+
+.mm-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  max-width: min(420px, calc(100% - 32px));
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The text under a heading */
+
+.mm-popup {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  cursor: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+
+.mm-popup-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.mm-popup-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mm-popup-open,
+.mm-popup-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mm-popup-close {
+  padding: 0 6px;
+}
+
+.mm-popup-open:hover,
+.mm-popup-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* As high as the text, and no higher than the pop-up may be. */
+.mm-popup-text {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mm-popup-text .cm-editor {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.mm-popup-text .cm-scroller {
+  padding: 0.4rem 1rem;
+}
+
+/* There is nothing to drag in here, so no room for handles either. */
+.mm-popup .mm-popup-text .cm-scroller.cm-with-handles {
+  padding-inline: 1rem;
+}
+
+.mm-popup-empty {
+  padding: 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.mm-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  cursor: default;
+}
+
+.mm-tools button {
+  min-width: 26px;
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mm-tools button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mm-percent {
+  min-width: 46px !important;
+}
+
+.mm-tools-line {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--border);
+}

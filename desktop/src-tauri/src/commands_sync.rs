@@ -132,6 +132,11 @@ fn shared_destination(
                 serde_json::from_value(shared.get("webdavSync")?.clone()).ok()?;
             crate::sync_webdav::destination(&cfg).ok()
         }
+        "s3" => {
+            let cfg: crate::sync_s3::S3Config =
+                serde_json::from_value(shared.get("s3Sync")?.clone()).ok()?;
+            crate::sync_s3::destination(&cfg).ok()
+        }
         _ => None,
     }
 }
@@ -324,6 +329,16 @@ async fn run(
             let outcome = crate::sync_webdav::sync(&args.vault_path, cfg, records).await?;
             Ok(finish(outcome, &args.vault_path))
         }
+        "s3" => {
+            let vault_id = args.config.get("vaultId").and_then(Value::as_str).unwrap_or("").to_string();
+            let cfg: crate::sync_s3::S3Config =
+                serde_json::from_value(args.config).map_err(|e| e.to_string())?;
+            guard(&args.vault_path, crate::sync_s3::destination(&cfg), records, listed)
+                .map_err(not_synced)?;
+            let secret = crate::sync_s3::secret(&vault_id).await?;
+            let outcome = crate::sync_s3::sync(&args.vault_path, cfg, secret, records).await?;
+            Ok(finish(outcome, &args.vault_path))
+        }
         other => Err(format!("Unknown sync provider: {other}")),
     }
 }
@@ -369,6 +384,17 @@ async fn test(
                 guard(vault, crate::sync_webdav::destination(&cfg), record_dir, listed)?;
             }
             crate::sync_webdav::test_connection(cfg).await
+        }
+        "s3" => {
+            let vault_id = args.config.get("vaultId").and_then(Value::as_str).unwrap_or("").to_string();
+            let cfg: crate::sync_s3::S3Config =
+                serde_json::from_value(args.config).map_err(|e| e.to_string())?;
+            // What is missing from the form is said before the key is asked for.
+            let destination = crate::sync_s3::destination(&cfg)?;
+            if let Some(vault) = vault {
+                guard(vault, Ok(destination), record_dir, listed)?;
+            }
+            crate::sync_s3::test_connection(cfg, crate::sync_s3::secret(&vault_id).await?).await
         }
         other => Err(format!("Unknown provider: {other}")),
     }
@@ -790,6 +816,45 @@ mod tests {
             Value::Object(vault_sync_from_shared(broken.as_object().unwrap(), &both, Some("work"), &records)),
             json!({ "work": kept, "home": off })
         );
+    }
+
+    #[tokio::test]
+    async fn a_bucket_folder_another_vault_syncs_with_is_refused() {
+        let base = scratch("bucket");
+        let (work, home, records) = (base.join("work"), base.join("home"), base.join("records"));
+        for dir in [&work, &home, &records] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let bucket = |prefix: &str| {
+            json!({ "endpoint": "https://s3.eu-west-1.amazonaws.com", "bucket": "notes", "region": "", "accessKeyId": "ID", "prefix": prefix, "vaultId": "home" })
+        };
+        // As the settings file has it, Work syncs with the folder and has done so.
+        let settings = json!({ "vaultSync": { "work": { "extraSyncProvider": "s3", "s3Sync": bucket("Noteriv") } } });
+        let destination = vault_destination(settings.as_object().unwrap(), "work").unwrap();
+        assert_eq!(destination, crate::sync_guard::Destination::s3("https://s3.eu-west-1.amazonaws.com/notes/Noteriv"));
+        let vaults = [
+            crate::sync_guard::ListedVault { vault: listed("Work", &work), destination: Some(destination) },
+            crate::sync_guard::ListedVault { vault: listed("Home", &home), destination: None },
+        ];
+        let record = json!({
+            "version": 1,
+            "vault": work.to_string_lossy(),
+            "remote": "s3\nhttps://s3.eu-west-1.amazonaws.com/notes/Noteriv",
+            "files": {},
+        });
+        fs::write(records.join("s3-1.json"), record.to_string()).unwrap();
+
+        // The same folder, one that holds it, and one inside it: nothing is even asked of the server.
+        for prefix in ["Noteriv", "", "Noteriv/Home"] {
+            let args = SyncRunInput { vault_path: home.to_string_lossy().into(), provider_type: "s3".into(), config: bucket(prefix) };
+            let refused = run(args, &records, &vaults).await.err().unwrap();
+            assert!(refused.contains("Work"), "{refused}");
+            let args = SyncTestInput { vault_path: Some(home.to_string_lossy().into()), provider_type: "s3".into(), config: bucket(prefix) };
+            assert!(test(args, &records, &vaults).await.unwrap_err().contains("Work"));
+        }
+        // One of its own is let through to the next step, which asks for the key.
+        let place = crate::sync_s3::destination(&serde_json::from_value(bucket("Home")).unwrap());
+        assert_eq!(guard(home.to_str().unwrap(), place, &records, &vaults), Ok(()));
     }
 
     #[test]

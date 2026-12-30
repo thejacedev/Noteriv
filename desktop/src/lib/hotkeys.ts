@@ -42,6 +42,7 @@ export type HotkeyAction =
   | "toggleSidebar"
   | "toggleViewMode"
   | "toggleSplitView"
+  | "toggleMindmap"
   | "toggleFullscreen"
   | "zenMode"
   | "settings"
@@ -173,6 +174,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "toggleSidebar", label: "Toggle Sidebar", keys: "Ctrl+B", category: "View" },
   { action: "toggleViewMode", label: "Toggle View Mode", keys: "Ctrl+E", category: "View" },
   { action: "toggleSplitView", label: "Toggle Split View", keys: "", category: "View" },
+  { action: "toggleMindmap", label: "Toggle Mindmap", keys: "", category: "View" },
   { action: "toggleFullscreen", label: "Toggle Fullscreen", keys: "F11", category: "View" },
   { action: "zenMode", label: "Zen Mode", keys: "Ctrl+Shift+E", category: "View" },
   { action: "settings", label: "Settings", keys: "Ctrl+,", category: "View" },

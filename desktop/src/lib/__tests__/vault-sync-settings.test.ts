@@ -12,6 +12,7 @@ const workSync = {
   extraSyncProvider: "webdav" as const,
   folderSync: { targetPath: "", direction: "both" as const },
   webdavSync: { url: "https://dav.example.com", username: "me", password: "secret", remotePath: "/Work", encryptionPassword: "" },
+  s3Sync: { endpoint: "https://s3.example.com", bucket: "notes", region: "eu-1", accessKeyId: "ID", prefix: "Work" },
   syncFilter: { images: true, pdfs: false, audio: false, video: false, settings: true, excludeFolders: "Archive" },
 };
 
@@ -45,7 +46,13 @@ describe("vaultSyncFrom", () => {
     expect(partial.folderSync).toEqual({ targetPath: "/cloud/N", direction: "both" });
     expect(partial.syncFilter).toEqual(DEFAULT_SETTINGS.syncFilter);
 
-    expect(vaultSyncFrom({ vaultSync: { v: { extraSyncProvider: "s3" } } }, "v").extraSyncProvider).toBe("none");
+    expect(vaultSyncFrom({ vaultSync: { v: { extraSyncProvider: "ftp" } } }, "v").extraSyncProvider).toBe("none");
+    // An entry from before there was S3 sync.
+    expect(partial.s3Sync).toEqual(DEFAULT_SETTINGS.s3Sync);
+    expect(vaultSyncFrom({ vaultSync: { v: { extraSyncProvider: "s3", s3Sync: { bucket: "b" } } } }, "v")).toMatchObject({
+      extraSyncProvider: "s3",
+      s3Sync: { bucket: "b", prefix: "Noteriv" },
+    });
     expect(vaultSyncFrom({ vaultSync: { v: "webdav" } }, "v")).toEqual(noVaultSync());
     expect(vaultSyncFrom({ vaultSync: ["v"] }, "v")).toEqual(noVaultSync());
     expect(vaultSyncFrom({ vaultSync: null }, "v")).toEqual(noVaultSync());

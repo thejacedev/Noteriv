@@ -98,6 +98,14 @@ pub async fn vault_delete(app: AppHandle, id: String, force: Option<bool>) -> Re
         }
         crate::selfhost::forget(&id).await;
     }
+    // The key of its S3 storage goes the same way.
+    if store::has_s3_sync(&id) {
+        if let Err(e) = crate::sync_s3::s3_forget_key(id.clone()).await {
+            if force != Some(true) {
+                return Err(e);
+            }
+        }
+    }
     let _ = crate::auth::remove_token(&id);
     let ok = store::delete_vault(&id);
     vaults_changed();

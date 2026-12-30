@@ -265,6 +265,9 @@ pub const SHIM_JS: &str = r#"
       syncProviderTest: function (providerType, config, vaultPath) {
         return invoke("sync_test", { args: { providerType: providerType, config: config, vaultPath: vaultPath || null } });
       },
+      s3KeyState: function (vaultId) { return invoke("s3_key_state", { vaultId: vaultId }); },
+      s3SaveKey: function (vaultId, key) { return invoke("s3_save_key", { vaultId: vaultId, key: key }); },
+      s3ForgetKey: function (vaultId) { return invoke("s3_forget_key", { vaultId: vaultId }); },
 
       // ---- search/listing
       searchInFiles: function (dir, query) { return invoke("fs_search_in_files", { args: { dir: dir, query: query } }); },

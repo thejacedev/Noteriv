@@ -37,7 +37,8 @@ export interface AppSettings {
   extraSyncProvider: import("./sync-providers").SyncProviderType;
   folderSync: { targetPath: string; direction: "push" | "pull" | "both" };
   webdavSync: { url: string; username: string; password: string; remotePath: string; encryptionPassword?: string };
-  /** What the cloud folder and WebDAV sync carry. The same choice applies to both sides. */
+  s3Sync: import("./sync-providers").S3SyncConfig;
+  /** What the cloud folder, WebDAV and S3 sync carry. The same choice applies to both sides. */
   syncFilter: import("./sync-providers").SyncFilterSettings;
   theme: string; // theme ID
   /**
@@ -170,6 +171,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   extraSyncProvider: "none",
   folderSync: { targetPath: "", direction: "both" },
   webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
+  s3Sync: { endpoint: "", bucket: "", region: "", accessKeyId: "", prefix: "Noteriv" },
   syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
   theme: "catppuccin-mocha",
   followSystemTheme: false,

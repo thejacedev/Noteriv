@@ -290,7 +290,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
               <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                 <div>
                   <h2 style={S.h2}>Connect GitHub</h2>
-                  <p style={S.p}>{setupType === "clone" ? "Sign in to access your repos." : "Optional. You can also set up Folder or WebDAV sync later in Settings."}</p>
+                  <p style={S.p}>{setupType === "clone" ? "Sign in to access your repos." : "Optional. You can also set up folder, WebDAV or S3 sync later in Settings."}</p>
                 </div>
 
                 {setupType !== "clone" && !enableGit && (

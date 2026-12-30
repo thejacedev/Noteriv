@@ -27,6 +27,7 @@ import {
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
 import AiSettings from "@/components/AiSettings";
+import S3SyncSettings from "@/components/S3SyncSettings";
 import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
@@ -1072,7 +1073,7 @@ export default function SettingsModal({
     setTestResult(null);
     try {
       const provider = settings.extraSyncProvider as SyncProviderType;
-      const config = providerConfig(settings);
+      const config = providerConfig(settings, vault?.id);
       if (!config) return;
       // The vault lets the folder test refuse a target that sync would refuse.
       const result = await window.electronAPI.syncProviderTest(provider, config, vault?.path);
@@ -1277,7 +1278,7 @@ export default function SettingsModal({
       <div className="st-group-label">Additional Sync Provider</div>
       {!vault ? (
         <div className="st-row-desc" style={{ padding: "8px 0" }}>
-          Open a vault to set up folder or WebDAV sync.
+          Open a vault to set up folder, WebDAV or S3 sync.
         </div>
       ) : (
         <Row
@@ -1383,7 +1384,19 @@ export default function SettingsModal({
         </>
       )}
 
-      {/* What to sync: the same for the cloud folder and WebDAV */}
+      {settings.extraSyncProvider === "s3" && vault && (
+        <S3SyncSettings
+          key={vault.id}
+          vaultId={vault.id}
+          config={settings.s3Sync}
+          onChange={(config) => {
+            if (config) update({ s3Sync: config });
+            setTestResult(null);
+          }}
+        />
+      )}
+
+      {/* What to sync: the same for the cloud folder, WebDAV and S3 */}
       {settings.extraSyncProvider !== "none" && (
         <>
           <Row label="Images" desc="Sync pictures (png, jpg, gif, svg, webp and the like).">

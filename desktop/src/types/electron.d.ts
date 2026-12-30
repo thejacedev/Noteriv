@@ -65,9 +65,9 @@ interface WorkspaceState {
   expandedFolders: string[]; // folder paths that are expanded
   sidebarCollapsed: boolean;
   sidebarWidth?: number;
-  viewMode: "live" | "source" | "view" | "split";
+  viewMode: "live" | "source" | "view" | "split" | "mindmap";
   fileOrder?: Record<string, string[]>; // dir path -> ordered file/folder names
-  fileViewModes?: Record<string, "live" | "source" | "view" | "split">; // per-file default view modes
+  fileViewModes?: Record<string, "live" | "source" | "view" | "split" | "mindmap">; // per-file default view modes
   pinnedTabs?: string[]; // file paths of pinned tabs
   panels?: string[]; // the side panels that are open, by the names layouts use; absent up to 3.4.0
   bookmarksPane?: "open" | "closed"; // the bookmarks pane, once opened or closed by hand
@@ -85,8 +85,9 @@ interface SelfHostRevision {
   created: number;
 }
 
-/** Where an AI provider's key is kept: "session" is in memory only. */
-type AiKeyState = "saved" | "session" | "none" | "locked";
+/** Where a key is kept: "session" is in memory only. */
+type StoredKeyState = "saved" | "session" | "none" | "locked";
+type AiKeyState = StoredKeyState;
 
 interface AiQuestion {
   id: string;
@@ -378,6 +379,10 @@ interface ElectronAPI {
     error: string | null;
   }>;
   syncProviderTest: (providerType: string, config: Record<string, any>, vaultPath?: string) => Promise<{ ok: boolean; error?: string }>;
+  /** The secret access key of a vault's S3 storage. It can be saved and forgotten, never read. */
+  s3KeyState?: (vaultId: string) => Promise<StoredKeyState>;
+  s3SaveKey?: (vaultId: string, key: string) => Promise<StoredKeyState>;
+  s3ForgetKey?: (vaultId: string) => Promise<void>;
 
   // Search / file listing
   searchInFiles: (dir: string, query: string) => Promise<{

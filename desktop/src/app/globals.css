@@ -1618,6 +1618,8 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .st-test-btn {
   font-size: 12px;
   padding: 6px 16px;
+  flex-shrink: 0;
+  white-space: nowrap;
   border-radius: 6px;
   border: 1px solid rgba(205, 214, 244, 0.1);
   background: rgba(205, 214, 244, 0.04);

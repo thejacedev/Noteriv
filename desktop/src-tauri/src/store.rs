@@ -189,6 +189,13 @@ pub fn delete_vault(id: &str) -> bool {
     true
 }
 
+/// Whether a vault was ever set up to sync with S3 storage, and may have a key saved.
+pub fn has_s3_sync(id: &str) -> bool {
+    let settings = load_settings();
+    let own = settings.get("vaultSync").and_then(|all| all.get(id)).and_then(|own| own.get("s3Sync"));
+    own.and_then(|s3| s3.get("accessKeyId")).and_then(Value::as_str).is_some_and(|key| !key.trim().is_empty())
+}
+
 /// Take a vault's own sync settings out of the settings. True when there
 /// were some.
 fn forget_vault_sync(settings: &mut Map<String, Value>, id: &str) -> bool {
