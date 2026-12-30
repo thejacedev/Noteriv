@@ -159,9 +159,9 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
   });
 
   return (
-    <div style={S.overlay}>
+    <div className="setup-wizard" style={S.overlay}>
       {/* Ambient glow */}
-      <div style={S.glow} />
+      <div className="setup-glow" style={S.glow} />
 
       <div style={S.container}>
         {/* Brand */}
@@ -169,7 +169,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
           <div style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
             <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
               <rect x="2" y="4" width="24" height="20" rx="3" stroke="var(--accent)" strokeWidth="1.8" />
-              <path d="M8 10h12M8 14h8M8 18h10" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
+              <path className="setup-logo-lines" d="M8 10h12M8 14h8M8 18h10" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
             </svg>
             <span style={{ fontSize: 22, fontWeight: 700, color: "var(--accent)", letterSpacing: "-0.03em" }}>Noteriv</span>
           </div>
@@ -180,7 +180,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
           {/* Step indicator */}
           <div style={{ display: "flex", gap: 3, padding: "18px 32px 0", justifyContent: "center" }}>
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} style={{
+              <div key={i} className={currentStepIdx >= i ? "setup-mark setup-mark-reached" : "setup-mark"} style={{
                 height: 2, borderRadius: 1, transition: "all 0.4s cubic-bezier(0.4, 0, 0.2, 1)",
                 width: currentStepIdx >= i ? 32 : 16,
                 background: currentStepIdx >= i ? "var(--accent)" : "var(--bg-surface)",
@@ -263,7 +263,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                   <h2 style={S.h2}>{setupType === "existing" ? "Choose your folder" : "Where to store it?"}</h2>
                   <p style={S.p}>{setupType === "existing" ? "Select the folder with your notes." : "Pick a parent folder, or use the default."}</p>
                 </div>
-                <button onClick={handlePickFolder} style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: "transparent", border: "1px dashed var(--border)", borderRadius: 12, color: "var(--text-muted)", fontSize: 13, cursor: "pointer", textAlign: "left" as const, transition: "border-color 0.2s", width: "100%" }}
+                <button className="setup-folder" onClick={handlePickFolder} style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 18px", background: "transparent", border: "1px dashed var(--border)", borderRadius: 12, color: "var(--text-muted)", fontSize: 13, cursor: "pointer", textAlign: "left" as const, transition: "border-color 0.2s", width: "100%" }}
                   onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--accent)"; }}
                   onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.borderColor = "var(--border)"; }}>
                   <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 5h5l1.5 1.5H16v8H2V5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>
@@ -395,7 +395,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                   </div>
                 )}
 
-                <div style={{ maxHeight: 180, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
+                <div className="setup-repos" style={{ maxHeight: 180, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
                   {loadingRepos ? (
                     <div style={{ display: "flex", justifyContent: "center", padding: 20 }}><div style={{ width: 18, height: 18, border: "2px solid var(--accent)", borderTopColor: "transparent", borderRadius: "50%", animation: "spin 0.6s linear infinite" }} /></div>
                   ) : repos.map((repo) => (

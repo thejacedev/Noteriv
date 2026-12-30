@@ -247,6 +247,40 @@ html[data-two-color="dark"] select {
   background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23fff' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
+/* The setup screen, which "New vault" opens too, has its styles in place. */
+html[data-two-color] .setup-glow {
+  display: none;
+}
+html[data-two-color] .setup-logo-lines {
+  opacity: 1;
+}
+html[data-two-color] .setup-mark {
+  background: var(--two-ink) !important;
+}
+html[data-two-color] .setup-mark:not(.setup-mark-reached) {
+  height: 1px !important;
+  align-self: center;
+}
+html[data-two-color] .setup-folder {
+  border-style: solid !important;
+}
+html[data-two-color] .setup-wizard button:not(:disabled):hover {
+  outline: 1px solid var(--two-ink);
+  outline-offset: 1px;
+}
+html[data-two-color] .setup-repos button:not(:disabled):hover {
+  outline-offset: -3px;
+}
+html[data-two-color] .setup-wizard button:disabled {
+  color: var(--two-ink) !important;
+  background: transparent !important;
+  outline: 1px dashed var(--two-ink);
+  outline-offset: -1px;
+}
+html[data-two-color] .setup-wizard button:disabled > div {
+  border: 2px dotted var(--two-ink) !important;
+}
+
 /* The previews of the themes keep their own colors. White on white needs an edge. */
 html[data-two-color] :is(.tp-card-preview, .tp-dot) {
   outline: 1px solid var(--text-primary);
