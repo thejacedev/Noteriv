@@ -84,6 +84,8 @@ code {
 }
 ```
 
+The font can also be one from the vault's [fonts folder](./fonts.md), by its name.
+
 ### Larger Headings
 
 Increase the size of headings in the preview:

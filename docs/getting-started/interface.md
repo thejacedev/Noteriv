@@ -293,8 +293,12 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
 - **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
 - **Line height** -- From 1.2 to 2.0.
+- **Interface font** -- The font of everything around the notes: Inter (the default), the system font, or a serif. Since 4.14.0.
 - **Text font** -- The font for note text in Live and Preview: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.
 - **Code font** -- The monospace font for Source mode and for code inside notes: JetBrains Mono (the default), the system monospace, or Fira Code, Cascadia Code, Source Code Pro and SF Mono when your computer has them.
+- **Emoji font** -- A color emoji font from the vault, in place of the computer's own. Since 4.14.0.
+
+Since 4.14.0 these lists also show the fonts in the vault's own fonts folder, take the name of any font on your computer, and can have fallback fonts. A note can name its own font in its properties. See [Fonts](../themes/fonts.md).
 
 Inter and JetBrains Mono come with the app since 3.0.7, so notes look the same on every computer. Up to 3.0.6 the app only named these fonts and note text was monospace everywhere; on a computer without them it fell back to the system's default monospace.
 

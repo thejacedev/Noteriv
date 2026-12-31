@@ -142,6 +142,10 @@ For fine-grained visual adjustments that go beyond what themes control, you can 
 
 See [CSS Snippets](./css-snippets.md) for details.
 
+## Fonts
+
+The interface, note text, code and emoji each have a font you can choose, and the vault can bring its own font files. See [Fonts](./fonts.md).
+
 ## Theme Colors Reference
 
 Every theme defines the following 16 color properties (plus 2 scrollbar colors):

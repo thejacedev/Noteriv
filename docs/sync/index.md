@@ -153,7 +153,7 @@ If two of your vaults were mixed this way, separate them by hand. Decide which v
 
 All files in the vault directory are included in sync, with a few exceptions:
 
-- `.noteriv/` directory: Contains application configuration and is excluded from git commits.
+- A few files in the `.noteriv/` directory that belong to one device, such as the open tabs: see [This Device's Own Files](./git-sync.md#this-device-s-own-files). The rest of it is synced: bookmarks, plugins, CSS snippets, [fonts](../themes/fonts.md) and more.
 - `.trash/` directory: Contains soft-deleted files and is excluded from git sync.
 - `.DS_Store` and `Thumbs.db`: Operating system metadata files, excluded via `.gitignore`.
 - `*.tmp` files: Temporary files, excluded via `.gitignore`.

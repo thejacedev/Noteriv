@@ -224,6 +224,8 @@ your-vault/
     snippets/             # CSS snippet files
       wider-editor.css
       custom-fonts.css
+    fonts/                # Your own fonts (since 4.14.0)
+      Vazirmatn[wght].ttf
     plugins/              # Community and custom plugins
       word-count/
         manifest.json

@@ -54,6 +54,14 @@ icon: 🐥
 
 An emoji for the note, written here when you pick one with **Change Icon…** (since 4.13.0). With **Show note icons** on in Settings > General, it is shown beside the note's name in the file list, on its tab and above the note (desktop, since 4.5.0). See [Note Icons](../features/file-list.md#note-icons).
 
+### font
+
+```yaml
+font: "Vazirmatn"
+```
+
+The font the note is shown in (desktop, since 4.14.0): one name, or a list of names in the order they are tried. It can be a font in the vault's `.noteriv/fonts` folder or one installed on your computer. See [Fonts](../themes/fonts.md#a-font-for-one-note).
+
 ### tags
 
 ```yaml

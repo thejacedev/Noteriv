@@ -139,6 +139,7 @@ export default defineConfig({
           { text: 'Themes', link: '/themes/' },
           { text: 'Custom themes', link: '/themes/custom-themes' },
           { text: 'CSS snippets', link: '/themes/css-snippets' },
+          { text: 'Fonts', link: '/themes/fonts' },
           { text: 'Plugins', link: '/plugins/' },
           { text: 'Creating plugins', link: '/plugins/creating-plugins' },
         ],
