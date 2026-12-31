@@ -112,6 +112,8 @@ The current mode is highlighted. Press `Ctrl+E` to cycle between Live, View and 
 
 The buttons for the Version history, Outline, Note properties, Tags, Bookmarks, Calendar and AI chat panels are in the ribbon on the left edge of the window. To have them at the right of the title bar, near the panels they open, switch on **Panel buttons in the title bar** in Settings > Appearance (off by default, since 4.6.0). The view mode buttons then move to the middle of the title bar. A lit button means its panel is open.
 
+When no tabs are open, the view mode buttons and the **Version history**, **Outline** and **Note properties** buttons are hidden in either layout. Open a note to bring them back.
+
 ### Window controls
 
 On the far right of the title bar, you find the settings gear icon and the standard window controls (minimize, maximize/restore, close). On macOS, window controls appear on the left side following platform conventions.
