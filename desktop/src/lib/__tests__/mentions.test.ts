@@ -29,6 +29,11 @@ describe("findMentions", () => {
   it("finds nothing for an empty name", () => {
     expect(findMentions("anything", "  ")).toEqual([]);
   });
+
+  it("leaves the address of a picture that is a link alone", () => {
+    const line = "[![Home](logo.png)](Home.md) and Home, [a (Home)](b_(Home).md)";
+    expect(findMentions(line, "Home")).toEqual([{ from: line.indexOf("Home,"), to: line.indexOf("Home,") + 4 }]);
+  });
 });
 
 describe("linkMention", () => {

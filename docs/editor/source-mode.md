@@ -107,7 +107,7 @@ When enabled in settings, a minimap appears on the right side of the editor show
 
 ## Keyboard Shortcuts in Source Mode
 
-All standard editor keyboard shortcuts work in source mode, including formatting shortcuts (`Ctrl+B` for bold, `Ctrl+I` for italic, etc.). These insert the Markdown delimiters around the selection or at the cursor position. The full shortcut reference is in the [Editor Overview](./index.md#keyboard-shortcuts-reference).
+All standard editor keyboard shortcuts work in source mode, including formatting shortcuts (`Ctrl+I` for italic, `` Ctrl+` `` for code, etc.). These insert the Markdown delimiters around the selection or at the cursor position. The full shortcut reference is in the [Editor Overview](./index.md#keyboard-shortcuts-reference).
 
 ## Comparison with Live Mode
 

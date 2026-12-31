@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,13 +21,17 @@ import {
   deleteSnapshot,
   SnapshotInfo,
 } from '@/lib/file-recovery';
-import { writeFile, readFile } from '@/lib/file-system';
+import { readFile } from '@/lib/file-system';
+import { routedUri } from '@/lib/route-path';
+import { displayPath } from '@/lib/display-path';
+import { writeWhole } from '@/lib/write-whole';
 import { diffStrings, DiffLine } from '@/lib/note-history';
 import MarkdownPreview from '@/components/MarkdownPreview';
 
 export default function RecoveryScreen() {
   const router = useRouter();
-  const { filePath } = useLocalSearchParams<{ filePath: string }>();
+  const { filePath: param } = useLocalSearchParams<{ filePath: string }>();
+  const filePath = useMemo(() => (param ? routedUri(param) : param), [param]);
   const { colors } = useTheme();
   const { vault, settings, setCurrentFile, refreshFileEntry } = useApp();
 
@@ -78,7 +82,7 @@ export default function RecoveryScreen() {
           text: 'Restore',
           style: 'destructive',
           onPress: () => {
-            const ok = writeFile(filePath, previewContent);
+            const ok = writeWhole(filePath, previewContent);
             if (ok) {
               refreshFileEntry(filePath);
               setCurrentFile(filePath);
@@ -199,7 +203,7 @@ export default function RecoveryScreen() {
   }
 
   // List mode
-  const fileName = filePath ? filePath.split('/').pop() ?? '' : '';
+  const fileName = filePath ? displayPath(filePath.split('/').pop() ?? '') : '';
 
   return (
     <SafeAreaView style={styles.container}>

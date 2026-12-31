@@ -50,11 +50,35 @@ After your first vault is set up, you can create additional vaults at any time:
 
 You can also create a vault from an existing folder that already contains markdown files. Choose "Open folder" in the wizard and point it to your existing notes directory. Noteriv indexes the folder and displays all your files immediately.
 
+### A vault keeps its name
+
+A vault's name is also saved in the vault, in `.noteriv/vault.json` (since 4.10.0). When you open the folder as a vault again, for example after you removed it from Noteriv, installed Noteriv anew or moved the folder to another computer, it has its name and the setup does not ask for one. Click **Change** beside the name to give it another.
+
+A vault from before 4.10.0 gets this file the next time you open it. Noteriv's own sync leaves the file out, so the same vault can have another name on each of your computers.
+
+### A vault's icon
+
+A vault can have an emoji as its icon, to tell it from the others at a glance (since 4.13.0). Click the vault name to open the vault switcher, point at a vault and click the smiley, then pick an emoji. **Remove** takes it away again. The icon is shown before the vault's name in the title bar and in the vault switcher.
+
+It is saved beside the name in `.noteriv/vault.json`, so the vault has it again when you open the folder anew. Like the name, it is not synced: each of your computers can have its own.
+
 ## Switching between vaults
 
 Click the vault name in the sidebar to open the vault switcher. It shows all your vaults with their names and file paths. Click any vault to switch to it. Noteriv saves the state of your current vault (the open tabs, the file list and, since the version after 3.4.0, the side panels) and restores the state of the vault you switch to. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
 
-You can also switch vaults from the command palette (`Ctrl+Shift+P`) by searching for the vault name.
+You can also switch vaults from the command palette (`Ctrl+Shift+P`) with **Switch to Vault 1**, **Switch to Vault 2** and so on. The number is the vault's place in that list.
+
+### From the app's icon
+
+On Linux, your vaults can be listed when you right-click Noteriv's icon in the app launcher or the dock, so that you open the one you want with one click. Switch on **Vaults in the app icon's menu** in Settings > General (off by default, since 4.10.0). If Noteriv is running already, it switches to that vault.
+
+The list is part of the app's menu entry, its `.desktop` file. Noteriv keeps it up to date when it starts and when you add or remove a vault, and takes it out again when you switch the setting off:
+
+- **Installed from a package** (`.deb`, `.rpm`): a copy of the entry with your vaults goes into `~/.local/share/applications`, where it takes the place of the package's own. Switching the setting off removes the copy.
+- **AppImage**: the vaults are added to the entry that an app such as AppManager or Gear Lever made for it. Nothing else in that file is changed. An AppImage without such an entry has no icon to right-click.
+- **Flatpak**: not possible, because an app in a Flatpak cannot change its entry. The setting is not shown there.
+
+Whether the list is shown is up to your desktop. GNOME and KDE Plasma are among those that can.
 
 Each vault is independent. Switching vaults changes the entire workspace: the file tree, open tabs, search scope, graph view, sync configuration, and installed plugins all switch to the new vault's state.
 
@@ -83,7 +107,9 @@ My Notes/
 │   ├── snippets/          CSS snippets
 │   ├── trash/             Soft-deleted notes (restorable)
 │   ├── bookmarks.json     Bookmarks and bookmark groups
+│   ├── pinned-notes.json  The notes pinned to the home screen
 │   ├── types.json         The types chosen for properties
+│   ├── vault.json         The vault's name and icon
 │   └── workspaces.json    Saved workspace layouts
 ├── Daily/                 Daily notes folder
 │   ├── 2026-03-18.md

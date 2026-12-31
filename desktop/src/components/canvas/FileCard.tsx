@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   fileCardKind,
   fileCardTitle,
@@ -11,98 +11,32 @@ import {
   type CanvasNode,
   type FileCardKind,
 } from "@/lib/canvas-utils";
-import { extractEmbedSection, truncateEmbed } from "@/lib/embed-utils";
-import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
+import { extractEmbedSection } from "@/lib/embed-utils";
+import { defaultDirection, noteDirection, onDefaultDirectionChange } from "@/lib/text-direction";
 import { sizeInWords } from "@/lib/media-files";
-import { sanitizeHtml } from "@/lib/sanitize-html";
+import { NOTE_PATH_ATTRIBUTE } from "@/lib/note-path";
 import { extractHeadings } from "@/lib/toc-utils";
-import { localImageTag } from "@/components/markdown/renderers/images";
-import { localMediaTag, noSupport, playerOrNote, systemPlays, unloadPlayers } from "@/components/markdown/renderers/media-player";
+import { useNoteHtml, useNoteText } from "@/components/markdown/note-text";
+import { noSupport, systemPlays, unloadPlayers } from "@/components/markdown/renderers/media-player";
 import { CardChrome, cardColor, stopPointer, type CardHandlers } from "./CardChrome";
 import { readFileBytes, useObjectUrl, useSeen } from "./media";
 
 // ─── A note ───
 
-/**
- * The text of a note, read once the card has been on screen and again each
- * time the file changes. undefined while it has not been read, null when it
- * cannot be.
- */
-function useNoteText(absolutePath: string | null, wanted: boolean): string | null | undefined {
-  const [loaded, setLoaded] = useState<{ path: string; text: string | null } | null>(null);
-  const [changes, setChanges] = useState(0);
-
-  useEffect(() => {
-    if (!absolutePath || !wanted) return;
-    let gone = false;
-    (window.electronAPI?.readFile(absolutePath) ?? Promise.resolve(null))
-      .catch(() => null)
-      .then((text) => {
-        if (!gone) setLoaded({ path: absolutePath, text });
-      });
-    return () => {
-      gone = true;
-    };
-  }, [absolutePath, wanted, changes]);
-
-  useEffect(() => {
-    if (!absolutePath) return;
-    const mine = absolutePath.replace(/\\/g, "/");
-    return window.electronAPI?.onVaultChanged?.((changed) => {
-      if (changed.replace(/\\/g, "/") === mine) setChanges((n) => n + 1);
-    });
-  }, [absolutePath]);
-
-  return loaded && loaded.path === absolutePath ? loaded.text : undefined;
-}
-
-/**
- * A note's markdown as HTML for a card. Note text is not trusted (a vault is
- * synced from other machines), so the result always goes through the sanitizer.
- */
-function noteHtml(markdown: string, vaultPath: string): string {
-  const { text, hiddenLines } = truncateEmbed(markdown, 300);
-  let html = markdownToHTML(text);
-
-  // The converter leaves wiki links as text. Make them the links the app's
-  // click handler opens, the same way an embedded note does.
-  html = html.replace(/!?\[\[([^\]|<>]+)(?:\|([^\]<>]+))?\]\]/g, (_all, target: string, alias?: string) => {
-    return `<span class="md-wikilink" data-target="${target}">${alias ?? target}</span>`;
-  });
-
-  // Images given by a path inside the vault are loaded the way the editor loads them.
-  html = html.replace(/<img src="([^"]*)" alt="([^"]*)"[^>]*>/g, (all, src: string, alt: string) => {
-    if (/^(https?:|data:|file:)/i.test(src)) return all;
-    const absolute = `${vaultPath}/${src.replace(/&amp;/g, "&")}`;
-    return localImageTag(absolute, alt.replace(/&quot;/g, '"').replace(/&amp;/g, "&"), "", "md-embed-img");
-  });
-
-  // So are sound and video: a player that reads the file when it is started.
-  html = html.replace(MEDIA_ELEMENT, (all, kind: "audio" | "video", src: string, label: string) => {
-    const plain = (text: string) => text.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-    const name = plain(label) || plain(src).split("/").pop() || "";
-    if (/^(https?:|data:|file:)/i.test(src)) return playerOrNote(all, name);
-    return localMediaTag(`${vaultPath}/${plain(src)}`, kind, name);
-  });
-
-  if (hiddenLines > 0) {
-    html += `<div class="embed-truncated">… ${hiddenLines} more lines</div>`;
-  }
-  return sanitizeHtml(html);
-}
-
-/** True for a press inside a sound or video player of a note. */
+/** True for a press on a covered spoiler, or inside a sound or video player of a note. */
 function onPlayer(target: EventTarget): boolean {
-  return target instanceof Element && target.closest(".md-media, video, audio") !== null;
+  return target instanceof Element && target.closest(".md-media, video, audio, .md-spoiler:not(.md-spoiler-shown)") !== null;
 }
 
 function NoteBody({
   text,
   subpath,
+  path,
   vaultPath,
 }: {
   text: string | null | undefined;
   subpath: string | undefined;
+  path: string;
   vaultPath: string;
 }) {
   const anchor = useMemo(() => subpathAnchor(subpath), [subpath]);
@@ -110,8 +44,9 @@ function NoteBody({
     () => (typeof text === "string" ? extractEmbedSection(text, anchor) : null),
     [text, anchor]
   );
-  const html = useMemo(() => (section ? noteHtml(section, vaultPath) : ""), [section, vaultPath]);
+  const html = useNoteHtml(section, vaultPath, path);
   const body = useRef<HTMLDivElement | null>(null);
+  const fallback = useSyncExternalStore(onDefaultDirectionChange, defaultDirection, () => "ltr" as const);
 
   // The card goes away: a player in its note lets go of its file first.
   useEffect(() => {
@@ -130,6 +65,8 @@ function NoteBody({
     <div
       ref={body}
       className="canvas-card-note embed-content"
+      {...{ [NOTE_PATH_ATTRIBUTE]: path }}
+      dir={noteDirection(text, fallback)}
       // A press on a player in the note is for the player: its start button,
       // its line, its volume. It does not drag the card or open the note.
       onPointerDown={(e) => { if (onPlayer(e.target)) stopPointer(e); }}
@@ -392,7 +329,7 @@ export function FileCard({
   if (!absolutePath) {
     body = <div className="canvas-card-status">{file ? "This file is outside the vault." : "No file."}</div>;
   } else if (kind === "note") {
-    body = <NoteBody text={noteText} subpath={node.subpath} vaultPath={vaultPath} />;
+    body = <NoteBody text={noteText} subpath={node.subpath} path={absolutePath} vaultPath={vaultPath} />;
   } else if (kind === "image") {
     body = <ImageBody key={absolutePath} absolutePath={absolutePath} seen={seen} name={title} />;
   } else if (kind === "pdf") {

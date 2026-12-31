@@ -25,6 +25,7 @@
  * commits the notes (see `commands_git.rs`).
  */
 
+import { nameKey } from "./name-key";
 import { childPath, fileNameOf, isWindowsPath, parentFolderOf } from "./file-path";
 
 export interface TrashItem {
@@ -108,7 +109,7 @@ async function entriesIn(folder: string): Promise<Entry[]> {
 }
 
 async function namesIn(folder: string): Promise<Set<string>> {
-  return new Set((await entriesIn(folder)).map((e) => e.name.toLowerCase()));
+  return new Set((await entriesIn(folder)).map((e) => nameKey(e.name)));
 }
 
 /**
@@ -143,7 +144,7 @@ export function trashFile(vaultPath: string, filePath: string): Promise<boolean>
     const inTrash = await namesIn(trash);
     const noted = await namesIn(info);
     // A name with an old note about it is passed over too.
-    const name = freeName(fileName, (c) => inTrash.has(c.toLowerCase()) || noted.has(`${c}.json`.toLowerCase()), isDirectory);
+    const name = freeName(fileName, (c) => inTrash.has(nameKey(c)) || noted.has(nameKey(`${c}.json`)), isDirectory);
     if (!(await moveFile(filePath, childPath(trash, name), isDirectory))) return false;
 
     const moved = (await entriesIn(trash)).find((e) => e.name === name);
@@ -188,7 +189,7 @@ export async function listTrash(vaultPath: string): Promise<TrashItem[]> {
   const notes = await namesIn(info);
   for (const entry of await entriesIn(trash)) {
     const metaFile = childPath(info, `${entry.name}.json`);
-    const hasNote = notes.has(`${entry.name}.json`.toLowerCase());
+    const hasNote = notes.has(nameKey(`${entry.name}.json`));
     const meta = hasNote ? await readMeta(metaFile) : null;
     if (meta) {
       const fileName = typeof meta.fileName === "string" && meta.fileName ? meta.fileName : entry.name;
@@ -273,7 +274,7 @@ export function restoreFile(vaultPath: string, trashId: string): Promise<boolean
     const folder = parentFolderOf(item.originalPath) || vaultPath;
     await window.electronAPI.createDir(folder);
     const there = await namesIn(folder);
-    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(nameKey(c)), item.isDirectory);
     if (!(await moveFile(item.contentFile, childPath(folder, name), item.isDirectory))) return false;
     if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
     return true;

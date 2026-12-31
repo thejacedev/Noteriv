@@ -38,9 +38,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// desktop/node_modules/yaml/dist/nodes/identity.js
+// ../desktop/node_modules/yaml/dist/nodes/identity.js
 var require_identity = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/identity.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/identity.js"(exports) {
     "use strict";
     var ALIAS = /* @__PURE__ */ Symbol.for("yaml.alias");
     var DOC = /* @__PURE__ */ Symbol.for("yaml.document");
@@ -95,9 +95,9 @@ var require_identity = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/visit.js
+// ../desktop/node_modules/yaml/dist/visit.js
 var require_visit = __commonJS({
-  "desktop/node_modules/yaml/dist/visit.js"(exports) {
+  "../desktop/node_modules/yaml/dist/visit.js"(exports) {
     "use strict";
     var identity = require_identity();
     var BREAK = /* @__PURE__ */ Symbol("break visit");
@@ -253,9 +253,9 @@ var require_visit = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/doc/directives.js
+// ../desktop/node_modules/yaml/dist/doc/directives.js
 var require_directives = __commonJS({
-  "desktop/node_modules/yaml/dist/doc/directives.js"(exports) {
+  "../desktop/node_modules/yaml/dist/doc/directives.js"(exports) {
     "use strict";
     var identity = require_identity();
     var visit = require_visit();
@@ -424,9 +424,9 @@ var require_directives = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/doc/anchors.js
+// ../desktop/node_modules/yaml/dist/doc/anchors.js
 var require_anchors = __commonJS({
-  "desktop/node_modules/yaml/dist/doc/anchors.js"(exports) {
+  "../desktop/node_modules/yaml/dist/doc/anchors.js"(exports) {
     "use strict";
     var identity = require_identity();
     var visit = require_visit();
@@ -494,9 +494,9 @@ var require_anchors = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/doc/applyReviver.js
+// ../desktop/node_modules/yaml/dist/doc/applyReviver.js
 var require_applyReviver = __commonJS({
-  "desktop/node_modules/yaml/dist/doc/applyReviver.js"(exports) {
+  "../desktop/node_modules/yaml/dist/doc/applyReviver.js"(exports) {
     "use strict";
     function applyReviver(reviver, obj, key2, val) {
       if (val && typeof val === "object") {
@@ -544,9 +544,9 @@ var require_applyReviver = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/toJS.js
+// ../desktop/node_modules/yaml/dist/nodes/toJS.js
 var require_toJS = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/toJS.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/toJS.js"(exports) {
     "use strict";
     var identity = require_identity();
     function toJS(value, arg, ctx) {
@@ -574,9 +574,9 @@ var require_toJS = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/Node.js
+// ../desktop/node_modules/yaml/dist/nodes/Node.js
 var require_Node = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/Node.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/Node.js"(exports) {
     "use strict";
     var applyReviver = require_applyReviver();
     var identity = require_identity();
@@ -615,9 +615,9 @@ var require_Node = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/Alias.js
+// ../desktop/node_modules/yaml/dist/nodes/Alias.js
 var require_Alias = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/Alias.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/Alias.js"(exports) {
     "use strict";
     var anchors = require_anchors();
     var visit = require_visit();
@@ -733,9 +733,9 @@ var require_Alias = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/Scalar.js
+// ../desktop/node_modules/yaml/dist/nodes/Scalar.js
 var require_Scalar = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/Scalar.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/Scalar.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Node = require_Node();
@@ -763,9 +763,9 @@ var require_Scalar = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/doc/createNode.js
+// ../desktop/node_modules/yaml/dist/doc/createNode.js
 var require_createNode = __commonJS({
-  "desktop/node_modules/yaml/dist/doc/createNode.js"(exports) {
+  "../desktop/node_modules/yaml/dist/doc/createNode.js"(exports) {
     "use strict";
     var Alias = require_Alias();
     var identity = require_identity();
@@ -838,9 +838,9 @@ var require_createNode = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/Collection.js
+// ../desktop/node_modules/yaml/dist/nodes/Collection.js
 var require_Collection = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/Collection.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/Collection.js"(exports) {
     "use strict";
     var createNode = require_createNode();
     var identity = require_identity();
@@ -981,9 +981,9 @@ var require_Collection = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyComment.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyComment.js
 var require_stringifyComment = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyComment.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyComment.js"(exports) {
     "use strict";
     var stringifyComment = (str) => str.replace(/^(?!$)(?: $)?/gm, "#");
     function indentComment(comment, indent) {
@@ -998,9 +998,9 @@ var require_stringifyComment = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/foldFlowLines.js
+// ../desktop/node_modules/yaml/dist/stringify/foldFlowLines.js
 var require_foldFlowLines = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/foldFlowLines.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/foldFlowLines.js"(exports) {
     "use strict";
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
@@ -1134,9 +1134,9 @@ ${indent}${text.slice(fold + 1, end2)}`;
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyString.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyString.js
 var require_stringifyString = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyString.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyString.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var foldFlowLines = require_foldFlowLines();
@@ -1417,9 +1417,9 @@ ${indent}`);
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringify.js
+// ../desktop/node_modules/yaml/dist/stringify/stringify.js
 var require_stringify = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringify.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringify.js"(exports) {
     "use strict";
     var anchors = require_anchors();
     var identity = require_identity();
@@ -1541,9 +1541,9 @@ ${ctx.indent}${str}`;
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyPair.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyPair.js
 var require_stringifyPair = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -1674,9 +1674,9 @@ ${ctx.indent}`;
   }
 });
 
-// desktop/node_modules/yaml/dist/log.js
+// ../desktop/node_modules/yaml/dist/log.js
 var require_log = __commonJS({
-  "desktop/node_modules/yaml/dist/log.js"(exports) {
+  "../desktop/node_modules/yaml/dist/log.js"(exports) {
     "use strict";
     var node_process = __require("process");
     function debug(logLevel, ...messages) {
@@ -1696,9 +1696,9 @@ var require_log = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/merge.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/merge.js
 var require_merge = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -1756,9 +1756,9 @@ var require_merge = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/addPairToJSMap.js
+// ../desktop/node_modules/yaml/dist/nodes/addPairToJSMap.js
 var require_addPairToJSMap = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports) {
     "use strict";
     var log = require_log();
     var merge = require_merge();
@@ -1820,9 +1820,9 @@ var require_addPairToJSMap = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/Pair.js
+// ../desktop/node_modules/yaml/dist/nodes/Pair.js
 var require_Pair = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/Pair.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/Pair.js"(exports) {
     "use strict";
     var createNode = require_createNode();
     var stringifyPair = require_stringifyPair();
@@ -1860,9 +1860,9 @@ var require_Pair = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyCollection.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyCollection.js
 var require_stringifyCollection = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
     "use strict";
     var identity = require_identity();
     var stringify = require_stringify();
@@ -2011,9 +2011,9 @@ ${indent}${end}`;
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/YAMLMap.js
+// ../desktop/node_modules/yaml/dist/nodes/YAMLMap.js
 var require_YAMLMap = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/YAMLMap.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/YAMLMap.js"(exports) {
     "use strict";
     var stringifyCollection = require_stringifyCollection();
     var addPairToJSMap = require_addPairToJSMap();
@@ -2155,9 +2155,9 @@ var require_YAMLMap = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/common/map.js
+// ../desktop/node_modules/yaml/dist/schema/common/map.js
 var require_map = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/common/map.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/common/map.js"(exports) {
     "use strict";
     var identity = require_identity();
     var YAMLMap = require_YAMLMap();
@@ -2177,9 +2177,9 @@ var require_map = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/nodes/YAMLSeq.js
+// ../desktop/node_modules/yaml/dist/nodes/YAMLSeq.js
 var require_YAMLSeq = __commonJS({
-  "desktop/node_modules/yaml/dist/nodes/YAMLSeq.js"(exports) {
+  "../desktop/node_modules/yaml/dist/nodes/YAMLSeq.js"(exports) {
     "use strict";
     var createNode = require_createNode();
     var stringifyCollection = require_stringifyCollection();
@@ -2293,9 +2293,9 @@ var require_YAMLSeq = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/common/seq.js
+// ../desktop/node_modules/yaml/dist/schema/common/seq.js
 var require_seq = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/common/seq.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/common/seq.js"(exports) {
     "use strict";
     var identity = require_identity();
     var YAMLSeq = require_YAMLSeq();
@@ -2315,9 +2315,9 @@ var require_seq = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/common/string.js
+// ../desktop/node_modules/yaml/dist/schema/common/string.js
 var require_string = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/common/string.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/common/string.js"(exports) {
     "use strict";
     var stringifyString = require_stringifyString();
     var string = {
@@ -2334,9 +2334,9 @@ var require_string = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/common/null.js
+// ../desktop/node_modules/yaml/dist/schema/common/null.js
 var require_null = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/common/null.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/common/null.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var nullTag = {
@@ -2352,9 +2352,9 @@ var require_null = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/core/bool.js
+// ../desktop/node_modules/yaml/dist/schema/core/bool.js
 var require_bool = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/core/bool.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/core/bool.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var boolTag = {
@@ -2376,9 +2376,9 @@ var require_bool = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyNumber.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyNumber.js
 var require_stringifyNumber = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyNumber.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyNumber.js"(exports) {
     "use strict";
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
@@ -2403,9 +2403,9 @@ var require_stringifyNumber = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/core/float.js
+// ../desktop/node_modules/yaml/dist/schema/core/float.js
 var require_float = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/core/float.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/core/float.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var stringifyNumber = require_stringifyNumber();
@@ -2449,9 +2449,9 @@ var require_float = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/core/int.js
+// ../desktop/node_modules/yaml/dist/schema/core/int.js
 var require_int = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/core/int.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/core/int.js"(exports) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2494,9 +2494,9 @@ var require_int = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/core/schema.js
+// ../desktop/node_modules/yaml/dist/schema/core/schema.js
 var require_schema = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/core/schema.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/core/schema.js"(exports) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -2522,9 +2522,9 @@ var require_schema = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/json/schema.js
+// ../desktop/node_modules/yaml/dist/schema/json/schema.js
 var require_schema2 = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/json/schema.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/json/schema.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var map = require_map();
@@ -2589,9 +2589,9 @@ var require_schema2 = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/binary.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/binary.js
 var require_binary = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/binary.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/binary.js"(exports) {
     "use strict";
     var node_buffer = __require("buffer");
     var Scalar = require_Scalar();
@@ -2655,9 +2655,9 @@ var require_binary = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/pairs.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/pairs.js
 var require_pairs = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -2733,9 +2733,9 @@ ${cn.comment}` : item.comment;
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/omap.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/omap.js
 var require_omap = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
     "use strict";
     var identity = require_identity();
     var toJS = require_toJS();
@@ -2811,9 +2811,9 @@ var require_omap = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/bool.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/bool.js
 var require_bool2 = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     function boolStringify({ value, source }, ctx) {
@@ -2843,9 +2843,9 @@ var require_bool2 = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/float.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/float.js
 var require_float2 = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/float.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/float.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var stringifyNumber = require_stringifyNumber();
@@ -2892,9 +2892,9 @@ var require_float2 = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/int.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/int.js
 var require_int2 = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/int.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/int.js"(exports) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
@@ -2971,9 +2971,9 @@ var require_int2 = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/set.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/set.js
 var require_set = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -3060,9 +3060,9 @@ var require_set = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
 var require_timestamp = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     function parseSexagesimal(str, asBigInt) {
@@ -3148,9 +3148,9 @@ var require_timestamp = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/yaml-1.1/schema.js
+// ../desktop/node_modules/yaml/dist/schema/yaml-1.1/schema.js
 var require_schema3 = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/yaml-1.1/schema.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/yaml-1.1/schema.js"(exports) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -3192,9 +3192,9 @@ var require_schema3 = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/tags.js
+// ../desktop/node_modules/yaml/dist/schema/tags.js
 var require_tags = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/tags.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/tags.js"(exports) {
     "use strict";
     var map = require_map();
     var _null = require_null();
@@ -3286,9 +3286,9 @@ var require_tags = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/schema/Schema.js
+// ../desktop/node_modules/yaml/dist/schema/Schema.js
 var require_Schema = __commonJS({
-  "desktop/node_modules/yaml/dist/schema/Schema.js"(exports) {
+  "../desktop/node_modules/yaml/dist/schema/Schema.js"(exports) {
     "use strict";
     var identity = require_identity();
     var map = require_map();
@@ -3318,9 +3318,9 @@ var require_Schema = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/stringify/stringifyDocument.js
+// ../desktop/node_modules/yaml/dist/stringify/stringifyDocument.js
 var require_stringifyDocument = __commonJS({
-  "desktop/node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
+  "../desktop/node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
     "use strict";
     var identity = require_identity();
     var stringify = require_stringify();
@@ -3398,9 +3398,9 @@ var require_stringifyDocument = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/doc/Document.js
+// ../desktop/node_modules/yaml/dist/doc/Document.js
 var require_Document = __commonJS({
-  "desktop/node_modules/yaml/dist/doc/Document.js"(exports) {
+  "../desktop/node_modules/yaml/dist/doc/Document.js"(exports) {
     "use strict";
     var Alias = require_Alias();
     var Collection = require_Collection();
@@ -3707,9 +3707,9 @@ var require_Document = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/errors.js
+// ../desktop/node_modules/yaml/dist/errors.js
 var require_errors = __commonJS({
-  "desktop/node_modules/yaml/dist/errors.js"(exports) {
+  "../desktop/node_modules/yaml/dist/errors.js"(exports) {
     "use strict";
     var YAMLError = class extends Error {
       constructor(name, pos, code, message) {
@@ -3772,9 +3772,9 @@ ${pointer}
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-props.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-props.js
 var require_resolve_props = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-props.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-props.js"(exports) {
     "use strict";
     function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
       let spaceBefore = false;
@@ -3906,9 +3906,9 @@ var require_resolve_props = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/util-contains-newline.js
+// ../desktop/node_modules/yaml/dist/compose/util-contains-newline.js
 var require_util_contains_newline = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/util-contains-newline.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/util-contains-newline.js"(exports) {
     "use strict";
     function containsNewline(key2) {
       if (!key2)
@@ -3948,9 +3948,9 @@ var require_util_contains_newline = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/util-flow-indent-check.js
+// ../desktop/node_modules/yaml/dist/compose/util-flow-indent-check.js
 var require_util_flow_indent_check = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/util-flow-indent-check.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/util-flow-indent-check.js"(exports) {
     "use strict";
     var utilContainsNewline = require_util_contains_newline();
     function flowIndentCheck(indent, fc, onError) {
@@ -3966,9 +3966,9 @@ var require_util_flow_indent_check = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/util-map-includes.js
+// ../desktop/node_modules/yaml/dist/compose/util-map-includes.js
 var require_util_map_includes = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
     "use strict";
     var identity = require_identity();
     function mapIncludes(ctx, items, search) {
@@ -3982,9 +3982,9 @@ var require_util_map_includes = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-block-map.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-block-map.js
 var require_resolve_block_map = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-block-map.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-block-map.js"(exports) {
     "use strict";
     var Pair = require_Pair();
     var YAMLMap = require_YAMLMap();
@@ -4090,9 +4090,9 @@ var require_resolve_block_map = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-block-seq.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-block-seq.js
 var require_resolve_block_seq = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-block-seq.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-block-seq.js"(exports) {
     "use strict";
     var YAMLSeq = require_YAMLSeq();
     var resolveProps = require_resolve_props();
@@ -4141,9 +4141,9 @@ var require_resolve_block_seq = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-end.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-end.js
 var require_resolve_end = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-end.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-end.js"(exports) {
     "use strict";
     function resolveEnd(end, offset, reqSpace, onError) {
       let comment = "";
@@ -4184,9 +4184,9 @@ var require_resolve_end = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-flow-collection.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-flow-collection.js
 var require_resolve_flow_collection = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Pair = require_Pair();
@@ -4378,9 +4378,9 @@ var require_resolve_flow_collection = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/compose-collection.js
+// ../desktop/node_modules/yaml/dist/compose/compose-collection.js
 var require_compose_collection = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/compose-collection.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/compose-collection.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -4443,9 +4443,9 @@ var require_compose_collection = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-block-scalar.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-block-scalar.js
 var require_resolve_block_scalar = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-block-scalar.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-block-scalar.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     function resolveBlockScalar(ctx, scalar, onError) {
@@ -4626,9 +4626,9 @@ var require_resolve_block_scalar = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/resolve-flow-scalar.js
+// ../desktop/node_modules/yaml/dist/compose/resolve-flow-scalar.js
 var require_resolve_flow_scalar = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/resolve-flow-scalar.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/resolve-flow-scalar.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
     var resolveEnd = require_resolve_end();
@@ -4847,9 +4847,9 @@ var require_resolve_flow_scalar = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/compose-scalar.js
+// ../desktop/node_modules/yaml/dist/compose/compose-scalar.js
 var require_compose_scalar = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
     "use strict";
     var identity = require_identity();
     var Scalar = require_Scalar();
@@ -4928,9 +4928,9 @@ var require_compose_scalar = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/util-empty-scalar-position.js
+// ../desktop/node_modules/yaml/dist/compose/util-empty-scalar-position.js
 var require_util_empty_scalar_position = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports) {
     "use strict";
     function emptyScalarPosition(offset, before, pos) {
       if (before) {
@@ -4958,9 +4958,9 @@ var require_util_empty_scalar_position = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/compose-node.js
+// ../desktop/node_modules/yaml/dist/compose/compose-node.js
 var require_compose_node = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/compose-node.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/compose-node.js"(exports) {
     "use strict";
     var Alias = require_Alias();
     var identity = require_identity();
@@ -5064,9 +5064,9 @@ var require_compose_node = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/compose-doc.js
+// ../desktop/node_modules/yaml/dist/compose/compose-doc.js
 var require_compose_doc = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/compose-doc.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/compose-doc.js"(exports) {
     "use strict";
     var Document2 = require_Document();
     var composeNode = require_compose_node();
@@ -5107,9 +5107,9 @@ var require_compose_doc = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/compose/composer.js
+// ../desktop/node_modules/yaml/dist/compose/composer.js
 var require_composer = __commonJS({
-  "desktop/node_modules/yaml/dist/compose/composer.js"(exports) {
+  "../desktop/node_modules/yaml/dist/compose/composer.js"(exports) {
     "use strict";
     var node_process = __require("process");
     var directives = require_directives();
@@ -5315,9 +5315,9 @@ ${end.comment}` : end.comment;
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/cst-scalar.js
+// ../desktop/node_modules/yaml/dist/parse/cst-scalar.js
 var require_cst_scalar = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/cst-scalar.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/cst-scalar.js"(exports) {
     "use strict";
     var resolveBlockScalar = require_resolve_block_scalar();
     var resolveFlowScalar = require_resolve_flow_scalar();
@@ -5500,9 +5500,9 @@ var require_cst_scalar = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/cst-stringify.js
+// ../desktop/node_modules/yaml/dist/parse/cst-stringify.js
 var require_cst_stringify = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/cst-stringify.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/cst-stringify.js"(exports) {
     "use strict";
     var stringify = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
     function stringifyToken(token) {
@@ -5561,9 +5561,9 @@ var require_cst_stringify = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/cst-visit.js
+// ../desktop/node_modules/yaml/dist/parse/cst-visit.js
 var require_cst_visit = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/cst-visit.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/cst-visit.js"(exports) {
     "use strict";
     var BREAK = /* @__PURE__ */ Symbol("break visit");
     var SKIP = /* @__PURE__ */ Symbol("skip children");
@@ -5623,9 +5623,9 @@ var require_cst_visit = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/cst.js
+// ../desktop/node_modules/yaml/dist/parse/cst.js
 var require_cst = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/cst.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/cst.js"(exports) {
     "use strict";
     var cstScalar = require_cst_scalar();
     var cstStringify = require_cst_stringify();
@@ -5725,9 +5725,9 @@ var require_cst = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/lexer.js
+// ../desktop/node_modules/yaml/dist/parse/lexer.js
 var require_lexer = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/lexer.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/lexer.js"(exports) {
     "use strict";
     var cst = require_cst();
     function isEmpty(ch) {
@@ -6314,9 +6314,9 @@ var require_lexer = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/line-counter.js
+// ../desktop/node_modules/yaml/dist/parse/line-counter.js
 var require_line_counter = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/line-counter.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/line-counter.js"(exports) {
     "use strict";
     var LineCounter = class {
       constructor() {
@@ -6345,9 +6345,9 @@ var require_line_counter = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/parse/parser.js
+// ../desktop/node_modules/yaml/dist/parse/parser.js
 var require_parser = __commonJS({
-  "desktop/node_modules/yaml/dist/parse/parser.js"(exports) {
+  "../desktop/node_modules/yaml/dist/parse/parser.js"(exports) {
     "use strict";
     var node_process = __require("process");
     var cst = require_cst();
@@ -7219,9 +7219,9 @@ var require_parser = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/public-api.js
+// ../desktop/node_modules/yaml/dist/public-api.js
 var require_public_api = __commonJS({
-  "desktop/node_modules/yaml/dist/public-api.js"(exports) {
+  "../desktop/node_modules/yaml/dist/public-api.js"(exports) {
     "use strict";
     var composer = require_composer();
     var Document2 = require_Document();
@@ -7316,9 +7316,9 @@ var require_public_api = __commonJS({
   }
 });
 
-// desktop/node_modules/yaml/dist/index.js
+// ../desktop/node_modules/yaml/dist/index.js
 var require_dist = __commonJS({
-  "desktop/node_modules/yaml/dist/index.js"(exports) {
+  "../desktop/node_modules/yaml/dist/index.js"(exports) {
     "use strict";
     var composer = require_composer();
     var Document2 = require_Document();
@@ -7368,7 +7368,7 @@ var require_dist = __commonJS({
   }
 });
 
-// mcp/src/server.js
+// src/server.js
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -7381,7 +7381,7 @@ import fs2 from "fs";
 import path2 from "path";
 import os from "os";
 
-// mcp/src/node-api.js
+// src/node-api.js
 import fs from "fs";
 import path from "path";
 var millis = (time) => Number.isFinite(time) ? Math.floor(time) : 0;
@@ -7474,7 +7474,7 @@ function installNodeApi() {
   globalThis.window.electronAPI = nodeApi;
 }
 
-// desktop/node_modules/@marijn/find-cluster-break/src/index.js
+// ../desktop/node_modules/@marijn/find-cluster-break/src/index.js
 var rangeFrom = [];
 var rangeTo = [];
 (() => {
@@ -7548,7 +7548,7 @@ function codePointSize(code) {
   return code < 65536 ? 1 : 2;
 }
 
-// desktop/node_modules/@codemirror/state/dist/index.js
+// ../desktop/node_modules/@codemirror/state/dist/index.js
 var Text = class _Text {
   /**
   Get the line description around the given position.
@@ -10835,80 +10835,10 @@ function findMinIndex(value, array) {
   return found;
 }
 
-// desktop/src/lib/checkbox-sync.ts
+// ../desktop/src/lib/checkbox-sync.ts
 var checkboxClick = Annotation.define();
 
-// desktop/src/lib/settings.ts
-var DEFAULT_SETTINGS = {
-  autoSaveInterval: 30,
-  spellCheck: false,
-  accentColor: "#89b4fa",
-  fontSize: 15,
-  lineHeight: 1.75,
-  editorFont: "JetBrains Mono",
-  textFont: "Inter",
-  tabSize: 4,
-  gitSyncInterval: 5,
-  syncOnSave: false,
-  pullOnOpen: true,
-  commitMessageFormat: "Sync {date} {time}",
-  extraSyncProvider: "none",
-  folderSync: { targetPath: "", direction: "both" },
-  webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
-  syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
-  theme: "catppuccin-mocha",
-  followSystemTheme: false,
-  lightTheme: "catppuccin-latte",
-  darkTheme: "catppuccin-mocha",
-  autoUpdate: true,
-  autoCollapseSidebar: true,
-  sidebarCollapseWidth: 800,
-  updateLinksOnRename: true,
-  linkFormat: "shortest",
-  useWikilinks: true,
-  newNoteLocation: "root",
-  newNoteFolder: "",
-  uniqueNoteFolder: "",
-  uniqueNoteFormat: "YYYYMMDDHHmm",
-  uniqueNoteTemplate: "",
-  interfaceZoom: 100,
-  hideSingleTabBar: false,
-  inlineTitle: true,
-  panelButtonsInTitleBar: false,
-  openNotesIn: "newTab",
-  bookmarksInNotes: false,
-  dailyNoteFolder: "Daily",
-  dailyNoteTemplate: "",
-  attachmentFolder: "attachments",
-  excludedFiles: "",
-  deletedFiles: "noteriv",
-  fileSort: "manual",
-  autoRevealFile: false,
-  titleFromProperty: false,
-  noteIcons: false,
-  noteColors: false,
-  dateProperties: false,
-  openLinksInReader: false,
-  checkParentTasks: false,
-  checkChildTasks: false,
-  folderNotes: false,
-  folderNoteAutoCreate: false,
-  folderNoteTemplate: "",
-  secondCalendar: ""
-};
-function mergeSettings(saved) {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...saved,
-    // A choice saved before a kind was added keeps the default for that kind.
-    syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...saved.syncFilter ?? {} }
-  };
-}
-
-// desktop/src/lib/properties.ts
-var import_yaml = __toESM(require_dist());
-
-// desktop/src/lib/frontmatter-block.ts
+// ../desktop/src/lib/frontmatter-block.ts
 function splitFrontmatter(content) {
   if (!content.startsWith("---")) return null;
   let pos;
@@ -10939,7 +10869,15 @@ function splitFrontmatter(content) {
   return null;
 }
 
-// desktop/src/lib/note-color.ts
+// ../desktop/src/lib/text-direction.ts
+function textDirectionOf(value) {
+  return value === "rtl" ? "rtl" : "ltr";
+}
+
+// ../desktop/src/lib/properties.ts
+var import_yaml = __toESM(require_dist());
+
+// ../desktop/src/lib/note-color.ts
 var COLOR_PROPERTY = "color";
 var HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 var UNQUOTED = /^color[ \t]*:[ \t]+(#[0-9a-f]+)[ \t]*(?:#.*)?\r?$/im;
@@ -10953,7 +10891,7 @@ function commentWithoutColor(comment) {
   return comment.slice(written.length).replace(/^\s*#?/, "") || void 0;
 }
 
-// desktop/src/lib/properties.ts
+// ../desktop/src/lib/properties.ts
 function openDocument(yaml) {
   const doc = (0, import_yaml.parseDocument)(yaml, { keepSourceTokens: true });
   if (doc.errors.length > 0) return null;
@@ -11014,7 +10952,166 @@ function deleteProperty(content, key2) {
   });
 }
 
-// desktop/src/lib/vault-paths.ts
+// ../desktop/src/lib/date-properties.ts
+var CREATED_PROPERTY = "created";
+function modifiedPropertyOf(saved) {
+  if (saved.modifiedProperty === "updated" || saved.modifiedProperty === "modified") return saved.modifiedProperty;
+  return saved.dateProperties === true ? "modified" : "updated";
+}
+function dateStampOf(settings) {
+  return settings.dateProperties ? settings.modifiedProperty : null;
+}
+var pad = (n) => String(n).padStart(2, "0");
+function propertyTime(when) {
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
+}
+function takesDateProperties(filePath) {
+  return /\.(md|markdown)$/i.test(filePath) && !/\.board\.md$/i.test(filePath);
+}
+function has(content, key2) {
+  return readProperties(content).some((p) => p.key === key2);
+}
+function nameIn(content, name) {
+  return name === "updated" && !has(content, "updated") && has(content, "modified") ? "modified" : name;
+}
+function orAsItIs(content, stamp) {
+  try {
+    return stamp();
+  } catch {
+    return content;
+  }
+}
+function withCreatedProperties(content, when, name) {
+  return orAsItIs(content, () => {
+    if (hasInvalidProperties(content)) return content;
+    const time = propertyTime(when);
+    let next = content;
+    if (!has(next, CREATED_PROPERTY)) next = setProperty(next, CREATED_PROPERTY, time);
+    const modified = nameIn(next, name);
+    if (!has(next, modified)) next = setProperty(next, modified, time);
+    return next;
+  });
+}
+function withModifiedProperty(content, when, name) {
+  return orAsItIs(content, () => {
+    if (hasInvalidProperties(content)) return content;
+    const time = propertyTime(when);
+    const modified = nameIn(content, name);
+    const current = readProperties(content).find((p) => p.key === modified);
+    if (current && current.value === time) return content;
+    return setProperty(content, modified, time);
+  });
+}
+
+// ../desktop/src/lib/week-start.ts
+function weekStartOf(value) {
+  return value === "monday" || value === "saturday" || value === "auto" ? value : "sunday";
+}
+
+// ../desktop/src/lib/settings.ts
+var DEFAULT_SETTINGS = {
+  autoSaveInterval: 30,
+  spellCheck: false,
+  accentColor: "#89b4fa",
+  fontSize: 15,
+  lineHeight: 1.75,
+  editorFont: "JetBrains Mono",
+  textFont: "Inter",
+  tabSize: 4,
+  textDirection: "ltr",
+  vimMode: false,
+  blockHandles: true,
+  spoilers: false,
+  underlineMarks: false,
+  gitSyncInterval: 5,
+  syncOnSave: false,
+  pullOnOpen: true,
+  commitMessageFormat: "Sync {date} {time}",
+  extraSyncProvider: "none",
+  folderSync: { targetPath: "", direction: "both" },
+  webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
+  syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
+  theme: "catppuccin-mocha",
+  followSystemTheme: false,
+  lightTheme: "catppuccin-latte",
+  darkTheme: "catppuccin-mocha",
+  autoUpdate: true,
+  autoCollapseSidebar: true,
+  sidebarCollapseWidth: 800,
+  updateLinksOnRename: true,
+  linkFormat: "shortest",
+  useWikilinks: true,
+  newNoteLocation: "root",
+  newNoteFolder: "",
+  uniqueNoteFolder: "",
+  uniqueNoteFormat: "YYYYMMDDHHmm",
+  uniqueNoteTemplate: "",
+  interfaceZoom: 100,
+  hideSingleTabBar: false,
+  inlineTitle: true,
+  hideProperties: "auto",
+  panelButtonsInTitleBar: false,
+  openNotesIn: "newTab",
+  bookmarksInNotes: false,
+  dailyNoteFolder: "Daily",
+  dailyNoteTemplate: "",
+  attachmentFolder: "attachments",
+  excludedFiles: "",
+  deletedFiles: "noteriv",
+  fileSort: "manual",
+  autoRevealFile: false,
+  titleFromProperty: false,
+  titleFromHtml: false,
+  htmlMatchTheme: false,
+  aiProvider: "",
+  aiModels: {},
+  aiCloudflareAccount: "",
+  aiCustomAddress: "",
+  noteIcons: false,
+  noteColors: false,
+  dateProperties: false,
+  modifiedProperty: "updated",
+  openLinksInReader: false,
+  checkParentTasks: false,
+  checkChildTasks: false,
+  folderNotes: false,
+  vaultActions: false,
+  folderNoteAutoCreate: false,
+  folderNoteTemplate: "",
+  secondCalendar: "",
+  weekStart: "sunday"
+};
+function mergeSettings(saved) {
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    // A choice saved before a kind was added keeps the default for that kind.
+    syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...saved.syncFilter ?? {} },
+    textDirection: textDirectionOf(saved.textDirection),
+    modifiedProperty: modifiedPropertyOf(saved),
+    weekStart: weekStartOf(saved.weekStart),
+    // A value this version does not know is as good as none.
+    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto"
+  };
+}
+
+// ../desktop/src/lib/vault-unique-notes.ts
+function isObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function pickVaultUniqueNotes(settings) {
+  return { uniqueNoteFolder: settings.uniqueNoteFolder, uniqueNoteTemplate: settings.uniqueNoteTemplate };
+}
+function vaultUniqueNotesFrom(stored, vaultId) {
+  const shared = pickVaultUniqueNotes(mergeSettings(stored));
+  const all = stored.vaultUniqueNotes;
+  const entry = vaultId && isObject(all) ? all[vaultId] : void 0;
+  if (!isObject(entry)) return shared;
+  const text = (key2) => typeof entry[key2] === "string" ? entry[key2] : shared[key2];
+  return { uniqueNoteFolder: text("uniqueNoteFolder"), uniqueNoteTemplate: text("uniqueNoteTemplate") };
+}
+
+// ../desktop/src/lib/vault-paths.ts
 function slashes(path3) {
   return path3.replace(/\\/g, "/");
 }
@@ -11039,7 +11136,7 @@ function fromVaultRelative(relative, vaultPath) {
   return [root, ...parts].join(separator);
 }
 
-// desktop/src/lib/bookmarks.ts
+// ../desktop/src/lib/bookmarks.ts
 var KINDS = ["file", "folder", "search", "heading"];
 function splitTarget(bookmark) {
   if (bookmark.kind !== "heading") return { path: bookmark.target, rest: "" };
@@ -11119,7 +11216,7 @@ function removeBookmarkPaths(store, deletedPath) {
   return items.length === store.items.length ? store : { ...store, items };
 }
 
-// desktop/src/lib/board-utils.ts
+// ../desktop/src/lib/board-utils.ts
 var CARD_TOKEN = new RegExp("(?<=^|\\s)#([\\p{L}\\p{M}\\p{N}_\\/\\u200c\\u200d-]+)|@due\\((\\d{4}-\\d{2}-\\d{2})\\)|(?<=^|\\s)@(\\p{L}[\\p{L}\\p{M}\\p{N}_-]*)\\(([^()]*)\\)", "gu");
 function isBoardContent(content) {
   const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -11132,7 +11229,7 @@ function isBoardFile(path3) {
   return path3.endsWith(".board.md");
 }
 
-// desktop/src/lib/bookmarks-in-notes.ts
+// ../desktop/src/lib/bookmarks-in-notes.ts
 var FAVORITE_PROPERTY = "favorite";
 function favoriteKey(path3) {
   return path3.replace(/\\/g, "/");
@@ -11160,7 +11257,7 @@ function bookmarksWithFavorites(list, favorites) {
   return { groups: list.groups, items };
 }
 
-// desktop/src/lib/bases/values.ts
+// ../desktop/src/lib/bases/values.ts
 function dateValue(ms, hasTime) {
   return { kind: "date", ms, hasTime };
 }
@@ -11168,7 +11265,7 @@ function durationValue(months, days, ms) {
   return { kind: "duration", months, days, ms };
 }
 
-// desktop/src/lib/bases/dates.ts
+// ../desktop/src/lib/bases/dates.ts
 var MS_PER_SECOND = 1e3;
 var MS_PER_MINUTE = 60 * MS_PER_SECOND;
 var MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -11219,7 +11316,7 @@ var LOCALIZED = {
   LLLL: "dddd, MMMM D, YYYY h:mm A"
 };
 var FORMAT_TOKEN = /\[([^\]]*)\]|LTS|LT|LLLL|LLL|LL|L|YYYY|YY|Qo|Q|MMMM|MMM|MM|Mo|M|DDDD|DDDo|DDD|DD|Do|D|dddd|ddd|dd|do|d|E|HH|H|hh|h|kk|k|mm|m|ss|s|SSS|SS|S|A|a|ZZ|Z|X|x|GGGG|GG|gggg|gg|WW|Wo|W|ww|wo|w/g;
-function pad(value, width) {
+function pad2(value, width) {
   const text = String(Math.abs(Math.trunc(value))).padStart(width, "0");
   return value < 0 ? `-${text}` : text;
 }
@@ -11251,7 +11348,7 @@ function zoneText(d, separator) {
   const offset = -d.getTimezoneOffset();
   const sign = offset < 0 ? "-" : "+";
   const abs = Math.abs(offset);
-  return `${sign}${pad(Math.floor(abs / 60), 2)}${separator}${pad(abs % 60, 2)}`;
+  return `${sign}${pad2(Math.floor(abs / 60), 2)}${separator}${pad2(abs % 60, 2)}`;
 }
 function formatDate(ms, format) {
   const d = new Date(ms);
@@ -11262,9 +11359,9 @@ function formatDate(ms, format) {
     const hours12 = d.getHours() % 12 || 12;
     switch (token) {
       case "YYYY":
-        return pad(d.getFullYear(), 4);
+        return pad2(d.getFullYear(), 4);
       case "YY":
-        return pad(d.getFullYear() % 100, 2);
+        return pad2(d.getFullYear() % 100, 2);
       case "Q":
         return String(Math.floor(d.getMonth() / 3) + 1);
       case "Qo":
@@ -11274,19 +11371,19 @@ function formatDate(ms, format) {
       case "MMM":
         return MONTHS[d.getMonth()].slice(0, 3);
       case "MM":
-        return pad(d.getMonth() + 1, 2);
+        return pad2(d.getMonth() + 1, 2);
       case "Mo":
         return ordinal(d.getMonth() + 1);
       case "M":
         return String(d.getMonth() + 1);
       case "DDDD":
-        return pad(dayOfYear(d), 3);
+        return pad2(dayOfYear(d), 3);
       case "DDDo":
         return ordinal(dayOfYear(d));
       case "DDD":
         return String(dayOfYear(d));
       case "DD":
-        return pad(d.getDate(), 2);
+        return pad2(d.getDate(), 2);
       case "Do":
         return ordinal(d.getDate());
       case "D":
@@ -11304,29 +11401,29 @@ function formatDate(ms, format) {
       case "E":
         return String(d.getDay() || 7);
       case "HH":
-        return pad(d.getHours(), 2);
+        return pad2(d.getHours(), 2);
       case "H":
         return String(d.getHours());
       case "hh":
-        return pad(hours12, 2);
+        return pad2(hours12, 2);
       case "h":
         return String(hours12);
       case "kk":
-        return pad(d.getHours() || 24, 2);
+        return pad2(d.getHours() || 24, 2);
       case "k":
         return String(d.getHours() || 24);
       case "mm":
-        return pad(d.getMinutes(), 2);
+        return pad2(d.getMinutes(), 2);
       case "m":
         return String(d.getMinutes());
       case "ss":
-        return pad(d.getSeconds(), 2);
+        return pad2(d.getSeconds(), 2);
       case "s":
         return String(d.getSeconds());
       case "SSS":
-        return pad(d.getMilliseconds(), 3);
+        return pad2(d.getMilliseconds(), 3);
       case "SS":
-        return pad(Math.floor(d.getMilliseconds() / 10), 2);
+        return pad2(Math.floor(d.getMilliseconds() / 10), 2);
       case "S":
         return String(Math.floor(d.getMilliseconds() / 100));
       case "A":
@@ -11342,21 +11439,21 @@ function formatDate(ms, format) {
       case "x":
         return String(ms);
       case "GGGG":
-        return pad(weekOf(d, 1, 4).year, 4);
+        return pad2(weekOf(d, 1, 4).year, 4);
       case "GG":
-        return pad(weekOf(d, 1, 4).year % 100, 2);
+        return pad2(weekOf(d, 1, 4).year % 100, 2);
       case "gggg":
-        return pad(weekOf(d, 0, 1).year, 4);
+        return pad2(weekOf(d, 0, 1).year, 4);
       case "gg":
-        return pad(weekOf(d, 0, 1).year % 100, 2);
+        return pad2(weekOf(d, 0, 1).year % 100, 2);
       case "WW":
-        return pad(weekOf(d, 1, 4).week, 2);
+        return pad2(weekOf(d, 1, 4).week, 2);
       case "Wo":
         return ordinal(weekOf(d, 1, 4).week);
       case "W":
         return String(weekOf(d, 1, 4).week);
       case "ww":
-        return pad(weekOf(d, 0, 1).week, 2);
+        return pad2(weekOf(d, 0, 1).week, 2);
       case "wo":
         return ordinal(weekOf(d, 0, 1).week);
       case "w":
@@ -11367,7 +11464,7 @@ function formatDate(ms, format) {
   });
 }
 
-// desktop/src/lib/file-list.ts
+// ../desktop/src/lib/file-list.ts
 function nameComparer(locale) {
   const options = { numeric: true, sensitivity: "base" };
   const own = new Intl.Collator(locale, options);
@@ -11416,9 +11513,9 @@ function templatePath(vaultPath, template) {
   if (!clean) return null;
   return `${vaultPath}/${/\.(md|markdown)$/i.test(clean) ? clean : `${clean}.md`}`;
 }
-var pad2 = (n, width = 2) => String(n).padStart(width, "0");
+var pad3 = (n, width = 2) => String(n).padStart(width, "0");
 function timestampName(date) {
-  return pad2(date.getFullYear(), 4) + pad2(date.getMonth() + 1) + pad2(date.getDate()) + pad2(date.getHours()) + pad2(date.getMinutes());
+  return pad3(date.getFullYear(), 4) + pad3(date.getMonth() + 1) + pad3(date.getDate()) + pad3(date.getHours()) + pad3(date.getMinutes());
 }
 var UNIQUE_NOTE_FORMAT = "YYYYMMDDHHmm";
 function uniqueNoteName(date, format) {
@@ -11445,7 +11542,7 @@ function nextUniqueName(date, format, taken) {
   return `${first}-${date.getTime()}`;
 }
 
-// desktop/src/lib/file-path.ts
+// ../desktop/src/lib/file-path.ts
 function isWindowsPath(path3) {
   return /^[A-Za-z]:([\\/]|$)/.test(path3) || path3.startsWith("\\\\");
 }
@@ -11466,7 +11563,7 @@ function childPath(folder, name) {
   return `${trimmed}${windows ? "\\" : "/"}${name}`;
 }
 
-// desktop/src/lib/template-utils.ts
+// ../desktop/src/lib/template-utils.ts
 var DAYS = [
   "Sunday",
   "Monday",
@@ -11543,7 +11640,7 @@ function fillTemplate(content, noteTitle, now = /* @__PURE__ */ new Date()) {
   );
 }
 
-// desktop/src/lib/daily-note.ts
+// ../desktop/src/lib/daily-note.ts
 function dailyNoteFolder(vaultPath, folder) {
   const own = insideVault(folder);
   return own ? own.split("/").reduce(childPath, vaultPath) : vaultPath;
@@ -11570,47 +11667,7 @@ function dailyTemplateName(setting, dateStr, now = /* @__PURE__ */ new Date()) {
   });
 }
 
-// desktop/src/lib/date-properties.ts
-var CREATED_PROPERTY = "created";
-var MODIFIED_PROPERTY = "modified";
-var pad3 = (n) => String(n).padStart(2, "0");
-function propertyTime(when) {
-  return `${when.getFullYear()}-${pad3(when.getMonth() + 1)}-${pad3(when.getDate())}T${pad3(when.getHours())}:${pad3(when.getMinutes())}`;
-}
-function takesDateProperties(filePath) {
-  return /\.(md|markdown)$/i.test(filePath) && !/\.board\.md$/i.test(filePath);
-}
-function has(content, key2) {
-  return readProperties(content).some((p) => p.key === key2);
-}
-function orAsItIs(content, stamp) {
-  try {
-    return stamp();
-  } catch {
-    return content;
-  }
-}
-function withCreatedProperties(content, when) {
-  return orAsItIs(content, () => {
-    if (hasInvalidProperties(content)) return content;
-    const time = propertyTime(when);
-    let next = content;
-    if (!has(next, CREATED_PROPERTY)) next = setProperty(next, CREATED_PROPERTY, time);
-    if (!has(next, MODIFIED_PROPERTY)) next = setProperty(next, MODIFIED_PROPERTY, time);
-    return next;
-  });
-}
-function withModifiedProperty(content, when) {
-  return orAsItIs(content, () => {
-    if (hasInvalidProperties(content)) return content;
-    const time = propertyTime(when);
-    const current = readProperties(content).find((p) => p.key === MODIFIED_PROPERTY);
-    if (current && current.value === time) return content;
-    return setProperty(content, MODIFIED_PROPERTY, time);
-  });
-}
-
-// desktop/src/lib/tag-utils.ts
+// ../desktop/src/lib/tag-utils.ts
 var TAG_REGEX = /(?<=\s|^)#([a-zA-Z][\w/\-]*)/g;
 var CODE_FENCE_REGEX = /^(`{3,}|~{3,})/;
 var INLINE_CODE_REGEX = /`[^`]*`/g;
@@ -11638,7 +11695,10 @@ function parseTags(content) {
   return Array.from(tags);
 }
 
-// desktop/src/lib/trash-utils.ts
+// ../desktop/src/lib/name-key.ts
+var nameKey = (name) => name.normalize("NFC").toLowerCase();
+
+// ../desktop/src/lib/trash-utils.ts
 function trashFolder(vaultPath) {
   return childPath(vaultPath, ".trash");
 }
@@ -11676,7 +11736,7 @@ async function entriesIn(folder) {
   }
 }
 async function namesIn(folder) {
-  return new Set((await entriesIn(folder)).map((e) => e.name.toLowerCase()));
+  return new Set((await entriesIn(folder)).map((e) => nameKey(e.name)));
 }
 async function moveFile(from, to, isDirectory = false) {
   if (await window.electronAPI.rename(from, to).catch(() => false)) return true;
@@ -11697,7 +11757,7 @@ function trashFile(vaultPath, filePath) {
     const isDirectory = (await entriesIn(parentFolderOf(filePath))).some((e) => e.name === fileName2 && e.isDirectory);
     const inTrash = await namesIn(trash);
     const noted = await namesIn(info);
-    const name = freeName(fileName2, (c) => inTrash.has(c.toLowerCase()) || noted.has(`${c}.json`.toLowerCase()), isDirectory);
+    const name = freeName(fileName2, (c) => inTrash.has(nameKey(c)) || noted.has(nameKey(`${c}.json`)), isDirectory);
     if (!await moveFile(filePath, childPath(trash, name), isDirectory)) return false;
     const moved = (await entriesIn(trash)).find((e) => e.name === name);
     const meta = { originalPath: filePath, deletedAt: (/* @__PURE__ */ new Date()).toISOString(), fileName: fileName2, mtime: moved?.mtime ?? 0 };
@@ -11729,7 +11789,7 @@ async function listTrash(vaultPath) {
   const notes = await namesIn(info);
   for (const entry of await entriesIn(trash)) {
     const metaFile = childPath(info, `${entry.name}.json`);
-    const hasNote = notes.has(`${entry.name}.json`.toLowerCase());
+    const hasNote = notes.has(nameKey(`${entry.name}.json`));
     const meta = hasNote ? await readMeta(metaFile) : null;
     if (meta) {
       const fileName3 = typeof meta.fileName === "string" && meta.fileName ? meta.fileName : entry.name;
@@ -11797,14 +11857,14 @@ function restoreFile(vaultPath, trashId) {
     const folder = parentFolderOf(item.originalPath) || vaultPath;
     await window.electronAPI.createDir(folder);
     const there = await namesIn(folder);
-    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+    const name = freeName(fileNameOf(item.originalPath), (c) => there.has(nameKey(c)), item.isDirectory);
     if (!await moveFile(item.contentFile, childPath(folder, name), item.isDirectory)) return false;
     if (item.metaFile) await window.electronAPI.deleteFile(item.metaFile);
     return true;
   });
 }
 
-// desktop/src/lib/line-endings.ts
+// ../desktop/src/lib/line-endings.ts
 function toLf(text) {
   return text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text;
 }
@@ -11826,7 +11886,7 @@ function withLineEndingsOf(text, onDisk) {
   return toLf(text).replace(/\n/g, "\r\n");
 }
 
-// desktop/src/lib/link-resolve.ts
+// ../desktop/src/lib/link-resolve.ts
 var NOTE_EXT = /\.(md|markdown)$/i;
 function isNotePath(path3) {
   return NOTE_EXT.test(path3);
@@ -12057,7 +12117,7 @@ var LinkIndex = class _LinkIndex {
   }
 };
 
-// desktop/src/lib/mentions.ts
+// ../desktop/src/lib/mentions.ts
 function protectedSpans(line) {
   const spans = [];
   const patterns = [
@@ -12065,6 +12125,8 @@ function protectedSpans(line) {
     // [[wiki links]] and ![[embeds]]
     /!?\[[^\]]*\]\([^)]*\)/g,
     // [text](url) and images
+    /\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g,
+    // where a link goes whose text holds a picture
     /(`+)[^`]*?\1/g,
     // inline code
     /\b(?:https?|mailto):[^\s)>\]]+/g,
@@ -12127,7 +12189,7 @@ function outgoingLinks(content) {
 }
 function markdownFileLinks(line) {
   const links = [];
-  const regex = /\]\(((?:[^()]|\([^()]*\))+?)\)/g;
+  const regex = /\]\(((?=[^)])[^()]*(?:\([^()]*\)[^()]*)*)\)/g;
   let match;
   while ((match = regex.exec(line)) !== null) {
     const written = parseDestination(match[1]).path;
@@ -12137,7 +12199,7 @@ function markdownFileLinks(line) {
   return links;
 }
 
-// mcp/src/server.js
+// src/server.js
 installNodeApi();
 var VERSION = "1.1.0";
 function findConfigDir() {
@@ -12163,13 +12225,19 @@ function loadNoterivConfig() {
   return { vaults: [], activeVaultId: null };
 }
 function appSettings() {
+  return mergeSettings(storedSettings());
+}
+function storedSettings() {
   try {
-    const text = fs2.readFileSync(path2.join(findConfigDir(), "settings.json"), "utf-8");
-    const saved = JSON.parse(text);
-    return mergeSettings(saved && typeof saved === "object" ? saved : {});
+    const saved = JSON.parse(fs2.readFileSync(path2.join(findConfigDir(), "settings.json"), "utf-8"));
+    return saved && typeof saved === "object" ? saved : {};
   } catch {
-    return mergeSettings({});
+    return {};
   }
+}
+function uniqueNotesOf(vaultPath) {
+  const vault = loadNoterivConfig().vaults.find((v) => path2.resolve(String(v.path)) === path2.resolve(vaultPath));
+  return vaultUniqueNotesFrom(storedSettings(), vault?.id);
 }
 var activeVaultPath = process.argv[2] || null;
 function getActiveVault() {
@@ -12248,12 +12316,14 @@ function excludedTest(settings) {
   return (relPath) => patterns.length > 0 && isExcludedPath(relPath, patterns);
 }
 function newNoteText(settings, full, text) {
-  return settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) ? withCreatedProperties(text, /* @__PURE__ */ new Date()) : text;
+  const stamp = dateStampOf(settings);
+  return stamp && takesDateProperties(full) && !isBoardContent(text) ? withCreatedProperties(text, /* @__PURE__ */ new Date(), stamp) : text;
 }
 function savedText(settings, full, next, before) {
   let text = next;
-  if (settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
-    text = withModifiedProperty(text, /* @__PURE__ */ new Date());
+  const stamp = dateStampOf(settings);
+  if (stamp && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
+    text = withModifiedProperty(text, /* @__PURE__ */ new Date(), stamp);
   }
   return withLineEndingsOf(text, before);
 }
@@ -12357,7 +12427,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     { name: "set_vault_path", description: "Set a custom vault path (for vaults not in Noteriv config)", inputSchema: { type: "object", properties: { path: { type: "string", description: "Absolute path to vault directory" } }, required: ["path"] } },
     // --- Notes ---
     { name: "read_note", description: "Read a note's full content by relative path", inputSchema: { type: "object", properties: { path: PATH }, required: ["path"] } },
-    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and modified' setting on, a new note gets created and modified properties and a changed one gets modified.", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
+    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and updated' setting on, a new note gets created and updated properties and a changed one gets a new updated (or modified, where that is the name picked in the app or already in the note).", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
     { name: "append_to_note", description: "Append text to the end of an existing note", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Text to append" } }, required: ["path", "content"] } },
     { name: "create_note", description: "Make a new note named `name`, where the app's 'New notes go' setting puts new notes (or in `folder`). Refuses a name that is taken. Optionally starts from a template note.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Note name, without .md" }, content: { type: "string", description: "Optional text (after the template's, if one is given)" }, folder: { type: "string", description: "Optional folder inside the vault" }, template: { type: "string", description: "Optional template note, e.g. 'Templates/Meeting'. {{date}}, {{time}}, {{datetime}}, {{title}}, {{weekday}}, {{month}}, {{year}} are filled in." } }, required: ["name"] } },
     { name: "create_unique_note", description: "Make a unique note named from the time (Zettelkasten style), with the app's unique note settings: name format, folder and template", inputSchema: { type: "object", properties: { content: { type: "string", description: "Optional text (after the template's, if one is set)" } } } },
@@ -12482,15 +12552,16 @@ Available: ${config.vaults.map((v) => v.name).join(", ")}`);
       case "create_unique_note": {
         const vp = requireVault();
         const settings = appSettings();
-        const folder = path2.resolve(uniqueNoteFolder(vp, settings.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
+        const own = uniqueNotesOf(vp);
+        const folder = path2.resolve(uniqueNoteFolder(vp, own.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
         inVault(vp, folder, { allowRoot: true });
         fs2.mkdirSync(folder, { recursive: true });
-        const taken = new Set(fs2.readdirSync(folder).map((n) => n.toLowerCase()));
-        const title = nextUniqueName(/* @__PURE__ */ new Date(), settings.uniqueNoteFormat, (c) => taken.has(`${c}.md`.toLowerCase()));
+        const taken = new Set(fs2.readdirSync(folder).map(nameKey));
+        const title = nextUniqueName(/* @__PURE__ */ new Date(), settings.uniqueNoteFormat, (c) => taken.has(nameKey(`${c}.md`)));
         const full = path2.join(folder, `${title}.md`);
         let text = "";
         let note = "";
-        const from = templatePath(vp, settings.uniqueNoteTemplate);
+        const from = templatePath(vp, own.uniqueNoteTemplate);
         if (from) {
           const template = readText(from);
           if (template === null) note = `
@@ -12605,10 +12676,10 @@ ${linking.map((l) => `  ${l.path} (line ${l.line})`).join("\n")}`;
         const folder = path2.dirname(item.originalPath);
         let there = /* @__PURE__ */ new Set();
         try {
-          there = new Set(fs2.readdirSync(folder).filter((n) => !n.startsWith(".")).map((n) => n.toLowerCase()));
+          there = new Set(fs2.readdirSync(folder).filter((n) => !n.startsWith(".")).map(nameKey));
         } catch {
         }
-        const name2 = freeName(path2.basename(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+        const name2 = freeName(path2.basename(item.originalPath), (c) => there.has(nameKey(c)), item.isDirectory);
         if (!await restoreFile(vp, item.id)) return err(`Could not restore: ${args.id}`);
         const back = path2.join(folder, name2);
         return ok(`Restored: ${back.startsWith(vp + path2.sep) ? rel(vp, back) : back}`);

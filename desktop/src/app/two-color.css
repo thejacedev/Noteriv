@@ -1,0 +1,426 @@
+/* A theme that uses only two colors: E-Ink Light and E-Ink Dark (issue 175).
+ *
+ * `applyTheme` puts data-two-color on the page while such a theme shows. Every
+ * color here is one of the two: nothing is see-through, nothing has a shadow.
+ * What stands out does so by a line, by being filled, or by its letters.
+ *
+ * two-color.generated.css has the app's own rules in two colors, written by
+ * scripts/two-color-css.mjs. This file comes after it and has what that script
+ * cannot know. --two-ink and --two-paper never change places; --text-primary
+ * and --bg-primary do, inside whatever is filled.
+ */
+
+/* ── Everywhere ── */
+
+/* A fade from black to white is gray on its way, and an e-reader draws every step. */
+html[data-two-color] *,
+html[data-two-color] *::before,
+html[data-two-color] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+html[data-two-color] ::placeholder {
+  color: var(--text-primary) !important;
+  opacity: 1 !important;
+  font-style: italic;
+}
+
+/* WebKit lightens a solid color under a selection to a gray, but not one that
+   is see-through, even if nobody can tell. */
+html[data-two-color] ::selection {
+  color: var(--two-paper) !important;
+  background: color-mix(in srgb, var(--two-ink) 99.9%, transparent) !important;
+}
+
+html[data-two-color] :focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -2px;
+}
+
+html[data-two-color] :is(.cm-content, input, textarea):focus-visible {
+  outline: none;
+}
+
+/* ── The editor ── */
+
+/* CodeMirror draws the selection under the text, where black would hide it. So
+   the page marks the text itself, and CodeMirror's boxes only show where the
+   page marks nothing: in an editor without the focus, and with several
+   selections at once. */
+html[data-two-color] .cm-editor .cm-content ::selection,
+html[data-two-color] .cm-editor .cm-content::selection,
+html[data-two-color] .cm-editor .cm-line::selection,
+html[data-two-color] .cm-editor .cm-line ::selection {
+  color: var(--two-paper) !important;
+  background: color-mix(in srgb, var(--two-ink) 99.9%, transparent) !important;
+}
+html[data-two-color] .cm-editor .cm-selectionLayer .cm-selectionBackground {
+  background: transparent !important;
+  outline: 1px solid var(--two-ink);
+}
+html[data-two-color] .cm-editor.cm-focused:not(:has(.cm-cursor-secondary)) .cm-selectionLayer {
+  display: none;
+}
+
+/* The text of the syntax colors is one color; some of them are faded too. */
+html[data-two-color] .cm-content span[class^="ͼ"] {
+  opacity: 1 !important;
+}
+
+html[data-two-color] .cm-editor .cm-activeLine {
+  background: transparent !important;
+}
+
+/* Focus mode fades the other lines. Here the line you are on gets a box. */
+html[data-two-color] .editor-focus-mode .cm-editor .cm-activeLine {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+html[data-two-color] .cm-editor .cm-searchMatch,
+html[data-two-color] .cm-editor .cm-selectionMatch {
+  background: transparent !important;
+  outline: 1px solid var(--text-primary);
+}
+html[data-two-color] .cm-editor .cm-searchMatch-selected,
+html[data-two-color] .cm-editor .cm-searchMatch-selected * {
+  color: var(--two-paper) !important;
+  background: var(--two-ink) !important;
+}
+
+/* ── Notes ── */
+
+html[data-two-color] :is(.md-link-wrapper a, .md-link, .md-wikilink) {
+  text-underline-offset: 3px;
+}
+
+/* A plain highlight is filled. The colored ones cannot show their color, so
+   each has a line of its own kind. */
+html[data-two-color] mark.md-highlight {
+  color: var(--two-paper);
+  background: var(--two-ink);
+}
+html[data-two-color] mark.md-highlight :is(strong, em, code, del, a, span) {
+  color: inherit !important;
+}
+html[data-two-color] mark.md-highlight[class*="md-highlight-"] {
+  color: inherit;
+  background: transparent;
+  border: 0 solid var(--text-primary);
+}
+html[data-two-color] mark.md-highlight-red { border-width: 2px !important; }
+html[data-two-color] mark.md-highlight-orange { border: 2px dashed var(--text-primary) !important; }
+html[data-two-color] mark.md-highlight-yellow { border-width: 1px !important; }
+html[data-two-color] mark.md-highlight-green { border: 2px dotted var(--text-primary) !important; }
+html[data-two-color] mark.md-highlight-blue { border-bottom-width: 3px !important; }
+html[data-two-color] mark.md-highlight-purple { border-bottom: 3px double var(--text-primary) !important; }
+html[data-two-color] mark.md-highlight-brown { border-bottom: 3px dotted var(--text-primary) !important; }
+html[data-two-color] mark.md-highlight-black { color: #fff !important; background: #000 !important; border-width: 1px !important; }
+html[data-two-color] mark.md-highlight-white { color: #000 !important; background: #fff !important; border-width: 1px !important; }
+
+/* Boxes that were only a tint. */
+html[data-two-color] :is(.md-inline-code code, .md-tag, .fm-chip) {
+  border: 1px solid var(--text-primary);
+}
+
+/* Covered text shows as a filled bar. */
+html[data-two-color] .md-spoiler:not(.md-spoiler-shown) {
+  background: var(--text-primary);
+}
+
+/* Code has no colors to tell its words apart, so they differ in weight and slant. */
+html[data-two-color] :is(.tok-keyword, .hljs-keyword) { font-weight: 700; }
+html[data-two-color] :is(.tok-comment, .hljs-comment) { font-style: italic; }
+
+/* A corner is only round where two lines meet. */
+html[data-two-color] :is(.md-callout-header, .callout-block) {
+  border-radius: 0;
+}
+
+/* The lines under the rows are enough. */
+html[data-two-color] .md-table-divider {
+  visibility: hidden;
+}
+
+/* ── Styles set on an element itself ──
+   Boards, dialogs and canvas cards mix their colors in place. */
+
+html[data-two-color] {
+  --overlay: transparent;
+}
+html[data-two-color] [style*="color-mix"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid var(--text-primary) !important;
+}
+html[data-two-color] [style*="opacity: 0."] {
+  opacity: 1 !important;
+}
+html[data-two-color] [style*="--callout-color"] {
+  --callout-color: var(--text-primary) !important;
+}
+html[data-two-color] svg [fill^="rgba"] {
+  fill: none;
+}
+html[data-two-color] button[aria-pressed="true"] {
+  color: var(--two-paper) !important;
+  background: var(--two-ink) !important;
+}
+html[data-two-color] [data-card-index] {
+  outline: 1px solid var(--text-primary);
+}
+
+/* ── Controls ── */
+
+html[data-two-color] .cm-search input {
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border-style: solid;
+  border-color: var(--text-primary);
+}
+html[data-two-color] :is(input[type="checkbox"], input[type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin: 0 4px 0 0;
+  border: 1px solid var(--text-primary);
+  border-radius: 2px;
+  background: transparent;
+  vertical-align: -2px;
+}
+html[data-two-color] input[type="radio"] {
+  border-radius: 50%;
+}
+html[data-two-color] :is(input[type="checkbox"], input[type="radio"]):checked {
+  background: var(--text-primary) !important;
+  border: 3px solid var(--bg-primary);
+  outline: 1px solid var(--text-primary);
+  outline-offset: -1px;
+}
+html[data-two-color] input[type="range"] {
+  accent-color: var(--text-primary);
+}
+
+html[data-two-color] :is(.st-toggle, .vs-toggle, .snippet-toggle, .doc-mode-switch) {
+  background: transparent;
+  outline: 1px solid var(--two-ink);
+  outline-offset: 0;
+}
+html[data-two-color] :is(.st-toggle.st-toggle-on, .vs-toggle-on, .snippet-toggle-on) {
+  background: var(--two-ink);
+}
+
+/* A menu entry has no edge to draw dashed. */
+html[data-two-color] :is(.ctx-disabled, .ctx-disabled:hover) {
+  outline: none;
+  text-decoration: line-through;
+}
+
+html[data-two-color] .fm-type-btn:disabled {
+  outline: none;
+}
+
+/* A command without a shortcut. */
+html[data-two-color] .settings-key-btn:empty {
+  border-color: transparent;
+}
+
+/* The system draws a list in gray, and its arrow is a picture with a color of
+   its own. */
+html[data-two-color] select {
+  appearance: none;
+  padding-right: 24px;
+  background-color: var(--bg-primary);
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23000' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+html[data-two-color="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23fff' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* The setup screen, which "New vault" opens too, has its styles in place. */
+html[data-two-color] .setup-glow {
+  display: none;
+}
+html[data-two-color] .setup-logo-lines {
+  opacity: 1;
+}
+html[data-two-color] .setup-mark {
+  background: var(--two-ink) !important;
+}
+html[data-two-color] .setup-mark:not(.setup-mark-reached) {
+  height: 1px !important;
+  align-self: center;
+}
+html[data-two-color] .setup-folder {
+  border-style: solid !important;
+}
+html[data-two-color] .setup-wizard button:not(:disabled):hover {
+  outline: 1px solid var(--two-ink);
+  outline-offset: 1px;
+}
+html[data-two-color] .setup-repos button:not(:disabled):hover {
+  outline-offset: -3px;
+}
+html[data-two-color] .setup-wizard button:disabled {
+  color: var(--two-ink) !important;
+  background: transparent !important;
+  outline: 1px dashed var(--two-ink);
+  outline-offset: -1px;
+}
+html[data-two-color] .setup-wizard button:disabled > div {
+  border: 2px dotted var(--two-ink) !important;
+}
+
+/* The previews of the themes keep their own colors. White on white needs an edge. */
+html[data-two-color] :is(.tp-card-preview, .tp-dot) {
+  outline: 1px solid var(--text-primary);
+}
+
+/* A button in the color of its grade, on a tint of it. */
+html[data-two-color] .fc-grade {
+  border-color: var(--text-primary) !important;
+  background: transparent !important;
+}
+html[data-two-color] .fc-grade:hover {
+  outline: 1px solid var(--text-primary);
+}
+
+/* The three window buttons of a Mac. */
+html[data-two-color] .mac-dot {
+  border: 1px solid var(--text-primary);
+}
+
+/* How much was written on a day: a larger square, not a darker one. */
+html[data-two-color] [data-level] {
+  opacity: 1 !important;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+html[data-two-color] [data-level="1"] { transform: scale(0.35); }
+html[data-two-color] [data-level="2"] { transform: scale(0.55); }
+html[data-two-color] [data-level="3"] { transform: scale(0.8); }
+
+/* What Mermaid fades in its own styles, and a task that is urgent. */
+html[data-two-color] .mermaid-widget-inner svg :is(.section, .tick, .pieCircle, .edgeLabel rect, .labelBkg, .cluster rect) {
+  opacity: 1 !important;
+}
+html[data-two-color] .mermaid-widget-inner svg .legend rect {
+  stroke: var(--text-primary) !important;
+}
+html[data-two-color] .mermaid-widget-inner svg text.slice {
+  paint-order: stroke;
+  stroke: var(--bg-primary);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+html[data-two-color] .mermaid-widget-inner svg rect[class*="crit"] {
+  stroke-width: 4px !important;
+}
+
+/* The calendar: a day of another month, a day with a daily note open, and a
+   dash for something due beside the dot of a daily note. */
+html[data-two-color] .cal-day-out {
+  font-style: italic;
+  font-size: 10px;
+}
+html[data-two-color] .cal-day-today {
+  text-decoration: underline;
+}
+html[data-two-color] .cal-day-open {
+  outline: 1px solid var(--text-primary);
+  outline-offset: -1px;
+}
+html[data-two-color] .cal-dot-due {
+  width: 8px;
+  height: 2px;
+  margin-top: 1px;
+  border-radius: 0;
+}
+
+/* The version of the note that is open. */
+html[data-two-color] .vh-current {
+  color: var(--text-primary);
+  background: transparent;
+  font-weight: 700;
+}
+
+html[data-two-color] .cm-panel.cm-search {
+  padding-right: 34px !important;
+  flex-wrap: wrap;
+}
+html[data-two-color] .cm-panel.cm-search button[name="close"] {
+  border: none !important;
+}
+
+/* The line under the name of a connection, also between its words. */
+html[data-two-color] .canvas-edge-label {
+  stroke-width: 10px;
+}
+
+html[data-two-color] .canvas-pen {
+  stroke: var(--text-primary);
+}
+
+html[data-two-color] .canvas-node-sticky {
+  background: var(--bg-primary) !important;
+}
+
+/* Cards and groups with a color: the same kinds of lines as the highlights. */
+html[data-two-color] .canvas-node:is([data-color="red"], [data-sticky-color="pink"]) { border: 3px solid var(--text-primary); }
+html[data-two-color] .canvas-node:is([data-color="orange"], [data-sticky-color="peach"]) { border: 2px dashed var(--text-primary); }
+html[data-two-color] .canvas-node:is([data-color="yellow"], [data-sticky-color="yellow"]) { border: 1px solid var(--text-primary); }
+html[data-two-color] .canvas-node:is([data-color="green"], [data-sticky-color="green"]) { border: 3px dotted var(--text-primary); }
+html[data-two-color] .canvas-node:is([data-color="blue"], [data-sticky-color="blue"]) { border-bottom: 5px solid var(--text-primary); }
+html[data-two-color] .canvas-node:is([data-color="purple"], [data-sticky-color="purple"]) { border: 4px double var(--text-primary); }
+
+html[data-two-color] .canvas-minimap-node {
+  background: transparent;
+  border: 1px solid var(--text-primary);
+}
+
+/* The chosen row is filled: it needs no bar beside it. */
+html[data-two-color] .sb-indicator {
+  display: none;
+}
+
+/* The guide lines of the file list are there to be overlooked. */
+html[data-two-color] .sb-guide {
+  background: none;
+  border-inline-start: 1px dotted var(--text-primary);
+}
+
+/* Added and removed lines have + and - in front; the letters say it too. */
+html[data-two-color] .nh-diff-add .nh-diff-text { font-weight: 700; }
+html[data-two-color] .nh-diff-remove .nh-diff-text { text-decoration: line-through; }
+
+/* ── Notes pinned to the home screen ── */
+
+/* Their paper is dark on light in every other theme, whatever the theme is. */
+html[data-two-color] .pin {
+  --text-primary: var(--two-ink);
+  --text-secondary: var(--two-ink);
+  --text-muted: var(--two-ink);
+  --accent: var(--two-ink);
+  --border: var(--two-ink);
+  --bg-primary: var(--two-paper);
+  --bg-secondary: var(--two-paper);
+  --bg-tertiary: var(--two-paper);
+  --bg-surface: var(--two-paper);
+  --bg-hover: var(--two-paper);
+  border: 1px solid var(--two-ink);
+}
+
+/* There are no colors to pick here. */
+html[data-two-color] .pin-dot {
+  display: none;
+}

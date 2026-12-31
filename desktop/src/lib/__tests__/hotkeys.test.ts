@@ -42,7 +42,7 @@ describe("isAppHotkey", () => {
   it("ignores ordinary typing and unbound combinations", () => {
     expect(isAppHotkey(press("g"))).toBe(false);
     expect(isAppHotkey(press("Enter"))).toBe(false);
-    expect(isAppHotkey(press("j", { ctrl: true }))).toBe(false);
+    expect(isAppHotkey(press("j", { ctrl: true, alt: true }))).toBe(false);
   });
 
   it("follows rebinding", () => {
@@ -89,6 +89,15 @@ describe("matchesHotkey", () => {
     // AZERTY: the key where QWERTY has Q is A, and types "a".
     expect(matchesHotkey(press("a", { ctrl: true, code: "KeyQ" }), "Ctrl+A")).toBe(true);
     expect(matchesHotkey(press("a", { ctrl: true, code: "KeyQ" }), "Ctrl+Q")).toBe(false);
+  });
+
+  it("matches Ctrl+Shift+\\, whose key types a bar with Shift", () => {
+    expect(matchesHotkey(press("|", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+Shift+\\")).toBe(true);
+    expect(matchesHotkey(press("\\", { ctrl: true, code: "Backslash" }), "Ctrl+\\")).toBe(true);
+    expect(matchesHotkey(press("|", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+\\")).toBe(false);
+    // German: that key types "#", and AltGr with the one beside Y types the bar.
+    expect(matchesHotkey(press("'", { ctrl: true, shift: true, code: "Backslash" }), "Ctrl+Shift+\\")).toBe(false);
+    expect(matchesHotkey(press("|", { ctrl: true, alt: true, code: "IntlBackslash" }), "Ctrl+\\")).toBe(false);
   });
 
   it("does not take Shift+1 for 1", () => {
@@ -165,6 +174,13 @@ describe("tab and vault numbers (issues 95, 96)", () => {
     expect(merged.find((b) => b.action === "togglePinTab")?.keys).toBe("");
     expect(merged.find((b) => b.action === "insertTable")?.keys).toBe("Ctrl+Shift+T");
     expect(mergeHotkeys({ togglePinTab: "Ctrl+Shift+Y" }).find((b) => b.action === "togglePinTab")?.keys).toBe("Ctrl+Shift+Y");
+  });
+
+  it("gives Recent Notes Ctrl+J, unless the user gave it to something else (issue 138)", () => {
+    const keysOf = (saved: Parameters<typeof mergeHotkeys>[0]) => mergeHotkeys(saved).find((b) => b.action === "recentNotes")?.keys;
+    expect(keysOf({})).toBe("Ctrl+J");
+    expect(keysOf({ insertTable: "ctrl+j" })).toBe("");
+    expect(keysOf({ recentNotes: "Ctrl+Alt+J" })).toBe("Ctrl+Alt+J");
   });
 
   it("keeps the user's own binding for a numbered action", () => {

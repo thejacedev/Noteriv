@@ -52,6 +52,8 @@ The enabled/disabled state is stored in `.noteriv/snippet-config.json`:
 }
 ```
 
+Both files belong to the vault, so each vault has its own snippets. Switching vaults applies those of the vault you open. (Since 4.8.0; up to 4.7.0 the snippets of the vault that was open at the start stayed on until the app was restarted.)
+
 ## Example Snippets
 
 ### Wider Editor

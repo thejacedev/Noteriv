@@ -30,6 +30,19 @@ test('refuses insecure, mistyped or overlapping sync destinations before upload'
   await deleteVault(vault.id);
 });
 
+test('a server that cannot be reached is said in plain words, with the reason', async t => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const vault = await createVault('Offline');
+  const config = { url, token: device(), key: await newKey() };
+  globalThis.fetch = async () => { throw new Error('no route to host'); };
+  await assert.rejects(link(vault, config, false), /Could not reach the SelfHost server\..*\(no route to host\)/);
+  globalThis.fetch = async () => ({ status: 200, arrayBuffer: async () => { throw new Error('connection lost'); } });
+  await assert.rejects(link(vault, config, false), /Could not reach the SelfHost server\..*\(connection lost\)/);
+  assert.equal((await getVaults()).find(v => v.id === vault.id).selfHost ?? null, null);
+  await deleteVault(vault.id);
+});
+
 // Point SELFHOST_REPO at the standalone checkout to exercise the actual HTTP server.
 const repo = process.env.SELFHOST_REPO;
 test('phone and desktop interoperate with the self-hosted server', { skip: !repo }, async t => {

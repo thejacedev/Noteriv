@@ -15,7 +15,7 @@ Layouts are in the desktop app and were added after 2.4.13. Versions up to 2.4.1
 |---|---|
 | Tabs | The open tabs in their order, the tab in front, and which tabs are pinned |
 | Split | The note in the right pane of a [split](../editor/split-editor.md) |
-| View mode | Live, source or view, and the view mode set for a single note |
+| View mode | Live, source or preview, and the view mode set for a single note |
 | File list | The folders that are open, whether the sidebar is collapsed, and its width |
 | Side panels | Which of these are open: the outline, the links panel, the footnotes panel, the tag pane, the All properties panel and the lint panel |
 
@@ -129,7 +129,7 @@ Layouts are stored per vault, in the file `.noteriv/workspaces.json` inside the 
 
 Notes and folders are written as paths from the top of the vault, with `/` between folders. A layout therefore still works when the vault is in a different folder, such as on a second computer. A path that leads out of the vault is ignored when the layout is loaded.
 
-If you sync the vault to a folder or over WebDAV, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
+If you sync the vault to a folder, over WebDAV or to S3 storage, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
 
 ## Layouts and the Tabs You Had Open
 
@@ -144,9 +144,9 @@ Each vault keeps its own window. When you switch to another vault, or start Note
 | Part of the window | What comes back |
 |---|---|
 | Tabs | The open tabs in their order, the tab in front, and which tabs are pinned |
-| View mode | Live, source or view, and the view mode set for a single note |
+| View mode | Live, source or preview, and the view mode set for a single note |
 | File list | The folders that are open, the order you dragged files into, whether the sidebar is collapsed, and its width |
-| Side panels | Which side panels are open: the outline, the links panel, the footnotes panel, the tag pane, the bookmarks pane, the All properties panel, the lint panel, the Note properties panel and the calendar |
+| Side panels | Which side panels are open: the outline, the links panel, the footnotes panel, the tag pane, the bookmarks pane, the All properties panel, the lint panel, the Note properties panel, the calendar and the trash |
 
 The side panels were added to this after 3.4.0. So you can keep the calendar open in a vault of daily notes and the Note properties panel in a vault of documentation, and each comes back when you switch to its vault. Up to 3.4.0 the side panels belonged to the app, not to a vault: switching vault left them as they were, the Note properties panel, the calendar and the bookmarks pane came back at the next start, and the other panels were closed at every start.
 
@@ -155,7 +155,7 @@ Things to know:
 - **The first time.** A vault you open for the first time since the update, and a new vault, have no panels of their own yet. They keep the panels that are open, and remember their own from then on.
 - **The bookmarks pane.** Until you open or close it by hand in a vault, it shows itself when that vault has bookmarks. See [Bookmarks](./bookmarks.md#bookmarks-panel).
 - **What is not kept.** The split is not kept, so it is gone after a restart. Neither are panels added by plugins, nor the cursor and scroll position in each note.
-- **On this device.** All of this is kept in `.noteriv/workspace.json`, beside the open tabs. Folder sync and WebDAV sync never send that file to your other devices, and from the version after 3.4.0 on neither does Git sync, so each device keeps its own. See [What Syncs](../sync/what-syncs.md) and [This Device's Own Files](../sync/git-sync.md#this-device-s-own-files).
+- **On this device.** All of this is kept in `.noteriv/workspace.json`, beside the open tabs. Folder, WebDAV and S3 sync never send that file to your other devices, and from the version after 3.4.0 on neither does Git sync, so each device keeps its own. See [What Syncs](../sync/what-syncs.md) and [This Device's Own Files](../sync/git-sync.md#this-device-s-own-files).
 
 A saved layout is still the way to keep several arrangements in one vault and switch between them.
 

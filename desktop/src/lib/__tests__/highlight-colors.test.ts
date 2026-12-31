@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 
 import {
   HIGHLIGHT_COLORS,
   findHighlights,
   highlightAt,
   highlightsToHtml,
+  HIGHLIGHT_PALETTE,
+  HIGHLIGHT_STRENGTH,
   leadingColor,
   opensHighlight,
   pickColor,
@@ -24,13 +27,42 @@ function applied(text: string, edit: HighlightEdit) {
 }
 
 describe("leadingColor", () => {
-  it("knows Obsidian's six colors", () => {
+  it("knows Obsidian's six colors, and brown, black and white", () => {
     expect(HIGHLIGHT_COLORS.map((c) => `${c.emoji}${c.label}`).join(" ")).toBe(
-      "🔴Red 🟠Orange 🟡Yellow 🟢Green 🔵Blue 🟣Purple",
+      "🔴Red 🟠Orange 🟡Yellow 🟢Green 🔵Blue 🟣Purple 🟤Brown ⚫Black ⚪White",
     );
     for (const color of HIGHLIGHT_COLORS) {
-      expect(leadingColor(`${color.emoji}text`)).toEqual({ color, length: 2 });
+      expect(leadingColor(`${color.emoji}text`)).toEqual({ color, length: color.emoji.length });
+      expect(leadingColor(`${color.emoji}\uFE0Ftext`)).toEqual({ color, length: color.emoji.length + 1 });
     }
+  });
+
+  it("has a style for every color in the app, on a published page and in a PDF", () => {
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
+    const publish = readFileSync(new URL("../publish.ts", import.meta.url), "utf8");
+    const pdf = readFileSync(new URL("../pdf-export.ts", import.meta.url), "utf8");
+    for (const { id } of HIGHLIGHT_COLORS) {
+      expect(css).toContain(`.md-highlight-${id}, .hl-${id} { --hl:`);
+      expect(css).toContain(`.cm-completionIcon-hl-${id} { --hl:`);
+      // What there is before a theme is set.
+      expect(css).toContain(`--hl-${id}: ${HIGHLIGHT_PALETTE.dark[id]};`);
+      // Yellow is a plain highlight's color there.
+      if (id === "yellow") continue;
+      expect(publish).toContain(`mark.md-highlight-${id} {`);
+      expect(pdf).toContain(`mark.md-highlight-${id} {`);
+    }
+  });
+
+  it("prints them as the app shows them on white", () => {
+    const pdf = readFileSync(new URL("../pdf-export.ts", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8");
+    const onWhite = (hex: string) =>
+      `#${[1, 3, 5].map((i) => Math.round(255 + (parseInt(hex.slice(i, i + 2), 16) - 255) * HIGHLIGHT_STRENGTH).toString(16).padStart(2, "0")).join("")}`;
+    for (const id of ["red", "orange", "green", "blue", "purple", "brown"] as const) {
+      expect(pdf).toContain(`mark.md-highlight-${id} { background: ${onWhite(HIGHLIGHT_PALETTE.light[id])}; }`);
+    }
+    expect(pdf).toContain(`background: ${onWhite(HIGHLIGHT_PALETTE.light.yellow)};`);
+    expect(css).toContain(`color-mix(in srgb, var(--hl) ${HIGHLIGHT_STRENGTH * 100}%, transparent)`);
   });
 
   it("takes a variation selector typed after the emoji with it", () => {

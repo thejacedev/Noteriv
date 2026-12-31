@@ -1,6 +1,6 @@
 [package]
 name = "noteriv"
-version = "4.6.0"
+version = "4.12.0"
 description = "Noteriv — markdown editor with plugins, themes, sync"
 authors = ["Jace Sleeman <jace@noteriv.com>"]
 edition = "2021"
@@ -37,6 +37,8 @@ notify-debouncer-mini = "0.4"
 # HTTP for clipper, GitHub API, WebDAV
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 tiny_http = "0.12"
+# S3 sync: a few files at once. The version reqwest itself uses.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # Git retains its existing token store. SelfHost keys use the system credential store.
 keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
@@ -103,3 +105,6 @@ zbus = "5"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+# Lets the AI chat talk to a stand-in server on this computer, for its tests.
+# Never in a release: it also lets the chat send without encryption.
+ai-test-server = []

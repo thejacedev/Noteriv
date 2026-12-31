@@ -187,7 +187,6 @@ export default function HomeScreen() {
         sortMode={settings.fileSortMode}
         onSortChange={(fileSortMode) => { void updateSettings({ fileSortMode }); }}
         currentDir={currentDir}
-        vaultPath={vault.path}
         onFilePress={handleFilePress}
         onFolderPress={handleFolderPress}
         onNavigateUp={handleNavigateUp}

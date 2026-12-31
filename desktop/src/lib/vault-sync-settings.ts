@@ -1,13 +1,13 @@
 /**
  * The sync settings that belong to one vault.
  *
- * Where a vault syncs to (a folder or a WebDAV server) and what it carries
+ * Where a vault syncs to (a folder, a WebDAV server or S3 storage) and what it carries
  * there are kept for each vault, because a sync folder holds one vault. They
  * were once shared by every vault, and a second vault then synced into the
  * first one's folder and the two were mixed.
  *
  * In the settings file they are under `vaultSync`, by the vault's id. The
- * same four settings at the top level of the file are what versions up to
+ * same settings, but for S3, at the top level of the file are what versions up to
  * 3.0.0 wrote. They are left as they are and never read here: the backend
  * hands them to the right vault once, when it first finds no `vaultSync`.
  *
@@ -19,8 +19,9 @@
 
 import { DEFAULT_SETTINGS, type AppSettings } from "./settings";
 import { isVaultThemeKey, pickVaultTheme } from "./vault-theme-settings";
+import { isVaultUniqueNoteKey, pickVaultUniqueNotes } from "./vault-unique-notes";
 
-export const VAULT_SYNC_KEYS = ["extraSyncProvider", "folderSync", "webdavSync", "syncFilter"] as const;
+export const VAULT_SYNC_KEYS = ["extraSyncProvider", "folderSync", "webdavSync", "s3Sync", "syncFilter"] as const;
 
 export type VaultSyncSettings = Pick<AppSettings, (typeof VAULT_SYNC_KEYS)[number]>;
 
@@ -37,16 +38,18 @@ export function noVaultSync(): VaultSyncSettings {
     extraSyncProvider: "none",
     folderSync: { ...DEFAULT_SETTINGS.folderSync },
     webdavSync: { ...DEFAULT_SETTINGS.webdavSync },
+    s3Sync: { ...DEFAULT_SETTINGS.s3Sync },
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter },
   };
 }
 
-/** The four settings out of a full set. */
+/** A vault's sync settings out of a full set. */
 export function pickVaultSync(settings: AppSettings): VaultSyncSettings {
   return {
     extraSyncProvider: settings.extraSyncProvider,
     folderSync: settings.folderSync,
     webdavSync: settings.webdavSync,
+    s3Sync: settings.s3Sync,
     syncFilter: settings.syncFilter,
   };
 }
@@ -64,9 +67,10 @@ export function vaultSyncFrom(stored: StoredSettings, vaultId: string): VaultSyn
 
   const provider = entry.extraSyncProvider;
   return {
-    extraSyncProvider: provider === "folder" || provider === "webdav" || provider === "selfhost" ? provider : "none",
+    extraSyncProvider: provider === "folder" || provider === "webdav" || provider === "s3" || provider === "selfhost" ? provider : "none",
     folderSync: { ...none.folderSync, ...(isObject(entry.folderSync) ? entry.folderSync : {}) } as VaultSyncSettings["folderSync"],
     webdavSync: { ...none.webdavSync, ...(isObject(entry.webdavSync) ? entry.webdavSync : {}) } as VaultSyncSettings["webdavSync"],
+    s3Sync: { ...none.s3Sync, ...(isObject(entry.s3Sync) ? entry.s3Sync : {}) } as VaultSyncSettings["s3Sync"],
     syncFilter: { ...none.syncFilter, ...(isObject(entry.syncFilter) ? entry.syncFilter : {}) } as VaultSyncSettings["syncFilter"],
   };
 }
@@ -81,13 +85,14 @@ export function withVaultSync(settings: AppSettings, sync: VaultSyncSettings | n
 }
 
 /**
- * What to write to the settings file. Every setting but the four sync
- * settings and the four theme settings goes to the top level, as it always
- * has. Those go under the vault they were shown for (`vaultSync`,
- * `vaultTheme`). With `vaultId` null they are not written at all: they were
- * not a vault's, so they must not replace one's. The theme is written at the
- * top level only with no vault open at all (`noVaultOpen`): that one is the
- * theme of every vault that has none of its own.
+ * What to write to the settings file. Every setting but the sync
+ * settings, the four theme settings and the two for unique notes goes to the
+ * top level, as it always has. Those go under the vault they were shown for
+ * (`vaultSync`, `vaultTheme`, `vaultUniqueNotes`). With `vaultId` null they
+ * are not written at all: they were not a vault's, so they must not replace
+ * one's. The theme and the unique note settings are written at the top level
+ * only with no vault open at all (`noVaultOpen`): those are for every vault
+ * that has none of its own.
  *
  * Only the app's own settings are taken from `settings`. It is made from the
  * whole file as it was when the app started, so it also carries that old
@@ -104,13 +109,17 @@ export function settingsToStore(
   const rest: StoredSettings = {};
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if ((VAULT_SYNC_KEYS as readonly string[]).includes(key) || !(key in from)) continue;
-    if (isVaultThemeKey(key) && !noVaultOpen) continue;
+    if ((isVaultThemeKey(key) || isVaultUniqueNoteKey(key)) && !noVaultOpen) continue;
     rest[key] = from[key];
   }
   const next: StoredSettings = { ...stored, ...rest };
   if (vaultId) {
     next.vaultSync = { ...(isObject(stored.vaultSync) ? stored.vaultSync : {}), [vaultId]: pickVaultSync(settings) };
     next.vaultTheme = { ...(isObject(stored.vaultTheme) ? stored.vaultTheme : {}), [vaultId]: pickVaultTheme(settings) };
+    next.vaultUniqueNotes = {
+      ...(isObject(stored.vaultUniqueNotes) ? stored.vaultUniqueNotes : {}),
+      [vaultId]: pickVaultUniqueNotes(settings),
+    };
   }
   return next;
 }

@@ -1,3 +1,5 @@
+import { HIGHLIGHT_PALETTE, type HighlightColorId } from "./highlight-colors";
+
 export interface ThemeDefinition {
   id: string;
   name: string;
@@ -464,7 +466,82 @@ export const BUILT_IN_THEMES: ThemeDefinition[] = [
       scrollbarHover: "#c8d1da",
     },
   },
+  // Two colors and nothing between them (issue 175): see isTwoColor.
+  {
+    id: "builtin-e-ink-light",
+    name: "E-Ink Light",
+    author: "Noteriv",
+    version: "2.0.0",
+    description: "Black on white, with no gray between them",
+    colors: {
+      bgPrimary: "#ffffff",
+      bgSecondary: "#ffffff",
+      bgTertiary: "#ffffff",
+      border: "#000000",
+      textPrimary: "#000000",
+      textSecondary: "#000000",
+      textMuted: "#000000",
+      accent: "#000000",
+      green: "#000000",
+      red: "#000000",
+      yellow: "#000000",
+      blue: "#000000",
+      mauve: "#000000",
+      peach: "#000000",
+      teal: "#000000",
+      pink: "#000000",
+      scrollbar: "#000000",
+      scrollbarHover: "#000000",
+    },
+  },
+  {
+    id: "builtin-e-ink-dark",
+    name: "E-Ink Dark",
+    author: "Noteriv",
+    version: "2.0.0",
+    description: "White on black, with no gray between them",
+    colors: {
+      bgPrimary: "#000000",
+      bgSecondary: "#000000",
+      bgTertiary: "#000000",
+      border: "#ffffff",
+      textPrimary: "#ffffff",
+      textSecondary: "#ffffff",
+      textMuted: "#ffffff",
+      accent: "#ffffff",
+      green: "#ffffff",
+      red: "#ffffff",
+      yellow: "#ffffff",
+      blue: "#ffffff",
+      mauve: "#ffffff",
+      peach: "#ffffff",
+      teal: "#ffffff",
+      pink: "#ffffff",
+      scrollbar: "#ffffff",
+      scrollbarHover: "#ffffff",
+    },
+  },
 ];
+
+/** How light a #rrggbb color is, from 0 (black) to 1 (white), as WCAG counts it. 0 for a color in another form. */
+export function luminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!match) return 0;
+  const [r, g, b] = match.slice(1)
+    .map((part) => parseInt(part, 16) / 255)
+    .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The colors of highlights on a page with this background and text. */
+export function highlightPalette(background: string, text: string): Record<HighlightColorId, string> {
+  return HIGHLIGHT_PALETTE[luminance(background) > luminance(text) ? "light" : "dark"];
+}
+
+/** The knob of a switch that is on: white, or the page's color where white would not show on the accent. */
+export function switchKnobColor({ accent, bgPrimary }: Pick<ThemeColors, "accent" | "bgPrimary">): string {
+  return luminance(accent) > 0.6 ? bgPrimary : "#ffffff";
+}
 
 /** Mix two hex colors: t=0 → a, t=1 → b. Returns #rrggbb. Falls back to `a`
  *  if either input isn't a parseable hex (custom themes using rgb()/names). */
@@ -482,6 +559,17 @@ function mixHex(a: string, b: string, t: number): string {
   const ch = (x: number, y: number) =>
     Math.round(x + (y - x) * t).toString(16).padStart(2, "0");
   return `#${ch(ca[0], cb[0])}${ch(ca[1], cb[1])}${ch(ca[2], cb[2])}`;
+}
+
+/**
+ * Whether a theme uses two colors only: one behind, one for everything on it.
+ * Such a theme must not show a third (issue 175), so the app's tints, shadows
+ * and faded parts give way to lines and filled areas while it is on: see
+ * app/two-color.css.
+ */
+export function isTwoColor({ bgPrimary, bgSecondary, bgTertiary, ...ink }: ThemeColors): boolean {
+  const one = (colors: string[]) => new Set(colors.map((color) => color.trim().toLowerCase())).size === 1;
+  return one([bgPrimary, bgSecondary, bgTertiary]) && one(Object.values(ink)) && !one([bgPrimary, ink.textPrimary]);
 }
 
 export function applyTheme(theme: ThemeDefinition): void {
@@ -510,8 +598,25 @@ export function applyTheme(theme: ThemeDefinition): void {
   // hover states (--bg-hover) ignored the selected theme. Concrete hex values
   // so the canvas fillStyle/strokeStyle can use them directly.
   root.setProperty("--bg-surface", theme.colors.bgTertiary);
-  root.setProperty("--bg-hover", mixHex(theme.colors.bgTertiary, theme.colors.textPrimary, 0.12));
+  const twoColor = isTwoColor(theme.colors);
+  root.setProperty("--bg-hover", twoColor ? theme.colors.bgPrimary : mixHex(theme.colors.bgTertiary, theme.colors.textPrimary, 0.12));
   root.setProperty("--accent-hover", mixHex(theme.colors.accent, theme.colors.textPrimary, 0.15));
+  root.setProperty("--switch-knob", switchKnobColor(theme.colors));
+
+  // Highlights have the same colors in every theme, for a light page or a dark
+  // one. A theme with two colors has none for them.
+  for (const [id, color] of Object.entries(highlightPalette(theme.colors.bgPrimary, theme.colors.textPrimary))) {
+    root.setProperty(`--hl-${id}`, twoColor ? theme.colors.textPrimary : color);
+  }
+
+  // These two stay as they are inside filled areas, where the others change places.
+  root.setProperty("--two-ink", theme.colors.textPrimary);
+  root.setProperty("--two-paper", theme.colors.bgPrimary);
+  if (twoColor) {
+    document.documentElement.dataset.twoColor = luminance(theme.colors.bgPrimary) > luminance(theme.colors.textPrimary) ? "light" : "dark";
+  } else {
+    delete document.documentElement.dataset.twoColor;
+  }
 }
 
 let lastApplyRequest = 0;

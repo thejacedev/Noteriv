@@ -35,6 +35,10 @@ pub struct PathScope {
     /// this session. They may be copied from and nothing else: see
     /// [`PathScope::is_copy_source`].
     dropped: Mutex<HashSet<PathBuf>>,
+    /// The folders of single notes the user opened from outside every vault.
+    /// Pictures, sound and video below them can be shown, and nothing else:
+    /// see [`PathScope::is_shown`].
+    beside: Mutex<HashSet<PathBuf>>,
 }
 
 impl PathScope {
@@ -53,6 +57,35 @@ impl PathScope {
         if let Ok(mut set) = self.openable.lock() {
             set.insert(resolved);
         }
+    }
+
+    /// Record a note the user opened by itself, from outside every vault
+    /// (issue 130): that file, and the pictures it may show, which are kept
+    /// beside it or in a folder below.
+    pub fn grant_loose_note(&self, path: &str) {
+        self.grant(path);
+        let note = resolve(Path::new(path));
+        if let (Some(folder), Ok(mut set)) = (note.parent(), self.beside.lock()) {
+            set.insert(folder.to_path_buf());
+        }
+    }
+
+    /// True when a file may be read to be shown: any path that
+    /// [`is_allowed`](Self::is_allowed), or a picture, a recording or a video
+    /// beside a note opened with [`grant_loose_note`](Self::grant_loose_note).
+    pub fn is_shown(&self, path: &Path) -> bool {
+        if self.is_allowed(path) {
+            return true;
+        }
+        let target = resolve(path);
+        is_comparable(&target)
+            && has_dropped_extension(&target)
+            && !in_user_data_dir(&target)
+            && self
+                .beside
+                .lock()
+                .map(|set| set.iter().any(|folder| target.starts_with(folder)))
+                .unwrap_or(false)
     }
 
     /// Record a picture, a recording or a video the user dropped onto a
@@ -284,6 +317,38 @@ mod tests {
         scope.grant(&file.to_string_lossy());
         assert!(scope.is_allowed(&file));
         assert!(scope.is_openable(&file));
+    }
+
+    #[test]
+    fn a_loose_note_shows_the_pictures_below_its_folder_and_nothing_else() {
+        let dir = tmp("loose");
+        std::fs::create_dir_all(dir.join("docs/img")).unwrap();
+        for file in ["docs/README.md", "docs/other.md", "docs/img/a.PNG", "outside.png", "docs/key.pem"] {
+            std::fs::write(dir.join(file), "x").unwrap();
+        }
+        let scope = PathScope::default();
+        assert!(!scope.is_shown(&dir.join("docs/img/a.PNG")));
+        scope.grant_loose_note(dir.join("docs/README.md").to_str().unwrap());
+
+        assert!(scope.is_allowed(&dir.join("docs/README.md")));
+        assert!(scope.is_shown(&dir.join("docs/README.md")));
+        assert!(scope.is_shown(&dir.join("docs/img/a.PNG")));
+        // Shown is not written, listed or opened.
+        assert!(!scope.is_allowed(&dir.join("docs/img/a.PNG")));
+        assert!(!scope.is_openable(&dir.join("docs/img/a.PNG")));
+        assert!(!scope.is_allowed(&dir.join("docs")));
+        // Other files beside the note, and pictures elsewhere, stay closed.
+        assert!(!scope.is_shown(&dir.join("docs/other.md")));
+        assert!(!scope.is_shown(&dir.join("docs/key.pem")));
+        assert!(!scope.is_shown(&dir.join("outside.png")));
+        assert!(!scope.is_shown(&dir.join("docs/../outside.png")));
+        // A picture that is a link to something else is that something else.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("docs/key.pem"), dir.join("docs/img/b.png")).unwrap();
+            assert!(!scope.is_shown(&dir.join("docs/img/b.png")));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

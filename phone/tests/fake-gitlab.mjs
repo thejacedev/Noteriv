@@ -25,9 +25,16 @@
 // first, per_page at a time, with X-Next-Page empty on the last page and no
 // count of them; a path with no commits gives an empty list.
 // A file is listed in the tree under the sha of its Git blob, which a raw
-// file carries in X-Gitlab-Blob-Id (gitlab.com, 2026-12-23).
+// file carries in X-Gitlab-Blob-Id (gitlab.com, 2026-12-23). The tree and a
+// raw file can be asked for by the commit the branch is at as well. A raw
+// file also names the last commit that changed it, in X-Gitlab-Last-Commit-Id,
+// and a deletion that gives that as last_commit_id is refused once another
+// commit changed the file.
 import { clock } from './fakes/clock.mjs';
 import { blobSha } from './fakes/git-blob.mjs';
+
+/** The commit that last changed a file: a new one each time it is written, whatever its text. */
+const lastCommit = (project, path) => blobSha(JSON.stringify([path, project.files.get(path), project.history.get(path)?.length]));
 
 export function fakeGitLab(origin = 'https://gitlab.example') {
   const tokens = new Map();
@@ -35,6 +42,10 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
   const requests = [];
   /** Requests for commits that fail: a test sets it to pick them out by their URL. */
   let commitsFail = () => false;
+  /** The files of the commits given out, by sha. */
+  const snapshots = new Map();
+  /** Whether a raw file names the last commit that changed it. */
+  let namesCommits = true;
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const insufficient = () => json(403, { error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the access token.', scope: 'api' });
@@ -65,6 +76,9 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
       return json(200, { default_branch: project.branch, empty_repo: project.commits === 0, permissions: { project_access: { access_level: role }, group_access: null } });
     }
 
+    /** The files at a branch or a commit, or undefined when it is not there. */
+    const filesAt = (ref) => (project.commits > 0 && ref === project.branch ? project.files : snapshots.get(ref));
+
     // Everything below is the repository itself, which Guest may not see in a private project.
     if (role < 20 && !project.public) return json(403, { message: '403 Forbidden' });
     const mayPush = role >= 40 || (role >= 30 && !project.protected && project.commits > 0);
@@ -72,14 +86,17 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     const asked = rest.match(/^\/repository\/branches\/([^/]+)$/);
     if (asked) {
       if (project.commits === 0 || decodeURIComponent(asked[1]) !== project.branch) return json(404, { message: '404 Branch Not Found' });
-      return json(200, { name: project.branch, commit: { id: blobSha(JSON.stringify([project.commits, [...project.files].sort()])) }, default: true, protected: project.protected, can_push: mayPush });
+      const id = blobSha(JSON.stringify([project.commits, [...project.files].sort()]));
+      snapshots.set(id, new Map(project.files));
+      return json(200, { name: project.branch, commit: { id }, default: true, protected: project.protected, can_push: mayPush });
     }
 
     if (rest === '/repository/tree') {
-      if (project.commits === 0 || url.searchParams.get('ref') !== project.branch) return json(404, { message: '404 Tree Not Found' });
+      const files = filesAt(url.searchParams.get('ref'));
+      if (!files) return json(404, { message: '404 Tree Not Found' });
       const perPage = Number(url.searchParams.get('per_page') ?? 20);
       const page = Number(url.searchParams.get('page') ?? 1);
-      const all = [...project.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, content]) => ({ id: blobSha(content), path, type: 'blob' }));
+      const all = [...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, content]) => ({ id: blobSha(content), path, type: 'blob' }));
       return json(200, all.slice((page - 1) * perPage, page * perPage));
     }
 
@@ -97,14 +114,19 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     if (!file) return json(404, { error: '404 Not Found' });
     const path = decodeURIComponent(file[1]);
     if (file[2]) {
-      if (!project.files.has(path)) return json(404, { message: '404 File Not Found' });
-      return new Response(project.files.get(path), { status: 200, headers: { 'X-Gitlab-Blob-Id': blobSha(project.files.get(path)) } });
+      const text = filesAt(url.searchParams.get('ref'))?.get(path);
+      if (text === undefined) return json(404, { message: '404 File Not Found' });
+      const headers = { 'X-Gitlab-Blob-Id': blobSha(text) };
+      if (namesCommits) headers['X-Gitlab-Last-Commit-Id'] = lastCommit(project, path);
+      return new Response(text, { status: 200, headers });
     }
     if (method !== 'POST' && method !== 'PUT' && method !== 'DELETE') return json(405, { message: '405 Method Not Allowed' });
     if (!canWrite) return insufficient();
     if (!mayPush) return json(403, { message: '403 Forbidden - You are not allowed to push into this branch' });
     if (method === 'DELETE') {
       if (!project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
+      const known = JSON.parse(options.body).last_commit_id;
+      if (known && known !== lastCommit(project, path)) return json(400, { message: 'You are attempting to delete a file that has been previously updated.' });
       project.files.delete(path);
       project.commits++;
       return new Response(null, { status: 204 });
@@ -150,6 +172,10 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     },
     remove(path) {
       projects.delete(path);
+    },
+    /** Leave out the last commit of a raw file, as a proxy that drops headers it does not know would. */
+    withoutLastCommits() {
+      namesCommits = false;
     },
     /** Make the requests for commits that `fails(url)` picks out fail with 500. */
     failCommits(fails) {

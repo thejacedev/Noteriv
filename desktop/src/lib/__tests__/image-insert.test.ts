@@ -215,6 +215,12 @@ describe("saveImages", () => {
     expect(calls.at(-1)).toBe("copy /tmp/cat.png -> /vault/attachments/cat-1.png");
   });
 
+  it("does not write over a picture whose accent is written the other way", async () => {
+    const { files, calls } = fakeFiles(["Cafe\u0301.png"]);
+    await saveImages(files, "/vault", "attachments", [{ path: "/tmp/caf\u00e9.png" }]);
+    expect(calls.at(-1)).toBe("copy /tmp/caf\u00e9.png -> /vault/attachments/caf\u00e9-1.png");
+  });
+
   it("keeps two pictures of one name apart in a single drop", async () => {
     const { files } = fakeFiles();
     const links = await saveImages(files, "/vault", "attachments", [{ path: "/a/shot.png" }, { path: "/b/shot.png" }]);

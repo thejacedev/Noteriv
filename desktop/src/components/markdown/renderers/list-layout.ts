@@ -45,7 +45,7 @@ export function listLineStyle(item: ListLine): string {
   const indent = size(item.columns * columnWidth(item));
   const marker = markerWidth(item);
   return (
-    `padding-left:calc(6px + ${FONT} * ${indent} + ${marker});` +
+    `padding-inline-start:calc(6px + ${FONT} * ${indent} + ${marker});` +
     `text-indent:calc(0px - ${FONT} * ${indent} - ${marker})`
   );
 }

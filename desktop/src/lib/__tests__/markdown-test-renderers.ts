@@ -16,6 +16,7 @@ import { linkRenderer } from "../../components/markdown/renderers/links";
 import { autolinkRenderer } from "../../components/markdown/renderers/autolinks";
 import { wikilinkRenderer } from "../../components/markdown/renderers/wikilinks";
 import { highlightRenderer, superscriptRenderer, subscriptRenderer } from "../../components/markdown/renderers/highlight";
+import { underlineRenderer, spoilerRenderer } from "../../components/markdown/renderers/extra-marks";
 import { inlineMathRenderer } from "../../components/markdown/renderers/math";
 import { tagRenderer } from "../../components/markdown/renderers/tags";
 import { inlineRenderers } from "../../components/markdown/renderers/inline";
@@ -41,6 +42,8 @@ export function registerTestRenderers() {
   registerInlineRenderer(autolinkRenderer);
   registerInlineRenderer(superscriptRenderer);
   registerInlineRenderer(subscriptRenderer);
+  registerInlineRenderer(underlineRenderer);
+  registerInlineRenderer(spoilerRenderer);
   for (const r of inlineRenderers) registerInlineRenderer(r);
   registerInlineRenderer(tagRenderer);
 }

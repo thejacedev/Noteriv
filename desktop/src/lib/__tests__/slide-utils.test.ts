@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 // returns at all, and what it wrote.
 vi.mock("../sanitize-html", () => ({ sanitizeHtml: (html: string) => html }));
 
-import { slideToHTML } from "../slide-utils";
+import { parseSlides, slideToHTML } from "../slide-utils";
 
 // Up to 3.0.8 a slide with an empty heading or an empty list item never came
 // back from here: the line was looked at again for ever, and the window froze.
@@ -34,5 +34,22 @@ describe("slideToHTML highlights", () => {
     expect(slideToHTML("==🟣Key point== and ==this==")).toBe(
       '<p><mark class="md-highlight md-highlight-purple">Key point</mark> and <mark class="md-highlight">this</mark></p>',
     );
+  });
+});
+
+// A note's direction is one of its properties (issue 145), and up to 4.7.0
+// the properties of a note were its first two slides.
+describe("parseSlides", () => {
+  const texts = (content: string) => parseSlides(content).map((slide) => slide.content);
+
+  it("starts at the first slide, not at the properties", () => {
+    expect(texts("---\ndirection: rtl\n---\n# One\n\n---\n\n# Two\n")).toEqual(["# One", "# Two"]);
+    expect(texts("---\r\ntitle: A\r\ntags:\r\n  - b\r\n---\r\n# One\r\n---\r\n# Two")).toEqual(["# One", "# Two"]);
+  });
+
+  it("keeps every slide of a note without properties", () => {
+    expect(texts("# One\n---\n# Two")).toEqual(["# One", "# Two"]);
+    expect(texts("---\n# One\n---\n# Two")).toEqual(["", "# One", "# Two"]);
+    expect(texts("---\nWelcome to my talk\n---\n# Two")).toEqual(["", "Welcome to my talk", "# Two"]);
   });
 });

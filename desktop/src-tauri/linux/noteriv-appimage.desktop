@@ -1,0 +1,11 @@
+[Desktop Entry]
+Categories=Office;
+Comment=Modern markdown editor with plugins, themes, and sync.
+Exec=noteriv %u
+StartupWMClass=noteriv
+Icon=noteriv
+Name=Noteriv
+Terminal=false
+Type=Application
+InitialPreference=0
+MimeType=x-scheme-handler/noteriv;text/markdown;inode/directory;

@@ -429,11 +429,11 @@ export default function SettingsScreen() {
     if (!vault || !ghToken || !vault.gitRemote) return;
     Alert.alert(
       'Fresh Clone',
-      'This will DELETE all local notes and re-download everything from GitHub. Are you sure?',
+      'Every note is replaced by its copy on GitHub, so changes you have not synced are lost. Notes that are not on GitHub go to the trash. Pictures and other files stay.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete & Clone',
+          text: 'Replace Notes',
           style: 'destructive',
           onPress: async () => {
             setSyncing(true);
@@ -1046,8 +1046,8 @@ export default function SettingsScreen() {
             )}
             <Text style={[s.settingHint, { color: colors.textMuted }]}>
               {settings.gitSyncDeletions
-                ? 'A note deleted on this phone is deleted on the remote too, unless it was changed there since the last sync.'
-                : 'A note deleted on this phone comes back from the remote on the next sync.'}
+                ? 'A note you delete or rename in the app is deleted under that name on the remote too, unless it was changed there since the last sync.'
+                : 'A note you delete in the app comes back from the remote on the next sync, and one you rename also under its old name.'}
             </Text>
 
             <TouchableOpacity

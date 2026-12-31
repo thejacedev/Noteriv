@@ -4,13 +4,15 @@ import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import * as VaultOps from '@/lib/vault';
 import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
+import * as Deleted from '@/lib/deleted-notes';
 import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
-import { conflictCopyPath, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
+import { keepConflictCopy, vaultFileUri, vaultRelativePath } from '@/lib/sync-state';
 import { gitSyncStatus, trackGitSync, type OnProgress } from '@/lib/sync-progress';
 import * as WebDav from '@/lib/webdav-sync';
 import * as SelfHost from '@/lib/selfhost-sync';
+import { writeWhole } from '@/lib/write-whole';
 import type { Config } from '@/lib/selfhost-core';
 
 type SelfHostAction = 'disconnect' | { config: Config; create: boolean };
@@ -49,6 +51,15 @@ interface AppContextType {
   files: FileEntry[];
   swipeNotePaths: string[];
   refreshFileEntry: (path: string) => void;
+  /**
+   * Move a note or a folder of the open vault to its trash, give it another
+   * name, or put it back from the trash: false when it could not be done.
+   * Every screen does it through these, as Git sync deletes on the remote
+   * only what was deleted here (lib/deleted-notes.ts).
+   */
+  trashEntry: (path: string) => Promise<boolean>;
+  renameEntry: (path: string, newName: string) => Promise<boolean>;
+  restoreEntry: (trashedPath: string) => Promise<boolean>;
   currentDir: string;
   setCurrentDir: (dir: string) => void;
   refreshFiles: () => void;
@@ -166,7 +177,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // button or a sync runs with the state of an older render, and used to save
   // the text of that render: auto-save wrote the note as it was after the
   // first keystroke and then marked it saved. Every save goes through here.
-  const [note] = useState(() => new NoteSession(FS.writeFile));
+  const [note] = useState(() => new NoteSession(writeWhole));
   /** A note the app has no created date for yet gets the one it has before this save. */
   const dateBeforeSave = useCallback(() => {
     if (note.file) beforeNoteSave(openVaultDates(), note.file, note.content);
@@ -197,16 +208,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setContentState(note.content);
       setIsDirty(false);
     } else if (change === 'conflict' && onDisk !== null) {
-      const copyPath = conflictCopyPath(vaultRelativePath(vaultPath, file));
-      const copy = vaultFileUri(vaultPath, copyPath);
-      const existing = await FS.readFile(copy);
-      if (existing === null) {
-        FS.writeFile(copy, onDisk);
-      } else if (existing !== onDisk) {
-        // A copy from earlier today holds something else: keep both.
-        const time = new Date().toISOString().slice(11, 19).replace(/:/g, '');
-        FS.writeFile(vaultFileUri(vaultPath, copyPath.replace(/\)(\.[a-z]+)?$/i, ` ${time})$1`)), onDisk);
-      }
+      await keepConflictCopy(vaultPath, vaultRelativePath(vaultPath, file), onDisk).catch((err) => {
+        console.warn('[Noteriv] Conflict copy failed:', err);
+      });
     }
   }, [note]);
 
@@ -281,7 +285,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     hasPulledOnOpen.current = true;
 
     (async () => {
-      if (syncInFlight.current) return;
+      // A sync that is still running, as one of the vault that was just left,
+      // goes first. With auto-sync off no later one would pull this vault.
+      const asked = Date.now();
+      while (syncInFlight.current) await new Promise((resolve) => setTimeout(resolve, 250));
+      // Meanwhile the vault may have been left, or synced by the settings screen, which just connected it.
+      if (vaultIdRef.current !== vault.id || (gitSyncStatus.get().last[vault.id]?.at ?? 0) >= asked) return;
       syncInFlight.current = true;
       try {
         const token = await GitSync.getVaultToken(vault.id);
@@ -592,6 +601,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [vault, refreshVaults, switchVault, setCurrentDir]);
 
   const updateSettingsFn = useCallback(async (updates: Partial<AppSettings>) => {
+    // Turned on, Sync deletions counts from then on: what is still waiting from before, in any vault, is not sent.
+    if (updates.gitSyncDeletions !== undefined && updates.gitSyncDeletions !== settings.gitSyncDeletions) {
+      for (const each of await VaultOps.getVaults()) await Deleted.clearDeletedNotes(each.path);
+    }
     const next = { ...settings, ...updates };
     setSettings(next);
     await saveSettings(next);
@@ -614,6 +627,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setCurrentFileState(path);
     if (path) {
+      // A note made again under the name of a deleted one is not to be deleted.
+      if (vaultPathRef.current) (await Deleted.loadDeletedNotes(vaultPathRef.current)).settle();
       const fileContent = await FS.readFile(path);
       note.open(path, fileContent ?? '');
       setContentState(note.content);
@@ -646,6 +661,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return ok;
   }, [note, refreshFileEntry, dateBeforeSave]);
 
+  /** Where the open vault syncs, when what is deleted in it is to be deleted there too. */
+  const sendsTo = useCallback((): Deleted.SendsTo => (
+    sendDeletions.current && vault?.gitRemote && !vault.selfHost ? { remote: vault.gitRemote, branch: vault.gitBranch || undefined } : null
+  ), [vault]);
+
+  const trashEntry = useCallback(async (path: string) => (vault ? Deleted.trashEntry(vault.path, path, sendsTo()) : false), [vault, sendsTo]);
+
+  const renameEntry = useCallback(async (path: string, newName: string): Promise<boolean> => {
+    if (!vault || !(await Deleted.renameEntry(vault.path, path, newName, sendsTo()))) return false;
+    // The created dates go with the note, or with the notes in the folder.
+    const dates = createdDates(vault.path);
+    dates?.renamed(path, newName);
+    dates?.save();
+    return true;
+  }, [vault, sendsTo]);
+
+  const restoreEntry = useCallback(async (trashedPath: string) => (vault ? Deleted.restoreEntry(vault.path, trashedPath) : false), [vault]);
+
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();
     setSetupComplete(true);
@@ -676,6 +709,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         files,
         swipeNotePaths,
         refreshFileEntry,
+        trashEntry,
+        renameEntry,
+        restoreEntry,
         currentDir,
         setCurrentDir,
         refreshFiles,

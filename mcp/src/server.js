@@ -30,6 +30,7 @@ import { installNodeApi } from "./node-api.js";
 
 // The app's own code. Paths are relative so the bundle needs no aliases.
 import { mergeSettings } from "../../desktop/src/lib/settings";
+import { vaultUniqueNotesFrom } from "../../desktop/src/lib/vault-unique-notes";
 import { readProperties, setProperty, deleteProperty, hasInvalidProperties } from "../../desktop/src/lib/properties";
 import {
   parseBookmarks,
@@ -46,7 +47,7 @@ import {
   bookmarksWithFavorites,
 } from "../../desktop/src/lib/bookmarks-in-notes";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "../../desktop/src/lib/daily-note";
-import { takesDateProperties, withCreatedProperties, withModifiedProperty } from "../../desktop/src/lib/date-properties";
+import { dateStampOf, takesDateProperties, withCreatedProperties, withModifiedProperty } from "../../desktop/src/lib/date-properties";
 import { isBoardContent } from "../../desktop/src/lib/board-utils";
 import { parseTags } from "../../desktop/src/lib/tag-utils";
 import { trashFile, listTrash, restoreFile, freeName } from "../../desktop/src/lib/trash-utils";
@@ -62,6 +63,7 @@ import { fillTemplate } from "../../desktop/src/lib/template-utils";
 import { sameText, withLineEndingsOf } from "../../desktop/src/lib/line-endings";
 import { LinkIndex, isNotePath } from "../../desktop/src/lib/link-resolve";
 import { outgoingLinks } from "../../desktop/src/lib/mentions";
+import { nameKey } from "../../desktop/src/lib/name-key";
 
 installNodeApi();
 
@@ -102,13 +104,23 @@ function loadNoterivConfig() {
  * app's defaults apply.
  */
 function appSettings() {
+  return mergeSettings(storedSettings());
+}
+
+/** What the settings file holds, or nothing without one. */
+function storedSettings() {
   try {
-    const text = fs.readFileSync(path.join(findConfigDir(), "settings.json"), "utf-8");
-    const saved = JSON.parse(text);
-    return mergeSettings(saved && typeof saved === "object" ? saved : {});
+    const saved = JSON.parse(fs.readFileSync(path.join(findConfigDir(), "settings.json"), "utf-8"));
+    return saved && typeof saved === "object" ? saved : {};
   } catch {
-    return mergeSettings({});
+    return {};
   }
+}
+
+/** The folder and template for unique notes: each vault has its own. */
+function uniqueNotesOf(vaultPath) {
+  const vault = loadNoterivConfig().vaults.find((v) => path.resolve(String(v.path)) === path.resolve(vaultPath));
+  return vaultUniqueNotesFrom(storedSettings(), vault?.id);
 }
 
 // --- Vault resolution ---
@@ -210,24 +222,27 @@ function excludedTest(settings) {
 }
 
 /**
- * A new note's text with `created` and `modified`, when "Fill in created and
- * modified" is on: what the app does for a note it makes.
+ * A new note's text with `created` and `updated` (or `modified`, where that
+ * is the name picked), when "Fill in created and updated" is on: what the app
+ * does for a note it makes.
  */
 function newNoteText(settings, full, text) {
-  return settings.dateProperties && takesDateProperties(full) && !isBoardContent(text)
-    ? withCreatedProperties(text, new Date())
+  const stamp = dateStampOf(settings);
+  return stamp && takesDateProperties(full) && !isBoardContent(text)
+    ? withCreatedProperties(text, new Date(), stamp)
     : text;
 }
 
 /**
- * The text that goes over a note that holds `before`: its `modified` set
- * when that setting is on and the text really changed, and the note's own
+ * The text that goes over a note that holds `before`: its `updated` or
+ * `modified` set when that setting is on and the text really changed, and the note's own
  * line endings kept (a note with Windows line endings keeps them).
  */
 function savedText(settings, full, next, before) {
   let text = next;
-  if (settings.dateProperties && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
-    text = withModifiedProperty(text, new Date());
+  const stamp = dateStampOf(settings);
+  if (stamp && takesDateProperties(full) && !isBoardContent(text) && !sameText(text, before)) {
+    text = withModifiedProperty(text, new Date(), stamp);
   }
   return withLineEndingsOf(text, before);
 }
@@ -359,7 +374,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
     // --- Notes ---
     { name: "read_note", description: "Read a note's full content by relative path", inputSchema: { type: "object", properties: { path: PATH }, required: ["path"] } },
-    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and modified' setting on, a new note gets created and modified properties and a changed one gets modified.", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
+    { name: "write_note", description: "Create or overwrite a note. A note with Windows line endings keeps them. With the app's 'Fill in created and updated' setting on, a new note gets created and updated properties and a changed one gets a new updated (or modified, where that is the name picked in the app or already in the note).", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Full markdown content" } }, required: ["path", "content"] } },
     { name: "append_to_note", description: "Append text to the end of an existing note", inputSchema: { type: "object", properties: { path: PATH, content: { type: "string", description: "Text to append" } }, required: ["path", "content"] } },
     { name: "create_note", description: "Make a new note named `name`, where the app's 'New notes go' setting puts new notes (or in `folder`). Refuses a name that is taken. Optionally starts from a template note.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Note name, without .md" }, content: { type: "string", description: "Optional text (after the template's, if one is given)" }, folder: { type: "string", description: "Optional folder inside the vault" }, template: { type: "string", description: "Optional template note, e.g. 'Templates/Meeting'. {{date}}, {{time}}, {{datetime}}, {{title}}, {{weekday}}, {{month}}, {{year}} are filled in." } }, required: ["name"] } },
     { name: "create_unique_note", description: "Make a unique note named from the time (Zettelkasten style), with the app's unique note settings: name format, folder and template", inputSchema: { type: "object", properties: { content: { type: "string", description: "Optional text (after the template's, if one is set)" } } } },
@@ -493,15 +508,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case "create_unique_note": {
         const vp = requireVault();
         const settings = appSettings();
-        const folder = path.resolve(uniqueNoteFolder(vp, settings.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
+        const own = uniqueNotesOf(vp);
+        const folder = path.resolve(uniqueNoteFolder(vp, own.uniqueNoteFolder, settings.newNoteLocation, settings.newNoteFolder, null));
         inVault(vp, folder, { allowRoot: true });
         fs.mkdirSync(folder, { recursive: true });
-        const taken = new Set(fs.readdirSync(folder).map((n) => n.toLowerCase()));
-        const title = nextUniqueName(new Date(), settings.uniqueNoteFormat, (c) => taken.has(`${c}.md`.toLowerCase()));
+        const taken = new Set(fs.readdirSync(folder).map(nameKey));
+        const title = nextUniqueName(new Date(), settings.uniqueNoteFormat, (c) => taken.has(nameKey(`${c}.md`)));
         const full = path.join(folder, `${title}.md`);
         let text = "";
         let note = "";
-        const from = templatePath(vp, settings.uniqueNoteTemplate);
+        const from = templatePath(vp, own.uniqueNoteTemplate);
         if (from) {
           const template = readText(from);
           if (template === null) note = `\n(The unique note template was not found: ${rel(vp, from)})`;
@@ -613,8 +629,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (!item) return err(`Not in the trash: ${args.id}`);
         const folder = path.dirname(item.originalPath);
         let there = new Set();
-        try { there = new Set(fs.readdirSync(folder).filter((n) => !n.startsWith(".")).map((n) => n.toLowerCase())); } catch {}
-        const name = freeName(path.basename(item.originalPath), (c) => there.has(c.toLowerCase()), item.isDirectory);
+        try { there = new Set(fs.readdirSync(folder).filter((n) => !n.startsWith(".")).map(nameKey)); } catch {}
+        const name = freeName(path.basename(item.originalPath), (c) => there.has(nameKey(c)), item.isDirectory);
         if (!(await restoreFile(vp, item.id))) return err(`Could not restore: ${args.id}`);
         const back = path.join(folder, name);
         return ok(`Restored: ${back.startsWith(vp + path.sep) ? rel(vp, back) : back}`);

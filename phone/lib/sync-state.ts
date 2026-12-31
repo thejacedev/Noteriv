@@ -1,4 +1,8 @@
+import { beforeNoteSave, createdDates } from '@/lib/created-dates';
+import { displayPath } from '@/lib/display-path';
 import * as FS from '@/lib/file-system';
+import { canSetFileTimes } from '@/lib/file-times-native';
+import { writeWhole } from '@/lib/write-whole';
 
 // Sync used to treat the remote as the source of truth: pull deleted every
 // local note the remote didn't have and overwrote every note that differed,
@@ -84,16 +88,19 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
   return { files: {} };
 }
 
-export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
-  FS.writeFile(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+/** False when it could not be saved; the state saved before it is then still there. */
+export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): boolean {
+  // Whole or not at all: with an older state sync sees more to compare, with half of one nothing it knew.
+  return writeWhole(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
 }
 
 /** How a Git sync treats what was done on the phone. */
 export interface SyncOptions {
   /**
-   * A note deleted on the phone is deleted on the remote too, unless the
-   * remote changed it since they last agreed. Without it, the note comes
-   * back from the remote on the next sync.
+   * A note deleted or renamed in the app is deleted under that name on the
+   * remote too, unless the remote has another text by then
+   * (lib/deleted-notes.ts). Without it, the note comes back from the remote
+   * on the next sync.
    */
   sendDeletions?: boolean;
 }
@@ -114,20 +121,13 @@ export function notesHere(state: SyncState, listed: Iterable<string>, exists: (p
 /**
  * Whether a pull has nothing to get: the branch is at the commit `head` the
  * state recorded, and every note the server gave is still `here` (a note
- * deleted on the phone comes back from the server, unless deletions are
- * sent). Then the list of the server's files is not needed either, and a
- * sync with nothing to do is one request.
+ * deleted on the phone comes back from the server, unless push is to delete
+ * it there: that one counts as here). Then the list of the server's files is
+ * not needed either, and a sync with nothing to do is one request.
  */
-export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>, sendDeletions = false): boolean {
+export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>): boolean {
   if (head === null || state.head !== head) return false;
-  // A note deleted here is push's to send.
-  if (sendDeletions) return true;
   return Object.keys(state.files).every((path) => here.has(path));
-}
-
-/** The notes deleted on the phone since they last agreed with the remote: those no longer `here` (see notesHere). */
-export function deletedHere(state: SyncState, here: ReadonlySet<string>): string[] {
-  return Object.keys(state.files).filter((path) => !here.has(path));
 }
 
 /**
@@ -160,9 +160,13 @@ export function unchangedOnServer(state: SyncState, path: string, sha: string | 
 /**
  * A note's path inside the vault as the remote names it. File URIs from the
  * file system are percent-encoded (`My%20note.md`); remote paths are not.
+ * The editor's can be decoded as a whole, the vault's folder too.
  */
 export function vaultRelativePath(vaultPath: string, fileUri: string): string {
   const base = vaultPath.endsWith('/') ? vaultPath : `${vaultPath}/`;
+  if (!fileUri.startsWith(base) && displayPath(fileUri).startsWith(displayPath(base))) {
+    return displayPath(fileUri).slice(displayPath(base).length).replace(/^\/+/, '');
+  }
   const rel = (fileUri.startsWith(base) ? fileUri.slice(base.length) : fileUri).replace(/^\/+/, '');
   try {
     return decodeURIComponent(rel);
@@ -177,22 +181,65 @@ export function vaultFileUri(vaultPath: string, relativePath: string): string {
   return base + relativePath.split('/').map(encodeURIComponent).join('/');
 }
 
-/** `notes/plan.md` -> `notes/plan (conflict 2026-10-18).md` */
-export function conflictCopyPath(relativePath: string): string {
-  const date = new Date().toISOString().slice(0, 10);
+/** `notes/plan.md` -> `notes/plan (conflict 2026-10-18).md`, and with `number` 2 `notes/plan (conflict 2026-10-18 2).md` */
+export function conflictCopyPath(relativePath: string, number = 1): string {
+  const date = new Date().toISOString().slice(0, 10) + (number > 1 ? ` ${number}` : '');
   const match = relativePath.match(/^(.*?)(\.(?:md|markdown))$/i);
   return match ? `${match[1]} (conflict ${date})${match[2]}` : `${relativePath} (conflict ${date})`;
+}
+
+/**
+ * The text of a note, or null when the phone has none by that name. Throws
+ * when there is something it cannot read, which must not be taken for a note
+ * that is missing: pull would write over it.
+ */
+export async function readNote(vaultPath: string, path: string): Promise<string | null> {
+  const uri = vaultFileUri(vaultPath, path);
+  const text = await FS.readFile(uri);
+  if (text === null && FS.fileExists(uri)) throw new Error('The phone has something by this name that could not be read, so it was left alone.');
+  return text;
+}
+
+const NOT_SAVED = 'It could not be saved on the phone, which may have no room left.';
+
+/**
+ * Put the text the server has in place of `local`, the note's text on the
+ * phone (null when it has none). Throws when the phone cannot save it: the
+ * note then still has its old text, and the two do not agree.
+ */
+export function takeRemote(vaultPath: string, path: string, local: string | null, content: string): void {
+  const uri = vaultFileUri(vaultPath, path);
+  // The new file says it was made now. Where its times cannot be set (iOS), the note's date is written down first.
+  if (local !== null && !canSetFileTimes()) beforeNoteSave(createdDates(vaultPath), uri, local);
+  if (!writeWhole(uri, content)) throw new Error(NOT_SAVED);
+}
+
+/**
+ * Keep the server's text of a note beside the phone's own, under a name that
+ * is free. True when a copy was made, false when there already is one with
+ * this text. Throws when it cannot be saved.
+ */
+export async function keepConflictCopy(vaultPath: string, path: string, content: string): Promise<boolean> {
+  for (let number = 1; ; number++) {
+    const uri = vaultFileUri(vaultPath, conflictCopyPath(path, number));
+    const existing = await FS.readFile(uri);
+    if (existing === content) return false;
+    // One from earlier today holds something else.
+    if (existing !== null || FS.fileExists(uri)) continue;
+    if (!writeWhole(uri, content)) throw new Error(NOT_SAVED);
+    return true;
+  }
 }
 
 export type PullAction = 'skip' | 'take-remote' | 'keep-local' | 'conflict';
 
 /**
- * What pull should do with a note the remote has. With deletions sent, a
- * note deleted here that the remote still has as it was is the phone's
- * change, kept for push to send.
+ * What pull should do with a note the remote has. One that was `deleted`
+ * here, with the text the remote has, is the phone's change, kept for push
+ * to send.
  */
-export function pullAction(local: string | null, remote: string, base: string | undefined, sendDeletions = false): PullAction {
-  if (local === null) return sendDeletions && base !== undefined && contentHash(remote) === base ? 'keep-local' : 'take-remote';
+export function pullAction(local: string | null, remote: string, base: string | undefined, deleted = false): PullAction {
+  if (local === null) return deleted ? 'keep-local' : 'take-remote';
   if (local === remote) return 'skip';
   if (base !== undefined && contentHash(local) === base) return 'take-remote';
   if (base !== undefined && contentHash(remote) === base) return 'keep-local';

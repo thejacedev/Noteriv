@@ -5,7 +5,7 @@ order: 1
 
 # Themes
 
-Noteriv ships with 16 built-in themes on the desktop and 10 on the phone, and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
+Noteriv ships with 18 built-in themes on the desktop and 10 on the phone, and supports unlimited custom themes. Themes control every color in the interface: editor background, text, borders, sidebar, status bar, code blocks, callouts, and preview rendering. Combined with 8 accent colors and configurable fonts, you can make Noteriv look exactly how you want.
 
 ## Built-In Themes
 
@@ -23,6 +23,7 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Dark** | morhetz | Retro groove color scheme with warm, earthy tones. |
 | **Tokyo Night** | enkia | Clean dark theme inspired by the neon lights of Tokyo. |
 | **GitHub Dark** | GitHub | GitHub's default dark theme with cool blue accents. |
+| **E-Ink Dark** | Noteriv | White on black, with no gray between them. |
 
 ### Light Themes
 
@@ -36,8 +37,23 @@ These themes come with Noteriv, ready to use without any configuration:
 | **Gruvbox Light** | morhetz | Warm paper background with Gruvbox's deeper accent colors. |
 | **Tokyo Night Light** | enkia | Soft grey light theme with Tokyo Night's blues and purples. |
 | **GitHub Light** | GitHub | GitHub's default light theme. |
+| **E-Ink Light** | Noteriv | Black on white, with no gray between them. |
 
-The last six were added in 4.5.0 and are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
+The six from Nord Light to GitHub Light were added in 4.5.0 and the two E-Ink themes in 4.11.0. They are in the desktop app only for now. To have one by day and its dark sibling by night, choose the two under [Follow the system](#following-the-system), for example Nord Light and Nord.
+
+### The E-Ink Themes
+
+Since 4.12.0 the two E-Ink themes use black and white only. Before that they were shades of gray. There are no grays, shadows or see-through parts in the app itself, so an e-reader screen has nothing to blend:
+
+- What is open, chosen or switched on is filled in.
+- What is under the pointer has an outline, and what cannot be used has a dashed one.
+- `==text==` is filled in. Each [colored highlight](../editor/live-mode.md#highlights) has a line of its own kind: red a thick box, orange a dashed one, yellow a thin one, green a dotted one, blue a thick underline, purple a double one, brown a dotted one.
+- Lines added to a note are bold in its history, and lines taken out are struck through.
+- In focus mode, the line you are on has a box, because the others cannot be dimmed.
+- A drawing shows as ink on paper. Its file keeps the colors you drew with.
+- Nothing fades or slides.
+
+Pictures, PDFs, web pages and emoji keep their colors, and so do the previews of other themes and the buttons for picking a color. The smooth edges of letters and corners are still gray, because your system draws those.
 
 ## Switching Themes
 

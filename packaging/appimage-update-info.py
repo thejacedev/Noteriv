@@ -19,9 +19,15 @@ The first and the third are written by the tools Tauri runs to pack the
 AppImage, when release.yml sets LDAI_UPDATE_INFORMATION and LDAI_VERSION for
 the build. Tauri fetches the newest copy of those tools on every build, so
 nothing but this check says that they still listen to the two settings. It
-also checks that the AppImage kept its name and that its desktop entry is the
-one the .deb has plus the version line, because the tool that adds the line
+also checks that the AppImage kept its name, and that the one desktop entry at
+its top is ours plus the version line, because the tool that adds the line
 writes the whole entry anew.
+
+That entry is a file of its own, desktop/src-tauri/linux/noteriv-appimage.desktop,
+which tauri.linux.conf.json puts in place of the one Tauri writes. A manager
+installs it as the AppImage's only entry, so it also says that Noteriv opens
+Markdown files and folders (#130, #131). The .deb and the .rpm say so in a
+second entry instead. Everything else in it has to be as in the .deb's.
 
 Last, it checks the icon a manager shows for the AppImage: .DirIcon at its
 top, a link that the packing tool points at one of the icons under
@@ -54,6 +60,9 @@ OWNER, NAME = REPO.split("/", 1)
 # where * stands for the version.
 UPDATE_INFORMATION = f"gh-releases-zsync|{OWNER}|{NAME}|latest|Noteriv_*_amd64.AppImage.zsync"
 DESKTOP_ENTRY = "usr/share/applications/Noteriv.desktop"
+APPIMAGE_ENTRY = pathlib.Path(__file__).resolve().parent.parent / "desktop/src-tauri/linux/noteriv-appimage.desktop"
+# What the AppImage's entry says differently from the .deb's.
+OWN_KEYS = ("MimeType=", "InitialPreference=")
 # The icon of 3.1.0 and older, which a manager scales down well.
 MIN_ICON = 128
 
@@ -118,9 +127,14 @@ def appimage_entry(appimage):
                 cwd=work, check=True, stdout=subprocess.DEVNULL,
                 env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"},
             )
-        top = pathlib.Path(work) / "squashfs-root" / "Noteriv.desktop"
+        root = pathlib.Path(work) / "squashfs-root"
+        top = root / "Noteriv.desktop"
         if not top.exists():
             fail(f"{appimage.name} has no Noteriv.desktop at its top")
+        # A manager takes the first one it finds.
+        others = sorted(f.name for f in root.glob("*.desktop") if f.name != top.name)
+        if others:
+            fail(f"{appimage.name} has more than one desktop entry at its top: {others}")
         return top.read_text(), top.is_symlink()
 
 
@@ -204,20 +218,28 @@ def main():
             fail(f"{zsync.name} says {key}: {fields.get(key)!r}, and the AppImage beside it has {value!r}")
     print(f"{zsync.name}: describes {appimage.name} ({len(data)} bytes, SHA-1 {wanted['SHA-1']})")
 
-    # 3. The desktop entry: the .deb's, plus the version.
+    # 3. The desktop entry: our own for the AppImage, plus the version.
     entry, linked = appimage_entry(appimage)
     version_line = f"X-AppImage-Version={args.version}"
     lines = entry_lines(entry)
     if lines.count(version_line) != 1:
         fail(f"The desktop entry in {appimage.name} does not hold {version_line} once. Is LDAI_VERSION set for the build?")
     rest = [line for line in lines if line != version_line]
-    package = entry_lines(deb_entry(only(args.folder, "*.deb", "the .deb")))
-    if rest != package:
+    wanted_entry = entry_lines(APPIMAGE_ENTRY.read_text())
+    if rest != wanted_entry:
         fail(
-            f"Apart from {version_line}, the desktop entry in {appimage.name} is not the one the .deb has.\n"
-            f"AppImage: {rest}\n.deb:     {package}"
+            f"Apart from {version_line}, the desktop entry in {appimage.name} is not {APPIMAGE_ENTRY.name}. "
+            "Does tauri.linux.conf.json still put it there?\n"
+            f"AppImage: {rest}\nOurs:     {wanted_entry}"
         )
-    print(f"{appimage.name}: desktop entry is the .deb's plus {version_line}" + (" (a link to the one under usr/)" if linked else ""))
+    shared = [line for line in rest if not line.startswith(OWN_KEYS)]
+    package = [line for line in entry_lines(deb_entry(only(args.folder, "*.deb", "the .deb"))) if not line.startswith(OWN_KEYS)]
+    if shared != package:
+        fail(
+            f"Apart from {', '.join(OWN_KEYS)} {APPIMAGE_ENTRY.name} no longer says what the .deb's desktop entry says.\n"
+            f"AppImage: {shared}\n.deb:     {package}"
+        )
+    print(f"{appimage.name}: desktop entry is {APPIMAGE_ENTRY.name} plus {version_line}" + (" (a link to the one under usr/)" if linked else ""))
 
     # 4. The icon a manager shows.
     path, width, height = appimage_icon(appimage)

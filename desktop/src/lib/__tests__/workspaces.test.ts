@@ -24,7 +24,7 @@ const layout: Layout = {
   splitTab: "/v/Plan.md",
   pinnedTabs: ["/v/Plan.md"],
   expandedFolders: ["/v/Projects"],
-  fileViewModes: { "/v/Plan.md": "view", "/elsewhere/Loose.md": "source" },
+  fileViewModes: { "/v/Plan.md": "split", "/elsewhere/Loose.md": "source" },
   viewMode: "live",
   sidebarCollapsed: false,
   sidebarWidth: 300,
@@ -39,7 +39,7 @@ describe("stored layouts", () => {
     expect(stored.splitTab).toBe("Plan.md");
     expect(stored.pinnedTabs).toEqual(["Plan.md"]);
     expect(stored.expandedFolders).toEqual(["Projects"]);
-    expect(stored.fileViewModes).toEqual({ "Plan.md": "view" });
+    expect(stored.fileViewModes).toEqual({ "Plan.md": "split" });
     expect(stored.panels).toEqual(["outline", "backlinks"]);
   });
 
@@ -48,7 +48,7 @@ describe("stored layouts", () => {
     const there = fromStoredLayout(stored, "C:\\Notes");
     expect(there.openTabs).toEqual(["C:\\Notes\\Plan.md", "C:\\Notes\\Projects\\Alpha.md"]);
     expect(there.activeTab).toBe("C:\\Notes\\Projects\\Alpha.md");
-    expect(there.fileViewModes).toEqual({ "C:\\Notes\\Plan.md": "view" });
+    expect(there.fileViewModes).toEqual({ "C:\\Notes\\Plan.md": "split" });
     const back = fromStoredLayout(stored, "/v");
     expect(back.openTabs).toEqual(["/v/Plan.md", "/v/Projects/Alpha.md"]);
     expect(back.splitTab).toBe("/v/Plan.md");
@@ -130,6 +130,9 @@ describe("the side panels in the vault's workspace file (issue 70)", () => {
     lint: false,
     "note properties": false,
     calendar: false,
+    "ai chat": false,
+    "version history": false,
+    trash: false,
   };
 
   it("names the panels that are showing, in a fixed order", () => {

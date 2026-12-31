@@ -9,6 +9,7 @@
         "height": 800,
         "minWidth": 640,
         "minHeight": 500,
+        "visible": false,
         "decorations": false,
         "transparent": false,
         "backgroundColor": "#1e1e2e",
@@ -21,5 +22,20 @@
         "dragDropEnabled": false
       }
     ]
+  },
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/open-with.nsh"
+      },
+      "wix": {
+        "fragmentPaths": [
+          "windows/open-with.wxs"
+        ],
+        "componentRefs": [
+          "NoterivOpenWith"
+        ]
+      }
+    }
   }
 }

@@ -25,8 +25,14 @@ const platform: Platform = {
   },
   request: (url, method, headers, body, signal) => fetch(url, {
     method, headers, body: body as BodyInit | undefined, signal, credentials: 'omit', redirect: 'manual',
-  }),
+  }).then(res => ({ status: res.status, arrayBuffer: () => res.arrayBuffer().catch(unreachable) }), unreachable),
 };
+
+// The system's own words stay in: they name a certificate or address problem.
+function unreachable(error: unknown): never {
+  const reason = error instanceof Error ? error.message : String(error);
+  throw new Error('Could not reach the SelfHost server. Check the address and connection. (' + reason + ')');
+}
 
 export async function newKey() {
   const key = await Crypto.AESEncryptionKey.generate(256);

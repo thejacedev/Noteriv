@@ -26,7 +26,7 @@
 </h3>
 
 <p>
-  The open-source markdown editor with a graph view, plugin API, themes, Git/WebDAV sync
+  The open-source markdown editor with a graph view, plugin API, themes, Git/WebDAV/S3 sync
   and an MCP server for your AI, built on <b>Tauri 2</b>. About 15 MB, on Linux, macOS and Windows.
 </p>
 
@@ -54,7 +54,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
     <td width="25%" valign="top">
       <h3>🔒</h3>
       <b>Your data stays yours</b><br />
-      <sub>Notes live on your device. Sync with Git, WebDAV or a cloud folder if you want, or don't.</sub>
+      <sub>Notes live on your device. Sync with Git, WebDAV, S3 storage or a cloud folder if you want, or don't.</sub>
     </td>
     <td width="25%" valign="top">
       <h3>💻</h3>
@@ -83,10 +83,12 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Formatting toolbar**: bold, italic, headings, links, lists, code, tables, horizontal rules
 - **Auto-save**: configurable intervals (10s, 30s, 1m, 5m) or manual
 - **Spell check**: toggle on or off
+- **Drag blocks**: put paragraphs, list items and other blocks in another order by their handle (desktop)
 - **Vim mode**: optional vim keybindings (desktop)
+- **Text direction**: right to left or left to right, per note or for all notes (desktop)
 - **Focus mode**: dims every line except the active one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>
 - **Split editor**: two notes side by side. Right-click a note → "Open to the Side", a tab → "Open in Split", or <kbd>Ctrl</kbd>+<kbd>\\</kbd>
-- **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/View) per file, kept across restarts
+- **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/Preview) per file, kept across restarts
 - **Multi-select sidebar**: <kbd>Ctrl</kbd>+click to toggle, <kbd>Shift</kbd>+click for a range. Merge, delete or move in bulk
 
 </details>
@@ -95,7 +97,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 <summary><b>📝 Markdown</b>: tables, math, Mermaid, callouts, footnotes and more</summary>
 <br />
 
-- Headings (H1–H6); bold, italic, strikethrough, highlight; superscript and subscript
+- Headings (H1–H6); bold, italic, strikethrough, highlight; superscript and subscript; optional spoilers (`||text||`) and underline (`++text++`)
 - Ordered and unordered lists, task lists with checkboxes
 - Tables with alignment, plus interactive checkboxes in cells
 - Fenced code blocks with syntax highlighting
@@ -136,6 +138,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Note composer**: merge several notes, or split one by heading level
 - **Merge from the sidebar**: <kbd>Ctrl</kbd>+click several files → right-click → "Merge N Notes" to combine them with `---` separators
 - **File recovery**: automatic snapshots (up to 50 per file) with one-click restore
+- **Version history**: a side panel with a note's saves and Git commits, what has changed since each, and restore (desktop)
 - **Slide presentations**: present markdown as slides (split by `---`), with speaker notes
 - **PDF export**: export notes to PDF (desktop)
 - **.zip export**: pack a note with the files it embeds, a folder or the whole vault (desktop)
@@ -163,7 +166,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🔄 Sync</b>: GitHub, WebDAV, cloud folders, with a live vault watcher</summary>
+<summary><b>🔄 Sync</b>: GitHub, WebDAV, S3, cloud folders, with a live vault watcher</summary>
 <br />
 
 - **GitHub sync**: push and pull notes to and from any GitHub repository
@@ -171,6 +174,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Pull on open**: fetch the latest changes when a vault opens
 - **Folder sync**: Google Drive, Dropbox, OneDrive, iCloud (desktop)
 - **WebDAV sync**: Nextcloud, ownCloud or any WebDAV server (desktop, and the mobile app since 1.2.0)
+- **S3 sync**: a bucket in Cloudflare R2, Backblaze B2, Amazon S3 or a server of your own ([docs](docs/sync/s3-sync.md), desktop)
 - **Vault file watcher**: picks up outside changes (the MCP server, git pulls, other editors). The sidebar refreshes on its own, open files without unsaved changes reload instantly, and open files with unsaved changes are saved first
 
 </details>
@@ -220,15 +224,15 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 </details>
 
 <details>
-<summary><b>🎛️ Customization</b>: 16 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
+<summary><b>🎛️ Customization</b>: 18 themes, 8 accent colors, plugins, CSS snippets, editor settings</summary>
 <br />
 
-**Themes.** 16 built-in themes on the desktop (10 on the phone), dark and light:
+**Themes.** 18 built-in themes on the desktop (10 on the phone), dark and light:
 
 | | |
 |---|---|
-| **Dark** | Catppuccin Mocha, Nord, Dracula, Solarized Dark, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark |
-| **Light** | Catppuccin Latte, Solarized Light; desktop also Nord Light, Dracula Light, One Light, Gruvbox Light, Tokyo Night Light, GitHub Light |
+| **Dark** | Catppuccin Mocha, Nord, Dracula, Solarized Dark, One Dark, Gruvbox Dark, Tokyo Night, GitHub Dark; desktop also E-Ink Dark |
+| **Light** | Catppuccin Latte, Solarized Light; desktop also Nord Light, Dracula Light, One Light, Gruvbox Light, Tokyo Night Light, GitHub Light, E-Ink Light |
 
 Plus community themes from [NoterivThemes](https://github.com/thejacedev/NoterivThemes), custom themes with import/export (desktop), and 8 accent colors: Blue, Lavender, Mauve, Pink, Peach, Yellow, Green, Teal.
 
@@ -242,7 +246,7 @@ Plus community themes from [NoterivThemes](https://github.com/thejacedev/Noteriv
 | Font size | 12px – 24px |
 | Line height | 1.2 – 2.0 |
 | Tab size | 2, 4, 8 |
-| Text font | Inter, System, Serif, Monospace (note text in Live and View) |
+| Text font | Inter, System, Serif, Monospace (note text in Live and Preview) |
 | Code font | JetBrains Mono, System Mono, and Fira Code, Cascadia Code, Source Code Pro, SF Mono when installed |
 | Theme | 16 built-in + community + custom |
 | Accent color | 8 options |
@@ -266,6 +270,8 @@ Or run `npx noteriv-mcp` yourself. It finds your active vault from the Noteriv c
 - **Live sync**: the desktop app watches the vault and refreshes the sidebar and open files whenever the MCP server changes something
 - **Soft delete**: deleted notes go to `.noteriv/trash/` and can be restored from the app
 - **MCP resources**: notes are also exposed as `note:///` resources
+
+The desktop app also has an [AI chat](docs/features/ai-chat.md) beside your notes, off by default. It works with a key of your own from Google Gemini, Groq, OpenRouter, Cloudflare or another service, or with a model on your own computer, gets a note only when you send it one, and cannot change any.
 
 ## 📦 Install
 
@@ -310,7 +316,7 @@ scoop install noteriv
 | Platform | Formats |
 |---|---|
 | Linux | `.rpm`, `.deb`, AppImage |
-| Windows | `.exe` installer, `.msi`, portable `.zip` |
+| Windows | `.exe` installer, `.msi`, portable `.zip`; `.msi` for ARM |
 | macOS | `.dmg` (universal) |
 
 ### 📱 Mobile
@@ -534,12 +540,13 @@ desktop/
 │   │   ├── shim.rs          window.electronAPI shim + drag/resize polyfill
 │   │   ├── store.rs         Persistent config (vaults, settings)
 │   │   ├── auth.rs          GitHub token storage + API
+│   │   ├── ai.rs            AI chat requests, keys in the system's password store
 │   │   ├── updater_cmds.rs  Auto-update via tauri-plugin-updater
 │   │   ├── clipper.rs       Web clipper local HTTP server
 │   │   ├── watcher.rs       Vault file watcher (debounced)
 │   │   ├── menu.rs          Hidden menu for keyboard accelerators
 │   │   ├── commands_git.rs  Git operations via std::process::Command
-│   │   ├── commands_sync.rs Folder + WebDAV sync providers
+│   │   ├── commands_sync.rs Folder, WebDAV + S3 sync providers
 │   │   └── commands_*.rs    Other IPC commands
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
@@ -554,7 +561,7 @@ desktop/
 │   │   ├── Editor.tsx           CodeMirror markdown editor
 │   │   ├── Sidebar.tsx          File tree with drag-drop
 │   │   ├── TitleBar.tsx         Tabs + window controls
-│   │   ├── SettingsModal.tsx    6-section settings
+│   │   ├── SettingsModal.tsx    7-section settings
 │   │   ├── SetupWizard.tsx      First-run wizard
 │   │   ├── GraphView.tsx        Force-directed knowledge graph
 │   │   ├── Canvas.tsx           Visual whiteboard
@@ -566,6 +573,7 @@ desktop/
 │   │   ├── DrawingEditor.tsx    Canvas drawing editor (pencil, shapes, arrows, text, eraser)
 │   │   ├── CalendarPanel.tsx    Month calendar panel with daily notes + tasks
 │   │   ├── NotePropertiesPanel.tsx  The open note's properties in a side panel
+│   │   ├── AiChatPanel.tsx      Chat with an AI model, with a key of the user's own
 │   │   ├── BoardView.tsx        Drag-and-drop task board
 │   │   ├── DataviewBlock.tsx    Vault query result renderer
 │   │   ├── PublishPreview.tsx   HTML export preview + multi-note publish
@@ -584,7 +592,7 @@ desktop/
 │   │       └── slash-commands.ts  / command menu
 │   ├── lib/              33 utility modules
 │   │   ├── settings.ts          App settings + defaults
-│   │   ├── theme-utils.ts       16 built-in themes + community
+│   │   ├── theme-utils.ts       18 built-in themes + community
 │   │   ├── plugin-api.ts        Plugin sandbox + API
 │   │   ├── css-snippets.ts      CSS snippet system
 │   │   ├── hotkeys.ts           70+ rebindable shortcuts
@@ -600,7 +608,7 @@ desktop/
 │   │   ├── canvas-utils.ts      Canvas data model
 │   │   ├── slide-utils.ts       Presentation parser
 │   │   ├── pdf-export.ts        PDF export
-│   │   ├── sync-providers.ts    Folder + WebDAV config
+│   │   ├── sync-providers.ts    Folder, WebDAV + S3 config
 │   │   ├── vim-mode.ts          Vim keybindings
 │   │   ├── drawing-utils.ts     Drawing file create/parse/serialize/export
 │   │   ├── calendar-utils.ts    Calendar grid, daily note mapping, task extraction

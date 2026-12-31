@@ -50,7 +50,11 @@ The currently active file (the one open in the editor) has a separate visual ind
 
 ## Context Menu Actions
 
-Right-click on any file when a multi-selection is active to see bulk operations. The context menu detects the selection and offers actions that apply to all selected files.
+Right-click on any file when a multi-selection is active to see bulk operations. The context menu detects the selection and offers actions that apply to all selected files. **New File** and **New Folder** are left out then (since 4.13.0).
+
+### New Folder with N Items
+
+Available when 2 or more files are selected (since 4.13.0). It makes a folder beside the file you clicked, moves the selected files into it, and lets you type its name right away. Links to the moved files are kept up to date, as with [Move to Another Folder](./file-list.md#move-to-another-folder). Two files with the same name cannot be in one folder: the second one then stays where it was, and the status bar says so.
 
 ### Merge N Notes
 
@@ -96,6 +100,8 @@ Multi-select integrates with Noteriv's drag-and-drop system. When you drag a fil
 2. Drag any one of the selected files.
 3. Drop on a folder in the sidebar.
 
+Or right-click one of the selected files and pick **Move to Folder** (since 4.13.0): see [Move to Another Folder](./file-list.md#move-to-another-folder).
+
 All selected files are moved into the target folder. The folder expands automatically if it was collapsed. The multi-selection is cleared after the move.
 
 ### Visual Indicators
@@ -128,7 +134,7 @@ When the trash feature is enabled, "Delete N Files" sends files to the trash ins
 
 The multi-selection is transient:
 
-- It is cleared when you perform a bulk action (merge, delete, or drag-drop).
+- It is cleared when you perform a bulk action (merge, delete, move, a new folder with the files, or drag-drop).
 - It is cleared when you click a file normally (without `Ctrl` or `Shift`).
 - It persists across sidebar scrolling and folder expansion/collapse.
 - It does not persist across app restarts or vault switches.

@@ -9,11 +9,14 @@
  *
  * Every other wiki link is found by name or by its path inside the vault,
  * wherever it is written; the app's click handler does that itself.
+ *
+ * In a note from outside the vault (issue 130) such a link names a file
+ * beside that note, never one of the vault that has the same name.
  */
 
 import { pdfPage } from "./embed-utils";
 import { LinkIndex, folderOf, isNotePath, joinPath, parseDestination, percentDecode } from "./link-resolve";
-import { buildLinkIndex, vaultRelative } from "./vault-links";
+import { buildLinkIndex, looseFilePath, vaultRelative } from "./vault-links";
 import { splitWikiTarget, type WikiAnchor } from "./wiki-link-utils";
 
 /** What to open, and where in it to go. */
@@ -52,6 +55,17 @@ function besideNote(index: LinkIndex, from: string, target: string): { file: str
 /** A heading link's "#Heading" or "#^block" as the place it names. */
 function anchorOf(fragment: string): WikiAnchor | null {
   return fragment ? splitWikiTarget(fragment).anchor : null;
+}
+
+/** The place a link in a note from outside the vault names. Whether the app may read it is for the caller to see. */
+function placeBesideLooseNote(vaultPath: string, note: string, path: string, fragment: string): LinkPlace {
+  const beside = looseFilePath(vaultPath, note, path) ?? path;
+  const file = /\.[a-z0-9]{1,8}$/i.test(beside) ? beside : `${beside}.md`;
+  return {
+    // As the system writes it, so that a tab already open on it is found.
+    filePath: note.includes("\\") ? file.replace(/\//g, "\\") : file,
+    ...(isNotePath(file) ? { anchor: anchorOf(fragment) } : { anchor: null, page: pdfPage(`${file}${fragment}`) }),
+  };
 }
 
 /** Whether a wiki link target is written as a path from its own note. */
@@ -93,6 +107,7 @@ export function findLinkPlace(
 ): LinkPlace | null {
   const from = (fromNote ? vaultRelative(vaultPath, fromNote) : null) ?? "";
   const index = buildLinkIndex(notes, allFiles);
+  const loose = fromNote !== null && vaultRelative(vaultPath, fromNote) === null;
 
   let file: string | null;
   let fragment: string;
@@ -104,7 +119,12 @@ export function findLinkPlace(
       const anchor = anchorOf(fragment);
       return fromNote && anchor ? { filePath: fromNote, anchor } : null;
     }
+    if (loose) return placeBesideLooseNote(vaultPath, fromNote, percentDecode(dest.path) ?? dest.path, fragment);
     file = index.markdown(from, dest.path);
+  } else if (loose) {
+    if (!startsAtNote(wikiTarget)) return null;
+    const { file: path } = splitWikiTarget(wikiTarget);
+    return placeBesideLooseNote(vaultPath, fromNote, path, wikiTarget.slice(path.length));
   } else {
     const found = besideNote(index, from, wikiTarget);
     file = found?.file ?? null;

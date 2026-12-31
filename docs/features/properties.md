@@ -13,17 +13,29 @@ For the YAML itself and the properties Noteriv reads, see [Frontmatter](../refer
 
 ## Properties Editor
 
-The properties editor is shown above the text of a note that has a properties block. You do not open it: it is there in live mode and in view mode.
+The properties editor is shown above the text of a note that has a properties block. You do not open it: it is there in live mode and in preview mode.
 
 | Where | Properties editor |
 |---|---|
 | Live mode | Shown |
-| View mode | Shown |
+| Preview mode | Shown |
 | Source mode | Not shown. You edit the YAML as text |
 | Board notes | Not shown |
 | The right pane of a [split](../editor/split-editor.md) | Not shown. The editor belongs to the note in the left pane |
 | A [pop-out window](./pop-out-windows.md) | Not shown |
-| While the [Note properties panel](#note-properties-panel) is open | Not shown. The panel shows the properties instead |
+| While the [Note properties panel](#note-properties-panel) is open | Not shown. The panel shows the properties instead. A setting changes this: see [Hiding the Properties in Notes](#hiding-the-properties-in-notes) |
+
+### Hiding the Properties in Notes
+
+**Hide properties in notes** in Settings > Appearance says when the properties above a note's text are left out (since 4.7.0):
+
+| Choice | The properties above the text |
+|---|---|
+| Automatic (the default) | Hidden while the [Note properties panel](#note-properties-panel) is open, and shown while it is closed |
+| Always hide | Never shown. The right pane of a split and a pop-out window leave the YAML block out too |
+| Never hide | Always shown, also while the panel is open |
+
+The setting changes what you see, not the note: the properties stay in the file, and the panel and Source mode show them whatever you choose. With **Always hide**, **Add Property to the Open Note** opens the panel and adds the property there.
 
 ### Layout
 
@@ -94,7 +106,7 @@ To remove a property, click the X at the end of its row. When you remove the las
 
 In live mode, a change made in the properties editor is an edit to the note like any other, and the cursor and the folds in the note stay where they are. To undo it, click in the text of the note and press `Ctrl+Z`. While the cursor is still in a box of the properties editor, `Ctrl+Z` does not reach the note.
 
-In view mode the change is made to the note in the same way, but view mode has no undo.
+In preview mode the change is made to the note in the same way, but preview mode has no undo.
 
 ## Property Types
 
@@ -172,7 +184,7 @@ The types you choose are kept per vault, in the file `.noteriv/types.json` insid
 
 The file only holds names you have chosen a type for. The type names are `text`, `list`, `number`, `checkbox`, `date` and `datetime`. Upper and lower case count in a property name here: `Status` and `status` each have their own type.
 
-If you sync the vault to a folder or over WebDAV, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
+If you sync the vault to a folder, over WebDAV or to S3 storage, the **Vault settings** switch in Settings > Sync decides whether this file goes to your other devices. See [What Syncs](../sync/what-syncs.md).
 
 ## The YAML Block in the Note
 
@@ -191,11 +203,11 @@ A note whose first line is `---` but which has no closing line has no properties
 |---|---|
 | Live | Not shown (since 4.6.0). The properties editor above the note, or the Note properties panel, shows the values |
 | Source | Shown as text with the rest of the note. It is not folded when the note opens. You can fold it with the arrow in the margin beside the first line |
-| View | Hidden. The properties editor above the note shows the values |
+| Preview | Hidden. The properties editor above the note shows the values |
 
 To edit the YAML as text, switch to source mode.
 
-While live mode leaves the block out, typing cannot change it. The cursor stays below it, `Ctrl+A` selects the text of the note without it, and **Replace all** passes over it. To copy a note with its properties, copy it in source mode or in view mode.
+While live mode leaves the block out, typing cannot change it. The cursor stays below it, `Ctrl+A` selects the text of the note without it, and **Replace all** passes over it. To copy a note with its properties, copy it in source mode or in preview mode.
 
 Live mode still shows the block as text, folded to its first `---` and a `…` marker, in these cases. Click the marker, or the arrow beside the first line, to unfold it:
 
@@ -250,13 +262,13 @@ The Note properties panel shows the properties of the open note in a panel on th
 
 The panel holds the same editor as the one above the note: the type button, the name, the value and the X on each row, and **Add property** at the bottom. Everything in [Properties Editor](#properties-editor) applies, with these differences:
 
-- **While the panel is open, the editor above the note is not shown.** The properties move to the panel. Close the panel to have them above the note again.
+- **While the panel is open, the editor above the note is not shown.** The properties move to the panel. Close the panel to have them above the note again, or set [**Hide properties in notes**](#hiding-the-properties-in-notes) to **Never hide** to have them in both places.
 - **It works in every mode**, Source mode too.
 - **It is never folded.** It has no header to click.
 - **It shows Add property for a note with no properties**, so you can start a properties block from the panel.
 - **Add Property to the Open Note** opens the name box in the panel, and leaves Source mode as it is.
 
-The panel follows the note in front, or the left pane of a split. For a board, a canvas, a PDF or another file that is not a note, it says why it has nothing to show. A note whose YAML is not valid gets the same message as above the note.
+The panel follows the note in front, or the left pane of a split. For an [HTML file](../views/html-files.md#title-and-meta-tags) it shows the page's meta tags, to read only (since 4.7.0). For a board, a canvas, a PDF or another file that is not a note, it says why it has nothing to show. A note whose YAML is not valid gets the same message as above the note.
 
 An edit in the panel is an ordinary edit of the note: `Ctrl+Z` in the note undoes it.
 
@@ -283,31 +295,42 @@ Things to know:
 
 While the vault is being read, the panel says `Reading the vault…`. If no note has properties, it says so and points to the **Add Property to the Open Note** command.
 
-## Created and Modified
+## Created and Updated {#created-and-modified}
 
-Noteriv can fill in two properties for you: `created`, the date and time a note was made, and `modified`, the date and time it was last saved with changes. Go to Settings > General and switch on **Fill in created and modified**. It is off by default. The setting was added in 3.4.0.
+Noteriv can fill in two properties for you: `created`, the date and time a note was made, and `updated`, the date and time it was last saved with changes. Go to Settings > General and switch on **Fill in created and updated**. It is off by default. The setting was added in 3.4.0. Up to 4.8.0 it was called **Fill in created and modified**, and the second property was always `modified`: see [The Name of the Second Property](#the-name-of-the-second-property).
 
 With the setting on:
 
 - **A new note gets both.** This covers the new-note button and `Ctrl+N`, **Create New Unique Note**, **New File** in a folder's menu in the file list, daily notes, a note made from a section by the [Note Composer](./note-composer.md), a web page saved from the [reader](./web-reader.md) and a note made by `noteriv new` on the [command line](../reference/command-line.md). A value the note already has, for example a `created` that a template wrote, is kept.
-- **Saving a note with changes sets `modified`.** This covers `Ctrl+S`, auto-save, **Save** in the [close dialog](../getting-started/interface.md#closing-tabs-with-unsaved-changes) and a [pop-out window](./pop-out-windows.md). A note that has no properties block gets one at the top, holding `modified`.
+- **Saving a note with changes sets `updated`.** This covers `Ctrl+S`, auto-save, **Save** in the [close dialog](../getting-started/interface.md#closing-tabs-with-unsaved-changes) and a [pop-out window](./pop-out-windows.md). A note that has no properties block gets one at the top, holding `updated`.
 
 The values are a date and a time to the minute, in your computer's time zone, in the form the properties editor uses for **Date and time**:
 
 ```yaml
 created: 2026-12-16T09:35
-modified: 2026-12-16T14:02
+updated: 2026-12-16T14:02
 ```
 
 How it behaves:
 
-- **Only a save that changes the note sets `modified`.** Saving a note that has no changes leaves it as it is, so opening and reading notes changes nothing.
-- **The rest of the block stays as written.** The `modified` line is changed as the properties editor would change it, so comments, the order of the properties and Windows line endings are kept. See [What an Edit Keeps](#what-an-edit-keeps).
+- **Only a save that changes the note sets `updated`.** Saving a note that has no changes leaves it as it is, so opening and reading notes changes nothing.
+- **The rest of the block stays as written.** The `updated` line is changed as the properties editor would change it, so comments, the order of the properties and Windows line endings are kept. See [What an Edit Keeps](#what-an-edit-keeps).
 - **What you are typing is not disturbed.** The new date is put into the note in the editor as well, without moving the cursor. `Ctrl+Z` undoes your typing, not the date. In live mode, a properties block that a save adds to a note is left out or folded, as it is when a note is loaded.
 - **A new note opens with the cursor at the end of its text**, below its properties, so text you type at once goes into the note, not into the block. This also holds with the setting off, for a note made from a template that has properties.
 - **Some files are left alone:** boards, files that are not Markdown (such as `.txt`), notes whose properties block is not valid YAML (see [Invalid YAML](#invalid-yaml)), and notes whose block holds something other than named values, such as a list or a line of text between two `---` lines.
-- **Only saves of the text you edit count.** Changes Noteriv makes by itself, such as links updated when another note is renamed, and changes that sync brings in, do not set `modified`. Neither do `noteriv append` and `noteriv create`, which write the file without the app, so a note made by `noteriv create` gets no `created` either. Notes you never save keep the properties they have: the setting does not add them to every note at once.
-- **The names are fixed.** The properties are always `created` and `modified`.
+- **Only saves of the text you edit count.** Changes Noteriv makes by itself, such as links updated when another note is renamed, and changes that sync brings in, do not set `updated`. Neither do `noteriv append` and `noteriv create`, which write the file without the app, so a note made by `noteriv create` gets no `created` either. Notes you never save keep the properties they have: the setting does not add them to every note at once.
+
+### The Name of the Second Property
+
+With the setting on, **Property for the last change** below it sets the name of the second property: `updated` or `modified` (since 4.9.0). `updated` is the name Noteriv's own [importers](../getting-started/importing.md) use, and one that Quartz and Obsidian plugins know.
+
+- **It starts as `updated`.** If you had the dates filled in before 4.9.0, it starts as `modified`, so nothing changes in your notes until you pick the other name.
+- **A note that says `modified` keeps it.** With `updated` picked, a note that has `modified` and no `updated` does not get a second date: saves go on setting its `modified`. A template that has `modified` works the same way.
+- **To move an old note to the new name**, rename its `modified` property to `updated` in the properties editor. From then on saves set `updated`.
+- **With `modified` picked, `updated` is left alone.** A note that has only `updated` gets a `modified` beside it when you save it.
+- **In a note that has both**, only the one you picked is set.
+
+`created` always has that name.
 
 ## Properties Elsewhere
 
@@ -315,7 +338,9 @@ How it behaves:
 - **Bases.** A base lists notes together with their properties. See [Bases](../views/bases.md).
 - **Dataview.** A `dataview` block can show and filter by simple `name: value` properties. See [Dataview](./dataview.md).
 - **Links and tags.** `aliases` gives a note other names for links, and `tags` adds tags. See [Note Aliases](./wiki-links.md#note-aliases) and [Tags](./tags.md).
-- **The file list.** With **Show titles in the file list** on, a note with a `title` property is listed under its title. See [Titles in the File List](./file-list.md#titles-in-the-file-list).
+- **Slides, PDF and published pages.** The properties are left out there (since 4.8.0). Up to 4.7.0 they stood at the top as text, and a presentation showed them as slides.
+- **Text direction.** `direction: rtl` shows a note from right to left. See [Text Direction](../editor/text-direction.md).
+- **The file list.** With **Show titles in the file list** on, a note with a `title` property is listed under its title, and so is a folder whose [folder note](./file-list.md#folder-notes) has one. See [Titles in the File List](./file-list.md#titles-in-the-file-list).
 
 ## Tips
 

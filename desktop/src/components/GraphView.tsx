@@ -259,6 +259,7 @@ export default function GraphView({
     textMuted: "#6c7086",
     bgPrimary: "#1e1e2e",
     green: "#a6e3a1",
+    twoColor: false,
   });
 
   useEffect(() => {
@@ -272,6 +273,7 @@ export default function GraphView({
         textMuted: style.getPropertyValue("--text-muted").trim() || "#6c7086",
         bgPrimary: style.getPropertyValue("--bg-primary").trim() || "#1e1e2e",
         green: style.getPropertyValue("--green").trim() || "#a6e3a1",
+        twoColor: "twoColor" in document.documentElement.dataset,
       };
     };
     readColors();
@@ -445,6 +447,8 @@ export default function GraphView({
 
         const isHighlighted = hovered && highlightSet.has(a.id) && highlightSet.has(b.id);
         const isDimmedBySearch = search && (!searchMatched.has(a.id) && !searchMatched.has(b.id));
+        // A theme with two colors has no faint line: it is there or it is not.
+        if (isDimmedBySearch && colors.twoColor) continue;
 
         const dx = b.x - a.x;
         const dy = b.y - a.y;
@@ -465,7 +469,7 @@ export default function GraphView({
         ctx.strokeStyle = isHighlighted
           ? colors.accent
           : colors.border;
-        ctx.globalAlpha = edgeAlpha;
+        ctx.globalAlpha = colors.twoColor ? 1 : edgeAlpha;
         ctx.lineWidth = (isHighlighted ? 1.5 : e.reciprocal ? 1.25 : 1) * style.linkThickness;
         ctx.stroke();
 
@@ -490,13 +494,22 @@ export default function GraphView({
         const isSearchMatch = search ? searchMatched.has(n.id) : true;
         const isDimmed = (hovered && !isConnected) || (search && !isSearchMatch);
 
-        ctx.globalAlpha = isDimmed ? 0.15 : 1;
+        ctx.globalAlpha = isDimmed && !colors.twoColor ? 0.15 : 1;
 
         // Node circle
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
 
-        if (isActive) {
+        if (isDimmed && colors.twoColor) {
+          ctx.fillStyle = colors.bgPrimary;
+          ctx.fill();
+          ctx.setLineDash([1, 3]);
+          ctx.strokeStyle = colors.border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
+        } else if (isActive) {
           ctx.fillStyle = colors.accent;
           ctx.fill();
           ctx.strokeStyle = colors.textPrimary;
@@ -522,10 +535,12 @@ export default function GraphView({
           ctx.stroke();
           ctx.setLineDash([]);
         } else {
-          ctx.fillStyle = n.color ?? colors.bgSurface;
+          // The color of a group, or a thicker edge where only two colors show.
+          const group = colors.twoColor ? undefined : n.color;
+          ctx.fillStyle = group ?? colors.bgSurface;
           ctx.fill();
-          ctx.strokeStyle = n.color ?? colors.accent;
-          ctx.lineWidth = isConnected && hovered ? 1.5 : 1;
+          ctx.strokeStyle = group ?? colors.accent;
+          ctx.lineWidth = n.color && colors.twoColor ? 3 : isConnected && hovered ? 1.5 : 1;
           ctx.stroke();
         }
 

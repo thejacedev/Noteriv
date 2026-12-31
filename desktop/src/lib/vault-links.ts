@@ -6,7 +6,7 @@
  */
 
 import { formatLink } from "./link-format";
-import { LinkIndex, isNotePath } from "./link-resolve";
+import { LinkIndex, folderOf, isNotePath, joinPath } from "./link-resolve";
 import { linkPrefs } from "./vault-prefs";
 
 /** A full path as a path inside the vault with "/", or null when it is not in the vault. */
@@ -14,6 +14,19 @@ export function vaultRelative(vaultPath: string, filePath: string): string | nul
   const root = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
   const full = filePath.replace(/\\/g, "/");
   return full.startsWith(`${root}/`) ? full.slice(root.length + 1) : null;
+}
+
+/**
+ * The full path of a file that a note from outside the vault names, read
+ * from the note's own folder. Null for a note of the vault.
+ */
+export function looseFilePath(vaultPath: string | null, notePath: string | null | undefined, path: string): string | null {
+  if (!notePath || (vaultPath && vaultRelative(vaultPath, notePath) !== null)) return null;
+  if (/^([\\/]|[a-z]:[\\/])/i.test(path)) return path;
+  const note = notePath.replace(/\\/g, "/");
+  const root = note.match(/^([a-z]:\/|\/*)/i)?.[0] ?? "";
+  const beside = joinPath(folderOf(note.slice(root.length)), path);
+  return beside === null ? path : root + beside;
 }
 
 /**

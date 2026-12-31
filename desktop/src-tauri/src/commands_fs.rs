@@ -24,6 +24,12 @@ fn allowed(app: &tauri::AppHandle, path: &str) -> bool {
     ok
 }
 
+/// The same for a file that is only read to be shown: the pictures of a note
+/// opened from outside every vault count too.
+fn shown(app: &tauri::AppHandle, path: &str) -> bool {
+    app.state::<AppState>().scope.is_shown(Path::new(path)) || allowed(app, path)
+}
+
 const MAX_KNOWLEDGE_READ_BYTES: u64 = 1_000_000;
 const MAX_KNOWLEDGE_FILES: usize = 5_001;
 static FILE_MUTATION_LOCK: Mutex<()> = Mutex::new(());
@@ -84,7 +90,7 @@ pub async fn fs_read_text_file(app: tauri::AppHandle, file_path: String) -> Resu
 
 #[tauri::command]
 pub async fn fs_read_binary_file(app: tauri::AppHandle, file_path: String) -> Option<String> {
-    if !allowed(&app, &file_path) {
+    if !shown(&app, &file_path) {
         return None;
     }
     let bytes = fs::read(&file_path).ok()?;
@@ -130,7 +136,7 @@ pub async fn fs_read_binary_chunk(
     offset: u64,
     length: u64,
 ) -> Option<BinaryChunk> {
-    if !allowed(&app, &file_path) {
+    if !shown(&app, &file_path) {
         return None;
     }
     let (bytes, size) = read_chunk(Path::new(&file_path), offset, length).ok()?;
@@ -766,12 +772,17 @@ pub struct RenameInput {
     pub new_path: String,
 }
 
+/// False, with nothing changed, when something else has the new name:
+/// `fs::rename` would replace it.
 #[tauri::command]
 pub async fn fs_rename(app: tauri::AppHandle, args: RenameInput) -> bool {
     if !allowed(&app, &args.old_path) || !allowed(&app, &args.new_path) {
         return false;
     }
     let _guard = lock_file_mutations();
+    if crate::links::is_taken(Path::new(&args.old_path), Path::new(&args.new_path)) {
+        return false;
+    }
     fs::rename(&args.old_path, &args.new_path).is_ok()
 }
 
@@ -1113,6 +1124,15 @@ pub async fn fs_list_vault_files(app: tauri::AppHandle, dir: String) -> Vec<Stri
     crate::links::list_vault(Path::new(&dir))
 }
 
+/// Every folder in the vault, as paths inside it with `/` between folders.
+#[tauri::command]
+pub async fn fs_list_vault_folders(app: tauri::AppHandle, dir: String) -> Vec<String> {
+    if dir.is_empty() || !allowed(&app, &dir) {
+        return Vec::new();
+    }
+    crate::links::list_folders(Path::new(&dir))
+}
+
 /// Import notes exported from another app into the vault. The source has to
 /// be a file or folder the user picked in a file dialog, and the vault one
 /// that is registered: both are checked the way every other path is.
@@ -1212,6 +1232,14 @@ pub async fn fs_vault_index(
         return Vec::new();
     }
     crate::vault_index::index_vault(Path::new(&dir))
+}
+
+#[tauri::command]
+pub async fn fs_html_heads(app: tauri::AppHandle, dir: String) -> Vec<crate::vault_index::HtmlHead> {
+    if dir.is_empty() || !allowed(&app, &dir) {
+        return Vec::new();
+    }
+    crate::vault_index::html_heads(Path::new(&dir))
 }
 
 #[tauri::command]

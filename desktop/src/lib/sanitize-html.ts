@@ -86,3 +86,19 @@ export function sanitizeHtml(dirty: string): string {
     RETURN_DOM_FRAGMENT: false,
   });
 }
+
+/**
+ * Sanitize an AI model's answer: only the elements in `tags`, and no
+ * attribute but a link's address. No picture, style or class is left, so
+ * drawing the answer asks nothing of any server.
+ */
+export function sanitizeAnswer(dirty: string, tags: string[]): string {
+  if (!DOMPurify.isSupported) return "";
+  return DOMPurify.sanitize(dirty, {
+    ALLOWED_TAGS: tags,
+    ALLOWED_ATTR: ["href"],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i,
+  });
+}

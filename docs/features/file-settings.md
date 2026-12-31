@@ -17,7 +17,7 @@ These settings decide where new notes go, where attachments are saved, which fil
 | Deleted files | Move to Noteriv's trash, Move to the system trash | Move to Noteriv's trash |
 | Excluded files | One pattern per line | Empty |
 
-The same section has **Reveal the open note** and **Show titles in the file list**, described in [File List](./file-list.md), **Fill in created and modified**, described in [Properties](./properties.md#created-and-modified), **New link format** and **Use \[\[Wikilinks\]\]**, described under [Link Format](./wiki-links.md#link-format), **Open web links in the reader**, described in [Web Page Reader](./web-reader.md), **Open notes in**, described under [Opening notes in the current tab](../getting-started/interface.md#opening-notes-in-the-current-tab), and **Keep note bookmarks in the notes**, described in [Bookmarks](./bookmarks.md#keeping-note-bookmarks-in-the-notes). The last two are there since 4.3.0.
+The same section has **Reveal the open note** and **Show titles in the file list**, described in [File List](./file-list.md), **Fill in created and updated**, described in [Properties](./properties.md#created-and-modified), **New link format** and **Use \[\[Wikilinks\]\]**, described under [Link Format](./wiki-links.md#link-format), **Open web links in the reader**, described in [Web Page Reader](./web-reader.md), **Open notes in**, described under [Opening notes in the current tab](../getting-started/interface.md#opening-notes-in-the-current-tab), and **Keep note bookmarks in the notes**, described in [Bookmarks](./bookmarks.md#keeping-note-bookmarks-in-the-notes). The last two are there since 4.3.0.
 
 ## Where New Notes Go
 
@@ -61,6 +61,8 @@ Three settings in Settings > General say how a unique note is made (since 3.2.0)
 | **Folder for unique notes** | A folder inside the vault, such as `Zettel`. It is created if it does not exist. Leave it empty and a unique note goes where **New notes go** says |
 | **Template for unique notes** | A note inside the vault whose text a unique note starts with, such as `Templates/Zettel`. Leave it empty for an empty note |
 
+The folder and the template belong to the vault that is open: each vault has its own (since 4.8.0). A vault you have not set them for keeps the ones you had before the update, when every vault shared them. The name is the same in all vaults.
+
 The name is written the way Obsidian writes it. `YYYY` is the year, `MM` the month, `DD` the day, `HH` the hour, `mm` the minute and `ss` the second. Text in `[brackets]` is kept as it is:
 
 | Unique note name | A note made on 13 November 2026 at 10:45 |
@@ -87,7 +89,7 @@ Versions up to 3.1.0 have no button and none of the three settings. There a uniq
 
 **Attachment folder** is the folder inside the vault that new attachments are saved to. It is used for:
 
-- Images you [paste or drop](../editor/live-mode.md#pasting-and-dropping-images) into the editor.
+- Images you [paste or drop](../editor/live-mode.md#pasting-and-dropping-images) into the editor, or pick in the [image dialog](../editor/formatting-toolbar.md#adding-an-image).
 - Recordings made with the Audio Recorder.
 - Files you add in the Attachment Manager. The manager also lists what is in this folder, and the links it inserts point to it.
 - An image you add to a [canvas](../views/canvas.md) from outside the vault. It is copied into this folder.
@@ -99,7 +101,7 @@ How the link to an attachment is written depends on where it comes from:
 | Added by | What is put in the note |
 |---|---|
 | The Attachment Manager, the Audio Recorder | A link in the format chosen under [Link Format](./wiki-links.md#link-format). With the default settings a picture, a sound file or a video is embedded as `![[photo.png]]`, and a PDF or any other file is linked as `[[paper.pdf]]`. Versions up to 2.4.13 write `![photo.png](attachments/photo.png)` |
-| Pasting or dropping an image into the editor | `![](attachments/photo.png)`, with the attachment folder at the start of the path |
+| Pasting or dropping an image into the editor, the image dialog | `![](attachments/photo.png)`, with the attachment folder at the start of the path |
 
 Things to know:
 
@@ -147,7 +149,7 @@ They are still shown in the file list, and you can open them and link to them as
 
 | Choice | What happens |
 |---|---|
-| Move to Noteriv's trash | The file is moved to the vault's `.trash/` folder, the one Obsidian uses for its trash. You can restore it in Noteriv with the **Open Trash** command |
+| Move to Noteriv's trash | The file is moved to the vault's `.trash/` folder, the one Obsidian uses for its trash. You can restore it in Noteriv from the [Trash panel](../getting-started/interface.md#sidebar-panels) |
 | Move to the system trash | The file is moved to your computer's own trash: the Recycle Bin on Windows, the Trash on macOS, the desktop's trash on Linux. You restore it from there, not from Noteriv |
 
 If a file cannot be moved to the system trash, the status bar says so and the file stays where it is.
@@ -162,7 +164,7 @@ Added in 4.1.0. A deleted file keeps its own name in `.trash/`; a second file of
 - **Folders** go to `.trash/` whole, with everything in them, and are one item in the Trash. **Restore** puts the folder back with all it held; **Delete Forever** and **Empty Trash** delete it with all it holds. A second folder of the same name becomes `Projects 1`. Folders Obsidian put in `.trash/` are listed too. Folders go to the Trash since 4.2.0.
 - **Restore** never replaces a note or a folder: if one of that name is there again, the restored one gets a number.
 - **Git sync:** a vault set up by Noteriv has `.trash/` in its `.gitignore`, so deleted notes do not travel to your other devices through Git. `.noteriv/trash-info/` is never committed. Notes deleted before 4.1.0 were committed with `.noteriv/trash/`.
-- Folder and WebDAV sync never carry the trash; a note deleted on another device lands in this device's trash.
+- Folder, WebDAV and S3 sync never carry the trash; a note deleted on another device lands in this device's trash.
 
 The setting applies to:
 

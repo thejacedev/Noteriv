@@ -142,6 +142,10 @@ pub const SHIM_JS: &str = r#"
       getActiveVault: function () { return invoke("vault_get_active"); },
       createVault: function (data) { return invoke("vault_create", { data: data }); },
       homeFolder: function () { return invoke("vault_home_folder"); },
+      vaultSavedName: function (folder) { return invoke("vault_saved_name", { folder: folder }); },
+      vaultMenuEntry: function () { return invoke("vault_menu_entry"); },
+      showTrayIcon: function (shown) { return invoke("tray_show", { shown: shown }); },
+      keepVaultName: function (id) { return invoke("vault_keep_name", { id: id }); },
       updateVault: function (id, updates) { return invoke("vault_update", { args: { id: id, updates: updates } }); },
       deleteVault: function (id, force) { return invoke("vault_delete", { id: id, force: force === true }); },
       setActiveVault: function (id) { return invoke("vault_set_active", { id: id }); },
@@ -170,13 +174,28 @@ pub const SHIM_JS: &str = r#"
       gitLog: function (dir, count) { return invoke("git_log", { args: { dir: dir, count: count } }); },
       gitClone: function (url, dir, vaultId) { return invoke("git_clone", { args: { url: url, dir: dir, vaultId: vaultId } }); },
       gitFileLog: function (dir, filePath) { return invoke("git_file_log", { args: { dir: dir, filePath: filePath } }); },
-      gitShowFile: function (dir, filePath, hash) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash } }); },
+      gitShowFile: function (dir, filePath, hash, blob) { return invoke("git_show_file", { args: { dir: dir, filePath: filePath, hash: hash, blob: blob } }); },
 
       // ---- settings
       loadSettings: function () { return invoke("settings_load"); },
       saveSettings: function (settings) { return invoke("settings_save", { settings: settings }); },
 
       // ---- shell
+      aiKeyState: function (provider, account) { return invoke("ai_key_state", { provider: provider, account: account }); },
+      aiSaveKey: function (provider, account, key) { return invoke("ai_save_key", { provider: provider, account: account, key: key }); },
+      aiForgetKey: function (provider, account) { return invoke("ai_forget_key", { provider: provider, account: account }); },
+      aiModels: function (provider, account) { return invoke("ai_models", { provider: provider, account: account }); },
+      aiChat: function (question, onText) {
+        var unlisten = null;
+        var stop = function () { try { unlisten && unlisten(); } catch (e) {} };
+        return listen("ai:text", function (e) {
+          if (e.payload && e.payload.id === question.id) onText(e.payload.text);
+        }).then(function (un) {
+          unlisten = un;
+          return invoke("ai_chat", { question: question });
+        }).then(function (answer) { stop(); return answer; }, function (error) { stop(); throw error; });
+      },
+      aiStop: function (id) { return invoke("ai_stop", { id: id }); },
       openExternal: function (url) { return invoke("shell_open_external", { url: url }); },
       openPath: function (filePath) { return invoke("shell_open_path", { filePath: filePath }); },
       revealPath: function (path) { return invoke("shell_reveal_path", { path: path }); },
@@ -219,6 +238,7 @@ pub const SHIM_JS: &str = r#"
 
       // ---- web reader
       webFetchPage: function (url) { return invoke("web_fetch_page", { url: url }); },
+      webFetchImage: function (url) { return invoke("web_fetch_image", { url: url }); },
 
       // ---- updater
       updaterCheck: function () { return invoke("updater_check"); },
@@ -246,12 +266,17 @@ pub const SHIM_JS: &str = r#"
       syncProviderTest: function (providerType, config, vaultPath) {
         return invoke("sync_test", { args: { providerType: providerType, config: config, vaultPath: vaultPath || null } });
       },
+      s3KeyState: function (vaultId) { return invoke("s3_key_state", { vaultId: vaultId }); },
+      s3SaveKey: function (vaultId, key) { return invoke("s3_save_key", { vaultId: vaultId, key: key }); },
+      s3ForgetKey: function (vaultId) { return invoke("s3_forget_key", { vaultId: vaultId }); },
 
       // ---- search/listing
       searchInFiles: function (dir, query) { return invoke("fs_search_in_files", { args: { dir: dir, query: query } }); },
       listAllFiles: function (dir) { return invoke("fs_list_all_files", { dir: dir }); },
       vaultIndex: function (dir) { return invoke("fs_vault_index", { dir: dir }); },
+      htmlHeads: function (dir) { return invoke("fs_html_heads", { dir: dir }); },
       listVaultFiles: function (dir) { return invoke("fs_list_vault_files", { dir: dir }); },
+      listVaultFolders: function (dir) { return invoke("fs_list_vault_folders", { dir: dir }); },
       trashSystem: function (path) { return invoke("fs_trash_system", { path: path }); },
       importNotes: function (args) { return invoke("fs_import_notes", { args: args }); },
       searchVault: function (dir, query, options) {

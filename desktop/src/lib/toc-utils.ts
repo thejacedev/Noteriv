@@ -1,4 +1,5 @@
 import { frontmatterLineCount } from "./frontmatter-block";
+import { linkPattern } from "./link-text";
 
 /**
  * Table of Contents utilities for auto-generating and updating TOC in markdown.
@@ -7,6 +8,7 @@ import { frontmatterLineCount } from "./frontmatter-block";
 export interface TocEntry {
   level: number;
   text: string;
+  /** What a web link to the heading says after the "#". No two headings of a note share one. */
   slug: string;
   line: number;
 }
@@ -15,7 +17,8 @@ export interface TocEntry {
 export function extractHeadings(content: string, minLevel: number = 1, maxLevel: number = 6): TocEntry[] {
   const lines = content.split("\n");
   const headings: TocEntry[] = [];
-  const slugCounts = new Map<string, number>();
+  // Every slug given out so far, with how many numbered ones came from it.
+  const slugs = new Map<string, number>();
   let inCodeBlock = false;
   // The properties block is YAML: a "# comment" in it is not a heading.
   const firstLine = frontmatterLineCount(content);
@@ -34,30 +37,52 @@ export function extractHeadings(content: string, minLevel: number = 1, maxLevel:
     if (!match) continue;
 
     const level = match[1].length;
-    if (level < minLevel || level > maxLevel) continue;
-
     const text = match[2].trim();
-    let slug = slugify(text);
 
-    // Handle duplicate slugs
-    const count = slugCounts.get(slug) || 0;
-    if (count > 0) slug = `${slug}-${count}`;
-    slugCounts.set(slug.replace(/-\d+$/, ""), count + 1);
+    // A slug that is taken gets a number. Headings of every level count, also
+    // those that are left out below: they take their slugs on the page too.
+    const base = slugify(text);
+    let slug = base;
+    while (slugs.has(slug)) {
+      const count = (slugs.get(base) ?? 0) + 1;
+      slugs.set(base, count);
+      slug = `${base}-${count}`;
+    }
+    slugs.set(slug, 0);
 
+    if (level < minLevel || level > maxLevel) continue;
     headings.push({ level, text, slug, line: i + 1 });
   }
 
   return headings;
 }
 
-/** Generate a slug from heading text */
-export function slugify(text: string): string {
+/** A heading as a page shows it, as far as its slug can tell: the rest of the markup is punctuation, which a slug drops. */
+export function shownHeading(text: string): string {
   return text
+    .replace(/\s+#+\s*$/, "") // closing hashes: "## Title ##"
+    .replace(linkPattern(), "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // a picture has no text
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, "$1")
+    .replace(/<\/?[a-z][a-z0-9-]*(?:\s[^>]*)?\/?>/gi, "")
+    // Code is as written. An underscore inside a word, or behind a backslash, is not markup.
+    // This runs with every key typed, so one that is never closed is not looked for all the way.
+    .replace(/(`+)[^`]*\1|(?<![\p{L}\p{N}_\\])(_{1,3})(?![\s_])(.{1,200}?)(?<![\s_\\])\2(?![\p{L}\p{N}_])/gu, (all, code, _marks, inner) =>
+      code ? all : inner
+    );
+}
+
+/**
+ * The slug of a heading, from its text as written: what a web link to it says
+ * after the "#", as in `[text](#far-away)` for "## Far away". Made the way
+ * GitHub makes it: lower case, only letters, digits, "-" and "_" kept, and a
+ * hyphen for each space, so "Pros & cons" is `pros--cons`.
+ */
+export function slugify(text: string): string {
+  return shownHeading(text)
     .toLowerCase()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc} -]/gu, "")
+    .replace(/ /g, "-");
 }
 
 /** Generate a table of contents as markdown */

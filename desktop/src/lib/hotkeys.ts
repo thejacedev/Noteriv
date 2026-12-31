@@ -11,6 +11,9 @@ export type HotkeyAction =
   | "closeOtherTabs"
   | "reopenClosedTab"
   | "deleteFile"
+  | "changeNoteIcon"
+  | "pinToHome"
+  | "moveToFolder"
   // Navigation
   | "nextTab"
   | "prevTab"
@@ -33,6 +36,7 @@ export type HotkeyAction =
   | "switchToVault8"
   | "switchToVault9"
   | "quickOpen"
+  | "recentNotes"
   | "commandPalette"
   // Search
   | "findInFile"
@@ -40,6 +44,8 @@ export type HotkeyAction =
   // View
   | "toggleSidebar"
   | "toggleViewMode"
+  | "toggleSplitView"
+  | "toggleMindmap"
   | "toggleFullscreen"
   | "zenMode"
   | "settings"
@@ -51,6 +57,8 @@ export type HotkeyAction =
   | "toggleItalic"
   | "toggleCode"
   | "toggleStrikethrough"
+  | "toggleUnderline"
+  | "toggleSpoiler"
   | "toggleHighlight"
   | "highlightColor"
   | "insertLink"
@@ -85,6 +93,7 @@ export type HotkeyAction =
   | "cssSnippets"
   // New features
   | "calendarView"
+  | "aiChat"
   | "newBoard"
   | "insertDrawing"
   | "insertToc"
@@ -112,6 +121,7 @@ export type HotkeyAction =
   | "addProperty"
   | "toggleAllProperties"
   | "toggleNoteProperties"
+  | "toggleVersionHistory"
   | "manageWorkspaces"
   | "newBase"
   | "importNotes"
@@ -123,6 +133,8 @@ export type HotkeyAction =
   | "collapseAllFolders"
   | "foldAll"
   | "unfoldAll"
+  | "toggleVimMode"
+  | "toggleTextDirection"
   // Knowledge
   | "knowledgeIngest";
 
@@ -149,11 +161,15 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   // Ctrl+Shift+T as in browsers (issue 107); Pin/Unpin Tab had it up to 4.3.0.
   { action: "reopenClosedTab", label: "Undo Close Tab", keys: "Ctrl+Shift+T", category: "File" },
   { action: "deleteFile", label: "Delete File", keys: "", category: "File" },
+  { action: "changeNoteIcon", label: "Change Note Icon", keys: "", category: "File" },
+  { action: "pinToHome", label: "Pin or Unpin Note on Home Screen", keys: "", category: "File" },
+  { action: "moveToFolder", label: "Move File to Another Folder", keys: "", category: "File" },
 
   // Navigation
   { action: "nextTab", label: "Next Tab", keys: "Ctrl+Tab", category: "Navigation" },
   { action: "prevTab", label: "Previous Tab", keys: "Ctrl+Shift+Tab", category: "Navigation" },
   { action: "quickOpen", label: "Quick Open", keys: "Ctrl+P", category: "Navigation" },
+  { action: "recentNotes", label: "Recent Notes", keys: "Ctrl+J", category: "Navigation" },
   { action: "commandPalette", label: "Command Palette", keys: "Ctrl+Shift+P", category: "Navigation" },
 
   // Search
@@ -163,6 +179,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   // View
   { action: "toggleSidebar", label: "Toggle Sidebar", keys: "Ctrl+B", category: "View" },
   { action: "toggleViewMode", label: "Toggle View Mode", keys: "Ctrl+E", category: "View" },
+  { action: "toggleSplitView", label: "Toggle Split View", keys: "", category: "View" },
+  { action: "toggleMindmap", label: "Toggle Mindmap", keys: "", category: "View" },
   { action: "toggleFullscreen", label: "Toggle Fullscreen", keys: "F11", category: "View" },
   { action: "zenMode", label: "Zen Mode", keys: "Ctrl+Shift+E", category: "View" },
   { action: "settings", label: "Settings", keys: "Ctrl+,", category: "View" },
@@ -176,6 +194,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "toggleItalic", label: "Italic", keys: "Ctrl+I", category: "Formatting" },
   { action: "toggleCode", label: "Inline Code", keys: "Ctrl+`", category: "Formatting" },
   { action: "toggleStrikethrough", label: "Strikethrough", keys: "", category: "Formatting" },
+  { action: "toggleUnderline", label: "Underline", keys: "", category: "Formatting" },
+  { action: "toggleSpoiler", label: "Spoiler", keys: "", category: "Formatting" },
   { action: "toggleHighlight", label: "Highlight", keys: "", category: "Formatting" },
   { action: "highlightColor", label: "Highlight Color", keys: "", category: "Formatting" },
   { action: "insertLink", label: "Insert Link", keys: "Ctrl+K", category: "Formatting" },
@@ -215,6 +235,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "cssSnippets", label: "CSS Snippets", keys: "", category: "View" },
   // New features
   { action: "calendarView", label: "Toggle Calendar", keys: "", category: "View" },
+  { action: "aiChat", label: "Toggle AI Chat", keys: "", category: "View" },
   { action: "newBoard", label: "New Board", keys: "", category: "File" },
   { action: "insertDrawing", label: "New Drawing", keys: "", category: "Edit" },
   { action: "insertToc", label: "Insert Table of Contents", keys: "", category: "Edit" },
@@ -229,7 +250,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "openPdfViewer", label: "Open PDF", keys: "", category: "File" },
   { action: "exportPdfAnnotations", label: "Export PDF Annotations", keys: "", category: "File" },
   // Trash
-  { action: "openTrash", label: "Open Trash", keys: "", category: "File" },
+  { action: "openTrash", label: "Toggle Trash", keys: "", category: "View" },
   // Tab pinning
   { action: "togglePinTab", label: "Pin/Unpin Tab", keys: "Ctrl+Shift+A", category: "File" },
   // Note history & lint
@@ -246,6 +267,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "addProperty", label: "Add Property to the Open Note", keys: "", category: "Edit" },
   { action: "toggleAllProperties", label: "Toggle All Properties", keys: "", category: "View" },
   { action: "toggleNoteProperties", label: "Toggle Note Properties", keys: "", category: "View" },
+  { action: "toggleVersionHistory", label: "Toggle Version History", keys: "", category: "View" },
   { action: "manageWorkspaces", label: "Manage Workspace Layouts", keys: "", category: "View" },
   { action: "newBase", label: "Create New Base", keys: "", category: "File" },
   { action: "importNotes", label: "Import Notes from Another App", keys: "", category: "File" },
@@ -255,6 +277,8 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "saveWorkspaceLayout", label: "Save Workspace Layout", keys: "", category: "View" },
   { action: "revealActiveFile", label: "Reveal the Open Note in the File List", keys: "", category: "Navigation" },
   { action: "collapseAllFolders", label: "Collapse All Folders", keys: "", category: "View" },
+  { action: "toggleVimMode", label: "Toggle Vim Mode", keys: "", category: "Edit" },
+  { action: "toggleTextDirection", label: "Toggle Text Direction", keys: "", category: "Edit" },
   { action: "foldAll", label: "Fold All Headings and Lists", keys: "", category: "View" },
   { action: "unfoldAll", label: "Unfold All Headings and Lists", keys: "", category: "View" },
   // Knowledge
@@ -323,7 +347,7 @@ export function isAppHotkey(e: KeyboardEvent): boolean {
 /**
  * The key of a key press, lower case, as a binding names it: "a", "1",
  * "tab", "space", "f11". `e.key` is what the key types, so a letter is the
- * one on the user's own keyboard layout. Three keys are also known by where
+ * one on the user's own keyboard layout. Some keys are also known by where
  * they are (`e.code`):
  *
  * - Space: `e.key` is " ", which a binding writes as "Space" (issue 91).
@@ -334,6 +358,9 @@ export function isAppHotkey(e: KeyboardEvent): boolean {
  *   Windows that is how AltGr arrives, and AltGr+7 is how a German keyboard
  *   types "{". That press must type its character, not switch vaults; a
  *   Ctrl+Alt+7 that types nothing still has "7" as its `e.key`.
+ * - The backslash: with Shift its key types "|", so Ctrl+Shift+\ came as
+ *   Ctrl+Shift+|. Only where it does: on a German keyboard the key in that
+ *   place types "#" and "'".
  */
 function pressedKeys(e: KeyboardEvent): string[] {
   const key = e.key.toLowerCase();
@@ -342,6 +369,7 @@ function pressedKeys(e: KeyboardEvent): string[] {
   if (code === "Space") keys.push("space");
   else if (code === "Tab") keys.push("tab");
   else if (/^Digit[0-9]$/.test(code) && !(e.ctrlKey && e.altKey)) keys.push(code.slice(5));
+  else if (e.shiftKey && key === "|" && (code === "Backslash" || code === "IntlBackslash")) keys.push("\\");
   return keys;
 }
 
@@ -413,7 +441,7 @@ export function eventToKeyString(e: KeyboardEvent): string | null {
 
 /** Actions whose default key was given out after people had set their own keys. */
 function givenOutLater(action: HotkeyAction): boolean {
-  return !!(tabNumberOf(action) || vaultNumberOf(action)) || action === "reopenClosedTab" || action === "togglePinTab";
+  return !!(tabNumberOf(action) || vaultNumberOf(action)) || ["reopenClosedTab", "togglePinTab", "recentNotes"].includes(action);
 }
 
 /** Merge saved bindings (partial) over defaults */
@@ -421,8 +449,8 @@ export function mergeHotkeys(
   saved: Partial<Record<HotkeyAction, string>>
 ): HotkeyBinding[] {
   // The keys the user gave actions themselves. A key given out later (the
-  // number keys in 4.3.0, then Undo Close Tab's and Pin/Unpin Tab's new
-  // one) that one of them already uses is left unbound, so it does not take
+  // number keys in 4.3.0, then Undo Close Tab's, Pin/Unpin Tab's new one and
+  // Recent Notes') that one of them already uses is left unbound, so it does not take
   // the key away from what it did before.
   const taken = new Set(
     Object.values(saved)

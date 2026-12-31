@@ -115,12 +115,14 @@ function SubmenuRow({ item, open, onOpen, onShut, onClose }: SubmenuRowProps) {
   useLayoutEffect(() => {
     const sub = subRef.current;
     if (!open || !sub) return;
+    // It is measured again when its rows change: those of a long one can arrive after it is open.
+    sub.style.top = "";
     const rect = sub.getBoundingClientRect();
     if (rect.right > window.innerWidth) sub.classList.add("ctx-submenu-left");
     if (rect.bottom > window.innerHeight - 8) sub.style.top = `${window.innerHeight - 8 - rect.bottom - 5}px`;
     if (byKey.current) sub.querySelector("button")?.focus();
     byKey.current = false;
-  }, [open]);
+  }, [open, item.items?.length]);
 
   return (
     <div
@@ -154,7 +156,7 @@ function SubmenuRow({ item, open, onOpen, onShut, onClose }: SubmenuRowProps) {
         </svg>
       </button>
       {open && (
-        <div ref={subRef} className="ctx-menu ctx-submenu">
+        <div ref={subRef} className={`ctx-menu ctx-submenu${item.long ? " ctx-submenu-long" : ""}`}>
           <MenuRows items={item.items ?? []} onClose={onClose} />
         </div>
       )}

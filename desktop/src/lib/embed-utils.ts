@@ -139,3 +139,24 @@ export function truncateEmbed(markdown: string, maxLines = 150): { text: string;
   if (fences % 2 === 1) kept.push("```");
   return { text: kept.join("\n"), hiddenLines: lines.length - maxLines };
 }
+
+/** Text the HTML converter escaped, as it was written. */
+export function unescapeHtml(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * The boxes of the tasks in a note's HTML, drawn. The converter writes them
+ * as inputs, and the sanitizer lets no input of a note through. They are to
+ * be looked at: a task is checked in the note it is in.
+ */
+export function drawTaskBoxes(html: string): string {
+  return html.replace(/<li><input type="checkbox" (checked)? ?disabled> /g, (_all, checked?: string) =>
+    `<li class="task-item"><span class="task-box${checked ? " checked" : ""}">${checked ? "\u2713" : ""}</span> `
+  );
+}

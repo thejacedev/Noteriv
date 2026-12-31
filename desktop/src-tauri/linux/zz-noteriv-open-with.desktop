@@ -1,0 +1,16 @@
+# Puts Noteriv in a file manager's "Open with" menu for Markdown files and
+# for folders (issues 130 and 131). It is a file of its own, with this name
+# and InitialPreference, so that Noteriv takes nothing over: where nothing was
+# chosen, a desktop opens a file with the first application by file name (as
+# GLib does) or by preference (as KDE does), and installing Noteriv must not
+# make it what opens every folder.
+[Desktop Entry]
+Type=Application
+Name=Noteriv
+Comment=Open a Markdown file, or a folder as a vault
+Exec=noteriv %u
+Icon=noteriv
+Terminal=false
+NoDisplay=true
+InitialPreference=0
+MimeType=text/markdown;inode/directory;

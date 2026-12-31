@@ -21,6 +21,12 @@
 //! the right button pressed and then the left button let go, which is how
 //! a menu item is picked. One right-click gives one answer. What is left: a
 //! script can ask right after the user right-clicks and then clicks anywhere.
+//!
+//! In Vim mode (issue 146) `"+p` pastes the clipboard too. The window has to
+//! have seen those keys pressed one after the other, which opens the gate as
+//! the paste keys do, and only while Vim mode is on. What is left: the window
+//! does not know whether the keys went to a note as a command, so typing `"+p`
+//! as text, as in `"a"+path`, opens the gate for that moment too.
 
 // Only Linux opens the gate and reads the clipboard; elsewhere the page is
 // handed the paste itself, and most of this file is not called.
@@ -138,6 +144,57 @@ pub fn is_paste_press(ctrl: bool, shift: bool, symbols: &[u32]) -> bool {
         || (shift && !ctrl && gives([KEY_INSERT, KEY_KEYPAD_INSERT]))
 }
 
+const KEY_QUOTE: u32 = 0x22;
+const KEY_PLUS: u32 = 0x2b;
+const KEY_KEYPAD_ADD: u32 = 0xffab;
+const KEY_P: u32 = 0x70;
+const KEY_CAPITAL_P: u32 = 0x50;
+
+/// True for keys that type nothing themselves: Shift, Ctrl, Caps Lock, Alt,
+/// Super and the like, and AltGr.
+fn is_modifier(symbol: u32) -> bool {
+    matches!(symbol, 0xffe1..=0xffee | 0xfe01..=0xfe13)
+}
+
+/// How far the keys pressed in a window have come with Vim's `"+p`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum VimPasteKeys {
+    #[default]
+    Nothing,
+    Quote,
+    Register,
+}
+
+impl VimPasteKeys {
+    /// Takes the next key press. True when it is the one that pastes: `p` or
+    /// `P` after `"+`, with a count between them or not. Any other key in
+    /// between starts over.
+    pub fn press(&mut self, held: bool, symbol: u32) -> bool {
+        if is_modifier(symbol) {
+            return false;
+        }
+        let before = std::mem::take(self);
+        if held {
+            return false;
+        }
+        match (before, symbol) {
+            (_, KEY_QUOTE) => *self = Self::Quote,
+            (Self::Quote, KEY_PLUS | KEY_KEYPAD_ADD) => *self = Self::Register,
+            // `"+3p`, and the variants `"+gp` and `"+]p`.
+            (Self::Register, 0x30..=0x39 | 0x67 | 0x5b | 0x5d) => *self = Self::Register,
+            (Self::Register, KEY_P | KEY_CAPITAL_P) => return true,
+            _ => {}
+        }
+        false
+    }
+}
+
+/// Whether the "Vim mode" setting is on.
+#[cfg(target_os = "linux")]
+fn vim_mode_is_on() -> bool {
+    crate::store::load_settings().get("vimMode") == Some(&serde_json::Value::Bool(true))
+}
+
 /// Open the gate whenever the paste keys are pressed in `window`.
 ///
 /// The press is heard on the window, before the page gets the key, so the
@@ -156,6 +213,7 @@ pub fn watch_paste_keys(window: &tauri::WebviewWindow) {
         };
         let label = on_main.label().to_string();
         let app = on_main.app_handle().clone();
+        let vim_keys = std::cell::Cell::new(VimPasteKeys::default());
         gtk_window.connect_key_press_event(move |widget, event| {
             let state = event.state();
             let mut symbols = vec![*event.keyval()];
@@ -169,7 +227,14 @@ pub fn watch_paste_keys(window: &tauri::WebviewWindow) {
             }
             let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
             let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
-            if is_paste_press(ctrl, shift, &symbols) {
+            let held = ctrl
+                || state.intersects(
+                    gtk::gdk::ModifierType::MOD1_MASK | gtk::gdk::ModifierType::SUPER_MASK,
+                );
+            let mut keys = vim_keys.get();
+            let vim_pastes = keys.press(held, *event.keyval());
+            vim_keys.set(keys);
+            if is_paste_press(ctrl, shift, &symbols) || (vim_pastes && vim_mode_is_on()) {
                 app.state::<AppState>()
                     .paste_gate
                     .open(&label, Instant::now());
@@ -478,6 +543,43 @@ mod tests {
         assert!(is_paste_press(false, true, &[KEY_KEYPAD_INSERT]));
         assert!(!is_paste_press(false, false, &[KEY_INSERT]));
         assert!(!is_paste_press(true, true, &[KEY_INSERT]));
+    }
+
+    /// Whether the last of these keys is Vim's paste, and none before it.
+    fn vim_pastes(keys: &str) -> bool {
+        let mut state = VimPasteKeys::default();
+        let pressed: Vec<bool> = keys.chars().map(|key| state.press(false, key as u32)).collect();
+        assert!(!pressed[..pressed.len() - 1].contains(&true), "too early: {keys}");
+        pressed[pressed.len() - 1]
+    }
+
+    #[test]
+    fn vim_pastes_from_the_clipboard_register() {
+        for keys in ["\"+p", "\"+P", "3\"+p", "\"+12p", "\"+gp", "\"+]p", "xx\"\"+p", "\"a\"+p"] {
+            assert!(vim_pastes(keys), "{keys}");
+        }
+        for keys in ["p", "+p", "\"p", "\"ap", "\"+yp", "\"+ p", "\"x+p", "\"+x"] {
+            assert!(!vim_pastes(keys), "{keys}");
+        }
+    }
+
+    #[test]
+    fn vim_paste_keys_need_shift_and_no_other_modifier() {
+        const SHIFT: u32 = 0xffe1;
+        const ALT_GR: u32 = 0xfe03;
+        let mut keys = VimPasteKeys::default();
+        for symbol in [SHIFT, KEY_QUOTE, SHIFT, KEY_PLUS, ALT_GR] {
+            assert!(!keys.press(false, symbol));
+        }
+        assert!(keys.press(false, KEY_P));
+        // One paste for one time the keys were pressed.
+        assert!(!keys.press(false, KEY_P));
+        // Ctrl+P is Quick Open.
+        for symbol in [KEY_QUOTE, KEY_PLUS] {
+            assert!(!keys.press(false, symbol));
+        }
+        assert!(!keys.press(true, KEY_P));
+        assert!(!keys.press(false, KEY_P));
     }
 
     #[test]

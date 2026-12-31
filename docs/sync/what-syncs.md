@@ -5,7 +5,7 @@ order: 6
 
 # What Syncs
 
-[Folder sync](./folder-sync.md) and [WebDAV sync](./webdav-sync.md) do not carry every file in the vault. Notes and other text files always sync. Images, PDFs, audio and video each have a switch. You can leave whole folders out, and you can add the vault's bookmarks, property types and saved layouts.
+[Folder sync](./folder-sync.md), [WebDAV sync](./webdav-sync.md) and [S3 sync](./s3-sync.md) do not carry every file in the vault. Notes and other text files always sync. Images, PDFs, audio and video each have a switch. You can leave whole folders out, and you can add the vault's bookmarks, property types and saved layouts.
 
 These options are in the desktop app and were added after 2.4.13. Versions up to 2.4.13 have none of them: what they sync is fixed.
 
@@ -13,7 +13,7 @@ Git sync is not affected by anything on this page. What it commits is decided by
 
 ## The Options
 
-The options are in Settings > Sync, under **Additional Sync Provider**. They appear below the provider's own settings once you have picked **Cloud Drive (Folder)** or **WebDAV**.
+The options are in Settings > Sync, under **Additional Sync Provider**. They appear below the provider's own settings once you have picked **Cloud Drive (Folder)**, **WebDAV** or **S3 storage**.
 
 | Option | Default | What it does |
 |---|---|---|
@@ -26,7 +26,7 @@ The options are in Settings > Sync, under **Additional Sync Provider**. They app
 
 Things to know:
 
-- The choice is saved in Noteriv's settings on this device, not in the vault. There is one choice. It is used for folder sync or WebDAV sync, whichever you have picked, and for every vault you open on this device.
+- The choice is saved in Noteriv's settings on this device, not in the vault. Each vault has its own (after 3.0.0), and it is used for folder, WebDAV or S3 sync, whichever you have picked.
 - The choice is not synced. Set it on each device. Your devices do not have to make the same choice.
 - A change is used from the next sync on.
 
@@ -66,7 +66,7 @@ Your other devices keep their own choice. A device that still syncs those files 
 Once a sync has run without the files, Noteriv keeps no record of them. When you turn the kind back on, or take the folder off the list, they are picked up as on a first sync:
 
 - A file that is on one side only is copied to the other, where the sync direction allows it.
-- A file that is on both sides and differs is kept in both versions, as described under Conflicts for [folder sync](./folder-sync.md#conflicts) and [WebDAV sync](./webdav-sync.md#conflicts).
+- A file that is on both sides and differs is kept in both versions, as described under Conflicts for [folder sync](./folder-sync.md#conflicts) and [WebDAV sync](./webdav-sync.md#conflicts). S3 sync does the same as WebDAV sync.
 - Nothing is deleted. A file you deleted on one side while it was left out comes back from the other.
 
 ## Audio and Video
@@ -123,7 +123,7 @@ These three files are not treated like notes. When one of them changed on both s
 
 | Sync | The file that is kept |
 |---|---|
-| WebDAV | The one with the newer modification time. If the times are equal, the one on this device |
+| WebDAV and S3 | The one with the newer modification time. If the times are equal, the one on this device |
 | Folder sync, two-way | The one with the newer modification time. If the times are equal, the one in the vault |
 | Folder sync, push only | The one in the vault |
 | Folder sync, pull only | The one in the target folder |

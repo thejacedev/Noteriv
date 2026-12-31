@@ -53,3 +53,16 @@ WebView2's IndexedDB / localStorage / cache) is written to `data/` next to
 the EXE. The auto-updater is disabled. No registry writes, no `%APPDATA%`.
 
 Implementation: `src-tauri/src/paths.rs::portable_root()`.
+
+## Styles of a theme with two colors
+
+`two-color-css.mjs` reads `globals.css`, `src/styles/*.css` and the editor
+themes in the code, and writes the same rules again in two colors, for the E-Ink
+themes: `src/app/two-color.generated.css`. Run it after changing a style. A test
+fails while the file is out of date.
+
+```bash
+node scripts/two-color-css.mjs
+```
+
+What it cannot know is written by hand in `src/app/two-color.css`.

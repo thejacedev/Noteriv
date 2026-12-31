@@ -77,7 +77,7 @@ See [3D Viewer](./3d-viewer.md) for details.
 
 ### HTML Files
 
-An `.html` file opens as a page in view mode, and as its code in source mode. Scripts in it do not run. In the desktop app since 4.6.0.
+An `.html` file opens as a page in preview mode, and as its code in source mode. Scripts in it do not run. In the desktop app since 4.6.0.
 
 See [HTML Files](./html-files.md) for details.
 

@@ -58,7 +58,7 @@ your-vault/
         main.js
 ```
 
-The plugin will appear in Settings > Plugins the next time you open the settings panel.
+The plugin will appear in Settings > Plugins the next time the vault is opened: after a restart, or after switching to another vault and back.
 
 ## Enabling and Disabling Plugins
 
@@ -76,6 +76,10 @@ When a plugin is disabled, its `onUnload` function is called, and all of its reg
 
 Plugins are per-vault. Each vault has its own `.noteriv/plugins/` directory and its own `plugin-config.json`. A plugin installed in one vault is not visible in another vault. This means you can have different plugins enabled for different projects.
 
+When you switch to another vault, the plugins of the vault you leave are stopped, as if they were disabled, and those of the vault you open are started. A plugin that is enabled in both is stopped and started again, so it never reads or writes in the vault you left.
+
+This works since 4.8.0. Up to 4.7.0 the plugins of the vault that was open at the start kept running after a switch, and went on using that vault's files until the app was restarted.
+
 ## Uninstalling Plugins
 
 To remove a plugin entirely:
@@ -92,15 +96,15 @@ Plugins can listen for the following events:
 
 | Event | Fired When |
 |---|---|
-| `file-open` | A file is opened in the editor |
-| `file-save` | A file is saved to disk |
-| `file-create` | A new file is created |
-| `file-delete` | A file is deleted or trashed |
-| `editor-change` | The editor content changes |
-| `vault-change` | The active vault changes |
-| `layout-change` | The window layout changes (sidebar toggle, split pane, etc.) |
+| `file-open` | A file comes to the front, by opening it or by choosing its tab (since 4.8.0) |
+| `file-save` | A note or board is saved from the main window, by hand or by autosave (since 4.8.0) |
+| `editor-change` | The text of the open note changes (since 4.8.0) |
 | `plugin-loaded` | A plugin finishes loading |
 | `plugin-unloaded` | A plugin is unloaded |
+
+Up to 4.7.0 only the last two were sent. The names `file-create`, `file-delete`, `vault-change` and `layout-change` are reserved: a plugin can listen for them, but the app does not send them yet. A plugin does not need `vault-change` to follow a switch, because it is started again in the vault that is opened.
+
+See [api.events](./creating-plugins.md#api-events) for what each event brings along.
 
 ## Security
 

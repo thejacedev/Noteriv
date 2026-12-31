@@ -5,7 +5,7 @@ order: 18
 
 # File List
 
-The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, with icons or in colors, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
+The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, with icons or in colors, looking into a note without opening it, moving files to another folder, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
 
 ## Sort Order
 
@@ -48,13 +48,20 @@ How it works:
 - **The title can hold any characters**, including `:`, `/`, `\` and `|`, which a file name cannot. A title on several lines is shown on one.
 - **A note without a title shows its file name.** So does a note whose `title` is empty or is a list, and a note whose properties block is not valid YAML.
 - **The list follows your changes.** After you save a note with a new title, or a sync brings one in, the list shows it.
-- **Only the list changes.** The file keeps its name. Renaming a note starts from its file name, the **File name** sort orders go by file names, questions such as the one before deleting name the file, and pointing at a row shows the file's path. Tabs, the note's header, Quick Open, search results and links still use the file name.
+- **With [folder notes](#folder-notes) on**, a folder is listed under the title of its note, if the note has one (since 4.9.0). Up to 4.8.0 a folder always showed its own name.
+- **Only the list changes.** The file or folder keeps its name. Renaming starts from that name, the **File name** sort orders go by file names, questions such as the one before deleting use the real name, and pointing at a row shows the path. Tabs, the note's header, Quick Open, search results and links still use the file name.
 
 To fill in `title` for a note, use the properties editor. See [Properties](./properties.md).
 
+### Titles of HTML files
+
+An HTML file has a title of its own, in its `<title>` tag. To list HTML files under it, switch on **Show HTML titles in the file list** in Settings > General (off by default, since 4.7.0). A file without a title shows its file name. The two settings do not depend on each other, and only the list changes here too.
+
 ## Note Icons
 
-A note can have an emoji as its icon. Go to Settings > General and switch on **Show note icons**, and put the emoji in the note's `icon` property:
+A note can have an emoji as its icon. Right-click the note in the file list, pick **Change Icon…** and click an emoji (since 4.13.0). You can type an English word to find one, such as `plan` or `book`, or paste an emoji of your own. **Remove** takes the icon away again. A click on the icon above the note and the command **Change Note Icon** open the same window.
+
+The emoji is kept in the note, in its `icon` property, so it goes where the note goes. You can also write it there yourself:
 
 ```markdown
 ---
@@ -62,14 +69,15 @@ icon: 🐥
 ---
 ```
 
-The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note, unless you hide that title with [**Show inline title**](../getting-started/interface.md#inline-title). The setting is off by default and was added in 4.5.0.
+Icons are shown while **Show note icons** is on in Settings > General. It is off by default, and is switched on when you pick an icon. The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note, unless you hide that title with [**Show inline title**](../getting-started/interface.md#inline-title). The setting was added in 4.5.0.
 
 How it works:
 
 - **One emoji is shown.** If the property holds several, or text after the emoji, the first emoji counts.
 - **Only an emoji is shown.** Icon plugins for Obsidian can also keep the name of a drawn icon (`LiHome`) or a picture's address there. Noteriv leaves those notes without an icon, and leaves the property as it is.
 - **The icon is not part of the name.** The file keeps its name, and renaming starts from the name alone.
-- **With [folder notes](#folder-notes) on**, a folder shows the icon of its note.
+- **With [folder notes](#folder-notes) on**, a folder shows the icon of its note, and **Change Icon…** in the folder's menu changes it there.
+- **A vault can have an icon too**: see [A Vault's Icon](../getting-started/vaults.md#a-vault-s-icon).
 - **It changes as you type** in an open note. For other notes, the list follows a save or a sync.
 
 ## Note Colors
@@ -99,15 +107,36 @@ With the setting on:
 
 - **A click on a folder's name opens its note**, and opens the folder if it is closed. A click on the arrow, or beside the name, opens or closes the folder as before. A folder without a note behaves as before.
 - **A folder with a note has its name underlined.** While its note is open, the folder is marked as the open one.
+- **The folder can show its note's title.** With **Show titles in the file list** on as well, a folder whose note has a `title` property is listed under that title (since 4.9.0). See [Titles in the File List](#titles-in-the-file-list).
 - **The note is not listed under its folder.** It is still an ordinary note: search, Quick Open, links, the graph and sync see it as one.
 - **Renaming the folder renames its note**, unless the folder already holds a note with the new name. With **Update links on rename** on, links to the note are updated too.
-- **Right-click a folder** to open its note, delete it, or make one when it has none.
+- **Right-click a folder** to open its note, delete it, or make one when it has none. **Open Note** at the top of the menu is the same as for a file: in a new tab, in the current tab, to the side, or its place in the file manager (since 4.8.0; up to 4.7.0 it could only be opened one way).
 - **A middle click on the folder** opens its note in a new tab, whatever **Open notes in** says (since 4.4.0).
 
 Two more settings appear once it is on:
 
 - **Make a note with each new folder.** A folder made in the file list gets its note as soon as you have named it.
 - **Template for folder notes.** A note inside the vault, such as `Templates/Folder`, whose text a new folder note starts with. `{{title}}` in it becomes the folder's name.
+
+## Preview on Hover
+
+To see what is in a note without opening it, go to Settings > General and switch on **Preview on hover** (off by default, since 4.13.0). Rest the pointer on a note or a picture in the file list, or on a tab, and a small window shows:
+
+- the start of the note as it looks when it is finished, or the picture. In an open note that is what you typed, saved or not;
+- its name, the folder it is in, and when it was last changed.
+
+The preview goes away when you move on, click, scroll or press a key. With [folder notes](#folder-notes) on, a folder shows its note. Other files, such as PDFs and canvases, have no preview: they keep the small label with their path.
+
+## Move to Another Folder
+
+Drag a file onto a folder, or right-click it and pick **Move to Folder** (since 4.13.0). The menu lists the folders of the vault, with the top of the vault first. In a vault with more than 20 folders it lists the ones at the top, and **Find Another Folder…** opens a list of all of them to type in.
+
+- **Folders move the same way**, with everything in them. A folder cannot be moved into itself.
+- **With several files selected**, all of them move. See [Multi-Select](./multi-select.md#moving-to-a-folder).
+- **Links are kept.** With **Update links on rename** on, links to a moved note are changed to its new place, and the status bar says how many.
+- **Nothing is replaced.** If the folder has a file with the same name already, the file stays where it is and the status bar says so.
+
+The command **Move File to Another Folder** does it for the open file.
 
 ## Reveal the Open Note
 
@@ -121,7 +150,7 @@ Double-click the empty part of the file list, below the last row, to make a new 
 
 ## Opening and Copying a Note
 
-Right-click a note in the file list for these (since 4.4.0). Since 4.6.0 the first three are together under **Open Note**, or **Open File** for a file that is not a note. Point at it, click it, or press the right arrow key to open the menu beside it:
+Right-click a note in the file list for these (since 4.4.0). Since 4.6.0 the first three are together under **Open Note**, or **Open File** for a file that is not a note, and since 4.7.0 [**Open File Location**](#open-file-location) is there too. Point at it, click it, or press the right arrow key to open the menu beside it:
 
 - **Open in New Tab** opens it in a tab of its own, whatever **Open notes in** (Settings > General) says. A middle click on the note does the same.
 - **Open in Current Tab** opens it in place of the note in front, as **Open notes in: The current tab** would. The note you leave is closed as closing its tab would close it, so you are asked about unsaved changes when auto-save is off. A pinned tab is never replaced: the note opens beside it.
@@ -136,7 +165,9 @@ Right-click a note or a folder and choose **Export as .zip**, or right-click the
 
 ## Open File Location
 
-Right-click a note and choose **Open File Location**, or a folder and choose **Open Folder Location**, to see it in your computer's file manager with the note or folder selected. On Linux Noteriv asks the file manager to show it; if none answers, it opens the folder the note is in with your default program for folders. If nothing can be opened, the status bar says so.
+Right-click a note and choose **Open Note > Open File Location** (**Open File > Open File Location** for a file that is not a note), or right-click a folder and choose **Open Folder Location**, to see it in your computer's file manager with the note or folder selected. On Linux Noteriv asks the file manager to show it; if none answers, it opens the folder the note is in with your default program for folders. If nothing can be opened, the status bar says so.
+
+Up to 4.6.0 **Open File Location** was in the menu itself, not under **Open Note**. With several files selected it still is.
 
 Up to 4.0.0 this did nothing for a note or folder that you had not picked in a file dialog in the same session, which was nearly always.
 
@@ -150,6 +181,9 @@ When at least one folder is open, the sidebar header has a **Collapse all folder
 |---|---|
 | Reveal the Open Note in the File List | None |
 | Collapse All Folders | None |
+| Change Note Icon | None |
+| Move File to Another Folder | None |
+| Pin or Unpin Note on Home Screen | None |
 
 To give a command a shortcut, open Settings (`Ctrl+,`) and go to Shortcuts.
 

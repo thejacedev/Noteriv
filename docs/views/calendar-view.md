@@ -51,5 +51,5 @@ On the mobile app, the calendar is a screen of its own, reached from the navigat
 
 - Only the `YYYY-MM-DD` form is read. Other forms, such as `03/20/2026` or `@due(friday)`, are not shown.
 - A daily note is found by its name alone. A daily note named another way, such as `March 20 2026.md`, gets no dot.
-- The week starts on Sunday. There is no setting for this.
+- The week starts on Sunday, Monday or Saturday, as set under **Week start** in Settings > General (since 4.9.0). See [The First Day of the Week](../features/daily-notes.md#the-first-day-of-the-week). In the mobile app it always starts on Sunday.
 - There are no recurring tasks and no times of day.

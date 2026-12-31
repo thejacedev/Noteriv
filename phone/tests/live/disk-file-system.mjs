@@ -99,9 +99,10 @@ export function trashFile(fileUri, vaultUri) {
   try {
     const trash = path.join(toPath(vaultUri), '.trash');
     fs.mkdirSync(trash, { recursive: true });
-    fs.renameSync(toPath(fileUri), path.join(trash, `${Date.now()}_${path.basename(toPath(fileUri))}`));
-    return true;
+    const name = `${Date.now()}_${path.basename(toPath(fileUri))}`;
+    fs.renameSync(toPath(fileUri), path.join(trash, name));
+    return name;
   } catch {
-    return false;
+    return null;
   }
 }

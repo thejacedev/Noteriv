@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { generatePublishHTML } from "@/lib/publish";
 import { mediaForPrint } from "@/lib/markdown-to-html";
 import { systemPlays } from "@/components/markdown/renderers/media-player";
+import { withoutProperties } from "@/lib/properties";
 import { noteTitleOf } from "@/lib/file-path";
 
 interface PublishPreviewProps {
@@ -56,7 +57,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
         const noteContent = await window.electronAPI.readFile(fp);
         if (noteContent) {
           const name = noteTitleOf(fp);
-          combined += `\n\n---\n\n# ${name}\n\n${noteContent}`;
+          combined += `\n\n---\n\n# ${name}\n\n${withoutProperties(noteContent)}`;
         }
       }
       setMergedContent(combined);
@@ -118,11 +119,11 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
   return (
     <div style={{
       position: "fixed", inset: 0, zIndex: 90,
-      background: "rgba(0,0,0,0.6)",
+      background: "var(--overlay)",
       display: "flex", alignItems: "center", justifyContent: "center",
     }} onClick={onClose}>
       <div style={{
-        background: "#1e1e2e", borderRadius: 12, border: "1px solid #313244",
+        background: "var(--bg-primary)", borderRadius: 12, border: "1px solid var(--border)",
         width: "90vw", height: "85vh", maxWidth: 1100, maxHeight: 750,
         display: "flex", overflow: "hidden",
       }} onClick={(e) => e.stopPropagation()}>
@@ -130,20 +131,20 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
         {/* Sidebar — note picker */}
         <div style={{
           width: showPicker ? 260 : 0, overflow: "hidden",
-          borderRight: showPicker ? "1px solid #313244" : "none",
+          borderRight: showPicker ? "1px solid var(--border)" : "none",
           display: "flex", flexDirection: "column",
           transition: "width 0.15s ease",
           flexShrink: 0,
         }}>
-          <div style={{ padding: "10px 12px", borderBottom: "1px solid #313244" }}>
-            <div style={{ color: "#a6adc8", fontSize: 11, fontWeight: 600, marginBottom: 6 }}>Add Notes</div>
+          <div style={{ padding: "10px 12px", borderBottom: "1px solid var(--border)" }}>
+            <div style={{ color: "var(--text-secondary)", fontSize: 11, fontWeight: 600, marginBottom: 6 }}>Add Notes</div>
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search notes..."
               style={{
-                width: "100%", background: "#313244", border: "1px solid #45475a",
-                borderRadius: 4, padding: "4px 8px", color: "#cdd6f4", fontSize: 12,
+                width: "100%", background: "var(--bg-tertiary)", border: "1px solid var(--border)",
+                borderRadius: 4, padding: "4px 8px", color: "var(--text-primary)", fontSize: 12,
                 outline: "none",
               }}
             />
@@ -160,17 +161,17 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
                     display: "flex", alignItems: "center", gap: 6,
                     width: "100%", textAlign: "left",
                     padding: "4px 8px", border: "none", borderRadius: 4,
-                    background: isSelected ? "#45475a" : "transparent",
-                    color: isSelected ? "#cdd6f4" : "#a6adc8",
+                    background: isSelected ? "var(--bg-hover)" : "transparent",
+                    color: isSelected ? "var(--text-primary)" : "var(--text-secondary)",
                     fontSize: 12, cursor: "pointer",
                   }}
                 >
                   <span style={{
                     width: 14, height: 14, borderRadius: 3, flexShrink: 0,
-                    border: isSelected ? "none" : "1.5px solid #585b70",
-                    background: isSelected ? "#89b4fa" : "transparent",
+                    border: isSelected ? "none" : "1.5px solid var(--text-muted)",
+                    background: isSelected ? "var(--accent)" : "transparent",
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    color: "#1e1e2e", fontSize: 9,
+                    color: "var(--bg-primary)", fontSize: 9,
                   }}>{isSelected ? "\u2713" : ""}</span>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
                 </button>
@@ -178,11 +179,11 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
             })}
           </div>
           {selectedFiles.length > 0 && (
-            <div style={{ padding: "6px 12px", borderTop: "1px solid #313244", fontSize: 11, color: "#a6adc8" }}>
+            <div style={{ padding: "6px 12px", borderTop: "1px solid var(--border)", fontSize: 11, color: "var(--text-secondary)" }}>
               {selectedFiles.length} note{selectedFiles.length !== 1 ? "s" : ""} added
               <button
                 onClick={() => setSelectedFiles([])}
-                style={{ marginLeft: 8, border: "none", background: "transparent", color: "#f38ba8", fontSize: 11, cursor: "pointer" }}
+                style={{ marginLeft: 8, border: "none", background: "transparent", color: "var(--red)", fontSize: 11, cursor: "pointer" }}
               >Clear</button>
             </div>
           )}
@@ -193,31 +194,32 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
           {/* Header */}
           <div style={{
             display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "8px 16px", borderBottom: "1px solid #313244", flexShrink: 0,
+            padding: "8px 16px", borderBottom: "1px solid var(--border)", flexShrink: 0,
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <button
                 onClick={() => setShowPicker((s) => !s)}
                 title="Add more notes"
+                aria-pressed={showPicker}
                 style={{
                   ...btnStyle,
-                  background: showPicker ? "#45475a" : undefined,
+                  background: showPicker ? "var(--bg-hover)" : undefined,
                   fontWeight: 600,
                 }}
               >+ Notes</button>
-              <div style={{ display: "flex", background: "#313244", borderRadius: 4, padding: 1 }}>
-                <button onClick={() => setTab("preview")} style={{
+              <div style={{ display: "flex", background: "var(--bg-tertiary)", borderRadius: 4, padding: 1 }}>
+                <button onClick={() => setTab("preview")} aria-pressed={tab === "preview"} style={{
                   ...tabBtnStyle,
-                  background: tab === "preview" ? "#45475a" : "transparent",
-                  color: tab === "preview" ? "#cdd6f4" : "#585b70",
+                  background: tab === "preview" ? "var(--bg-hover)" : "transparent",
+                  color: tab === "preview" ? "var(--text-primary)" : "var(--text-muted)",
                 }}>Preview</button>
-                <button onClick={() => setTab("code")} style={{
+                <button onClick={() => setTab("code")} aria-pressed={tab === "code"} style={{
                   ...tabBtnStyle,
-                  background: tab === "code" ? "#45475a" : "transparent",
-                  color: tab === "code" ? "#cdd6f4" : "#585b70",
+                  background: tab === "code" ? "var(--bg-hover)" : "transparent",
+                  color: tab === "code" ? "var(--text-primary)" : "var(--text-muted)",
                 }}>HTML</button>
               </div>
-              <span style={{ color: "#585b70", fontSize: 11 }}>
+              <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
                 {title}{selectedFiles.length > 0 ? ` + ${selectedFiles.length}` : ""}.html
               </span>
             </div>
@@ -227,7 +229,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
               </button>
               <button onClick={handleSave} disabled={saving} style={{
                 ...btnStyle,
-                background: "#89b4fa", color: "#1e1e2e", fontWeight: 600, border: "none",
+                background: "var(--accent)", color: "var(--bg-primary)", fontWeight: 600, border: "none",
                 opacity: saving ? 0.6 : 1,
               }}>
                 {saving ? "Saving..." : "Save as HTML"}
@@ -237,7 +239,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
           </div>
 
           {/* Content */}
-          <div style={{ flex: 1, overflow: "hidden", background: "#181825" }}>
+          <div style={{ flex: 1, overflow: "hidden", background: "var(--bg-secondary)" }}>
             {tab === "preview" ? (
               <iframe
                 ref={iframeRef}
@@ -251,7 +253,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
                 spellCheck={false}
                 style={{
                   width: "100%", height: "100%", resize: "none",
-                  background: "#1e1e2e", color: "#a6adc8", border: "none",
+                  background: "var(--bg-primary)", color: "var(--text-secondary)", border: "none",
                   padding: 16, fontSize: 12, fontFamily: "'JetBrains Mono', monospace",
                   outline: "none", lineHeight: 1.6,
                 }}
@@ -262,8 +264,8 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
           {/* Saved confirmation */}
           {saved && saved !== "clipboard" && (
             <div style={{
-              padding: "6px 16px", borderTop: "1px solid #313244",
-              fontSize: 11, color: "#a6e3a1", flexShrink: 0,
+              padding: "6px 16px", borderTop: "1px solid var(--border)",
+              fontSize: 11, color: "var(--green)", flexShrink: 0,
             }}>
               Saved to {saved}
             </div>
@@ -275,8 +277,8 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
 }
 
 const btnStyle: React.CSSProperties = {
-  padding: "4px 12px", border: "1px solid #45475a", borderRadius: 6,
-  background: "transparent", color: "#a6adc8", fontSize: 12, cursor: "pointer",
+  padding: "4px 12px", border: "1px solid var(--border)", borderRadius: 6,
+  background: "transparent", color: "var(--text-secondary)", fontSize: 12, cursor: "pointer",
 };
 
 const tabBtnStyle: React.CSSProperties = {

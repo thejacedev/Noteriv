@@ -39,7 +39,7 @@ fn failed(from_link: bool, message: String) -> Value {
 /// something for the window (a command that prints, which the process that
 /// was asked has already carried out itself).
 ///
-/// `grant` lets the window read one file outside every vault: a note the
+/// `grant` lets the window open one file outside every vault: a note the
 /// user named themselves on a command line.
 pub fn resolve(invocation: Invocation, grant: &dyn Fn(&str)) -> Option<Value> {
     let (request, from_link) = match invocation {
@@ -86,6 +86,18 @@ pub fn resolve(invocation: Invocation, grant: &dyn Fn(&str)) -> Option<Value> {
             };
             json!({ "action": "open", "vaultId": vault.id, "filePath": file_path, "line": line, "heading": heading })
         }
+        Request::Folder { path } => {
+            if from_link {
+                return Some(failed(true, "A link cannot open a folder.".into()));
+            }
+            // A folder that is a vault already is opened as that vault.
+            match cli::locate(Path::new(&path), &vaults) {
+                Some((vault, rel)) if rel.is_empty() => {
+                    json!({ "action": "open", "vaultId": vault.id, "filePath": null, "line": null, "heading": null })
+                }
+                _ => json!({ "action": "folder", "folder": path }),
+            }
+        }
         Request::New { name, content, mode, silent, .. } => match chosen() {
             Ok(vault) => json!({
                 "action": "new", "vaultId": vault.id, "vaultPath": vault.path,
@@ -115,12 +127,12 @@ pub fn resolve(invocation: Invocation, grant: &dyn Fn(&str)) -> Option<Value> {
 }
 
 /// Queue a request for the window and tell it something is waiting.
-/// `bring_forward` raises the window as well: for a request that arrives
+/// `raise` brings the window to the front as well: for a request that arrives
 /// while the app is running, not for the one it was started with.
-pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, bring_forward: bool) {
+pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, raise: bool) {
     let grant = |path: &str| {
         if let Some(state) = app.try_state::<crate::AppState>() {
-            state.scope.grant(path);
+            state.scope.grant_loose_note(path);
         }
     };
     let Some(request) = resolve(invocation, &grant) else {
@@ -131,21 +143,23 @@ pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, bring_forward: bo
             pending.push(request);
         }
     }
-    if bring_forward {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            // Showing a window that is already shown also brings back the
-            // menu bar the app keeps hidden, so it is only shown when hidden,
-            // and the menu bar is put away again afterwards.
-            if !window.is_visible().unwrap_or(true) {
-                let _ = window.show();
-                #[cfg(not(target_os = "windows"))]
-                let _ = window.hide_menu();
-            }
-            let _ = window.set_focus();
-        }
+    if raise {
+        bring_forward(app);
     }
     crate::emit_to_main(app, "app:request", ());
+}
+
+/// Put the main window in front, also when it is minimized or hidden in the tray.
+pub fn bring_forward(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.unminimize();
+    if !window.is_visible().unwrap_or(true) {
+        crate::window_state::bring_back(&window);
+        crate::tray::update(app, false);
+    }
+    let _ = window.set_focus();
 }
 
 /// The requests waiting for the window, oldest first. Taking them empties the queue.
@@ -259,6 +273,21 @@ mod tests {
         let request = resolve(Invocation::Link(Ok(open)), &grant).unwrap();
         assert_eq!(request["action"], "error");
         assert!(!granted.get());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_is_opened_for_the_user_and_never_for_a_link() {
+        let dir = std::env::temp_dir().join(format!("noteriv-req-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_string_lossy().into_owned();
+        let folder = || Request::Folder { path: path.clone() };
+        let request = resolve(Invocation::App(Some(folder())), &no_grant).unwrap();
+        assert_eq!(request["action"], "folder");
+        assert_eq!(request["folder"], path.as_str());
+        assert_eq!(request["writes"], false);
+        let request = resolve(Invocation::Link(Ok(folder())), &no_grant).unwrap();
+        assert_eq!(request["action"], "error");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

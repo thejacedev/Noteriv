@@ -18,9 +18,12 @@ import {
   pasteIsEmpty,
   pastedImageName,
   saveImages,
+  type ImageFiles,
   type ImageSource,
 } from "./image-insert";
+import { encodePath } from "./link-resolve";
 import { carriesFiles, pageTakesOutsideDrops, startedInApp } from "./outside-drops";
+import { vaultRelative } from "./vault-links";
 
 /** What an editor knows about the note it shows, asked for at the moment of the paste or drop. */
 export interface ImageTarget {
@@ -53,6 +56,15 @@ async function sourceOf(file: File, now?: Date): Promise<ImageSource | null> {
   return { name: file.name || `image.${picture}`, bytes };
 }
 
+/** Save pictures in the vault, and return a markdown image for each that works in the note at `note`. */
+export async function savedImageLinks(files: ImageFiles, vault: string, note: string | undefined, images: ImageSource[]): Promise<string[]> {
+  const links = await saveImages(files, vault, attachmentFolderName(), images);
+  // A note from outside the vault finds the picture by its full path.
+  if (!note || vaultRelative(vault, note) !== null) return links;
+  const root = encodePath(vault.replace(/\\/g, "/").replace(/\/+$/, ""));
+  return links.map((link) => link.replace("![](", `![](${root}/`));
+}
+
 /**
  * Save pictures and write their links into the note. `note` is the note that
  * was in front when the paste or the drop happened; `at` is where a drop
@@ -69,7 +81,7 @@ async function insertImages(
   const vault = target.vaultPath();
   if (!files || !vault || images.length === 0) return;
 
-  const links = await saveImages(files, vault, attachmentFolderName(), images);
+  const links = await savedImageLinks(files, vault, note, images);
   // Another tab may have come to the front while the files were written.
   // The picture was for the note that was there, so nothing is written.
   if (target.notePath() !== note || !view.dom.isConnected) return;

@@ -143,7 +143,7 @@ A base shows values. It does not change them: the checkboxes cannot be clicked, 
 
 A base can be drawn inside a note in two ways: written in the note as a `base` code block, or kept in a `.base` file and embedded. Either way the base appears in a box with the same toolbar as in a tab. The box grows to 420 pixels high and then scrolls.
 
-Both are drawn in live mode and view mode.
+Both are drawn in live mode and preview mode.
 
 ### Base Code Block
 

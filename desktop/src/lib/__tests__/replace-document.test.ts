@@ -86,7 +86,7 @@ describe("changeBetween", () => {
     const typed = state.doc.toString();
     const cursor = state.selection.main.head;
     // A save sets the date, as the app does it.
-    const stamped = withModifiedProperty(typed, new Date(2026, 11, 16, 9, 5));
+    const stamped = withModifiedProperty(typed, new Date(2026, 11, 16, 9, 5), "modified");
     const change = changeBetween(typed, stamped)!;
     expect(change.insert).toBe("6T09:05");
     state = state.update({ changes: change, annotations: Transaction.addToHistory.of(false) }).state;

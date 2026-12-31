@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { DATING } from '@/lib/commit-times';
+import { forgetDeletedNotes, trashEntry } from '@/lib/deleted-notes';
 import * as GitHub from '@/lib/github-sync';
 import { REQUESTS } from '@/lib/in-time';
 import { dateFolder, forgetCreatedDates, loadCreatedDates } from '@/lib/created-dates';
@@ -14,6 +15,7 @@ import { fakeGitHub } from './fake-github.mjs';
 import { clock } from './fakes/clock.mjs';
 import * as FS from './fakes/file-system.mjs';
 import { device } from './fakes/file-times-native.mjs';
+import { keepAnswers } from './fakes/http-cache.mjs';
 
 const VAULT = 'file:///data/vaults/My%20Notes/';
 const REPO = 'me/notes';
@@ -30,6 +32,7 @@ let realFetch;
 beforeEach(() => {
   FS.reset();
   forgetCreatedDates();
+  forgetDeletedNotes();
   device.hasModule = true;
   github = fakeGitHub();
   token = github.addToken('ghp_test');
@@ -50,6 +53,8 @@ afterEach(() => {
 const clone = () => GitHub.freshClone(VAULT, token, github.remote(REPO), 'main');
 const pull = () => GitHub.pull(VAULT, token, github.remote(REPO), 'main');
 const sync = () => GitHub.sync(VAULT, token, github.remote(REPO), 'main');
+/** Delete a note as the app does, with Sync deletions on. */
+const deleteInApp = (path) => trashEntry(VAULT, uri(path), { remote: github.remote(REPO), branch: 'main' });
 
 test('a fresh clone gives each file the date of its last commit as modified and of its first as made', async () => {
   github.commit(REPO, 'Old.md', 'old', '2025-01-10T08:00:00Z');
@@ -434,8 +439,8 @@ test('with deletions sent, a note deleted on the phone is deleted on GitHub, unl
   github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
   github.commit(REPO, 'Three.md', 'three', '2025-01-01T00:00:00Z');
   await sendDeletions();
-  FS.deleteFile(uri('Two.md'));
-  FS.deleteFile(uri('Three.md'));
+  await deleteInApp('Two.md');
+  await deleteInApp('Three.md');
   github.commit(REPO, 'Three.md', 'three, from the laptop', '2025-02-01T00:00:00Z');
   github.requests.length = 0;
   assert.deepEqual(await sendDeletions(), { pulled: 1, pushed: 1, errors: [] });
@@ -445,7 +450,7 @@ test('with deletions sent, a note deleted on the phone is deleted on GitHub, unl
   assert.equal(await FS.readFile(uri('Three.md')), 'three, from the laptop');
 
   // Without them, a note deleted on the phone comes back.
-  FS.deleteFile(uri('One.md'));
+  await deleteInApp('One.md');
   await sync();
   assert.equal(await FS.readFile(uri('One.md')), 'one');
   assert.equal(github.file(REPO, 'One.md'), 'one');
@@ -472,7 +477,7 @@ test('with deletions sent, a pull for a change elsewhere does not download the n
   github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
   github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
   await sendDeletions();
-  FS.deleteFile(uri('Two.md'));
+  await deleteInApp('Two.md');
   github.commit(REPO, 'One.md', 'one, from the laptop', '2025-02-01T00:00:00Z');
   github.requests.length = 0;
   assert.deepEqual(await sendDeletions(), { pulled: 1, pushed: 1, errors: [] });
@@ -483,7 +488,7 @@ test('with deletions sent, a pull for a change elsewhere does not download the n
 test('with deletions sent, a note changed on GitHub after the pull is not deleted, and comes back', async () => {
   github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
   await sync();
-  FS.deleteFile(uri('Plan.md'));
+  await deleteInApp('Plan.md');
   github.commit(REPO, 'Plan.md', 'plan, from the laptop', '2025-02-01T00:00:00Z');
   assert.deepEqual(await GitHub.push(VAULT, token, github.remote(REPO), 'main', undefined, { sendDeletions: true }), { pulled: 0, pushed: 0, errors: [] });
   assert.equal(github.file(REPO, 'Plan.md'), 'plan, from the laptop');
@@ -548,6 +553,31 @@ test('a tree GitHub gives cut short is an error, and no note is taken for delete
   assert.equal(await FS.readFile(uri('Two.md')), 'two');
 });
 
+test('a note made again on the phone after it was deleted on GitHub is uploaded', async () => {
+  github.commit(REPO, 'Today.md', 'as it was', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Today.md');
+  await sync();
+  assert.equal(await FS.readFile(uri('Today.md')), null);
+  FS.writeFile(uri('Today.md'), 'made again');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  assert.equal(github.file(REPO, 'Today.md'), 'made again');
+});
+
+test('an answer whose text stops coming halfway is given up as well, and the next sync goes on', async () => {
+  REQUESTS.timeout = 30;
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  let stop = true;
+  globalThis.fetch = (input, options) => {
+    if (!stop || !String(input).includes('/git/trees/')) return github.fetch(input, options);
+    stop = false;
+    // Expo's fetch hands over the answer once its headers are in; the text comes after, and here never ends.
+    return Promise.resolve(new Response(new ReadableStream({ start: (body) => body.enqueue(new TextEncoder().encode('{"tree":[')) }), { status: 200 }));
+  };
+  assert.equal((await sync()).errors[0], 'Pull failed: The server did not answer in time.');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+});
+
 // A phone that loses its connection in the middle of a sync.
 
 /** From the first request that `from(url, options)` picks out on, every request fails as without a connection, and is counted. */
@@ -590,4 +620,147 @@ test('a fresh clone that loses GitHub stops there with one error', async () => {
   const lost = connectionLost((url) => url.includes('/contents/B.md'));
   assert.deepEqual(await clone(), { pulled: 1, pushed: 0, errors: ['Fresh clone failed: Could not reach the server: Network request failed'], unreachable: true });
   assert.equal(lost.asked, 1);
+});
+
+test('a fresh clone keeps the pictures of the vault, and gets those it lacks whole', async () => {
+  const picture = Uint8Array.from({ length: 300 }, (_, n) => n % 256);
+  FS.writeBytes(uri('Only here.png'), picture);
+  FS.writeBytes(uri('Img/Both.png'), picture);
+  github.commit(REPO, 'Note.md', 'note', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Img/Both.png', 'another picture', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Img/50% ünï.png', Buffer.from(picture), '2025-01-01T00:00:00Z');
+  const large = Buffer.alloc(1_500_000, 7);
+  github.commit(REPO, 'Large.pdf', large, '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Film.mp4', 'film', '2025-01-01T00:00:00Z');
+  github.claimSize('Film.mp4', 90_000_000);
+  FS.writeFile(uri('Not there.md'), 'made on the phone');
+
+  assert.deepEqual(await clone(), { pulled: 3, pushed: 0, errors: ['Clone Film.mp4: The file is too large to download here.'] });
+  assert.deepEqual(FS.bytesOf(uri('Only here.png')), picture);
+  assert.deepEqual(FS.bytesOf(uri('Img/Both.png')), picture);
+  assert.deepEqual(FS.bytesOf(uri('Img/50% ünï.png')), picture);
+  assert.deepEqual(Buffer.from(FS.bytesOf(uri('Large.pdf'))), large);
+  assert.equal(FS.fileExists(uri('Film.mp4')), false);
+  // A file that is not a note does not keep the notes from being cleared.
+  assert.equal(FS.fileExists(uri('Not there.md')), false);
+});
+
+test('a fresh clone takes the notes of GitHub and moves the others to the trash', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Gone.md', 'gone', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Caf\u00e9.md', 'coffee', '2025-01-01T00:00:00Z');
+  await sync();
+  github.remove(REPO, 'Gone.md');
+  FS.writeFile(uri('Plan.md'), 'plan, with a change that is to go');
+  FS.writeFile(uri('Ideas/Mine.md'), 'only on the phone');
+  assert.deepEqual(await clone(), { pulled: 2, pushed: 0, errors: [] });
+  const vault = FS.snapshot(VAULT);
+  const trash = Object.keys(vault).filter((path) => path.startsWith('.trash/'));
+  assert.deepEqual(trash.map((path) => vault[path]).sort(), ['gone', 'only on the phone']);
+  assert.deepEqual(Object.keys(vault).filter((path) => !path.startsWith('.')).sort(), ['Caf\u00e9.md', 'Plan.md']);
+  assert.equal(vault['Plan.md'], 'plan');
+  const state = JSON.parse(vault['.noteriv/sync-state.json']);
+  assert.deepEqual(Object.keys(state.files).sort(), ['Caf\u00e9.md', 'Plan.md']);
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+});
+
+test('a fresh clone that loses GitHub leaves every note it did not get, and the next sync goes on as before', async () => {
+  for (const name of ['A', 'B', 'C']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  await sync();
+  FS.writeFile(uri('C.md'), 'C, edited on the phone');
+  FS.writeFile(uri('Mine.md'), 'only on the phone');
+  connectionLost((url) => url.includes('/contents/B.md'));
+  assert.equal((await clone()).unreachable, true);
+  const { 'A.md': a, 'B.md': b, 'C.md': c, 'Mine.md': mine } = FS.snapshot(VAULT);
+  assert.deepEqual([a, b, c, mine], ['A', 'B', 'C, edited on the phone', 'only on the phone']);
+
+  globalThis.fetch = github.fetch;
+  assert.deepEqual((await sync()).errors, []);
+  assert.equal(github.file(REPO, 'C.md'), 'C, edited on the phone');
+  assert.equal(github.file(REPO, 'Mine.md'), 'only on the phone');
+  assert.deepEqual(Object.keys(FS.snapshot(VAULT)).filter((path) => path.includes('conflict')), []);
+});
+
+test('a note over 1 MB comes from GitHub whole, not empty', async () => {
+  const large = 'long ü\n'.repeat(200_000);
+  github.commit(REPO, 'Large.md', 'short', '2025-01-01T00:00:00Z');
+  await sync();
+  github.commit(REPO, 'Large.md', large, '2025-02-01T00:00:00Z');
+  assert.deepEqual((await sync()).errors, []);
+  assert.equal(await FS.readFile(uri('Large.md')), large);
+  assert.equal(github.file(REPO, 'Large.md'), large);
+});
+
+test('GitHub: a note that gets no answer in time does not keep the others from syncing', async () => {
+  REQUESTS.timeout = 30;
+  for (const name of ['A', 'B', 'C', 'D']) github.commit(REPO, `${name}.md`, name, '2025-01-01T00:00:00Z');
+  FS.writeFile(uri('Mine.md'), 'on the phone');
+  globalThis.fetch = (input, options) => (/\/contents\/[AB]\.md/.test(String(input)) ? new Promise(() => {}) : github.fetch(input, options));
+  const result = await sync();
+  assert.deepEqual(result.errors, ['Pull A.md: The server did not answer in time.', 'Pull B.md: The server did not answer in time.']);
+  assert.deepEqual([result.pulled, result.pushed, result.unreachable], [2, 1, undefined]);
+  assert.equal(github.file(REPO, 'Mine.md'), 'on the phone');
+});
+
+test('GitHub: an allowance that is used up stops a sync at once, a plain refusal does not', async () => {
+  github.commit(REPO, 'Old.md', 'old', '2025-01-01T00:00:00Z');
+  await sync();
+  for (let n = 0; n < 5; n++) FS.writeFile(uri(`N${n}.md`), `n${n}`);
+  const refuse = async (headers) => {
+    let refused = 0;
+    globalThis.fetch = (input, options = {}) => {
+      if (options.method !== 'PUT') return github.fetch(input, options);
+      refused++;
+      return Promise.resolve(new Response('{"message":"refused"}', { status: 403, headers }));
+    };
+    await sync();
+    return refused;
+  };
+  assert.equal(await refuse({ 'Retry-After': '60' }), 1);
+  assert.equal(await refuse({ 'X-RateLimit-Remaining': '0' }), 1);
+  assert.equal(await refuse({ 'X-RateLimit-Remaining': '4000' }), 5);
+});
+
+test('no request takes an answer the phone kept from before', async () => {
+  github.commit(REPO, 'Plan.md', 'plan', '2025-01-01T00:00:00Z');
+  const kept = keepAnswers(github.fetch);
+  globalThis.fetch = kept.fetch;
+  await sync();
+  FS.writeFile(uri('New.md'), 'made on the phone');
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 1, errors: [] });
+  // Told of the tree of a minute ago, the phone took its new note for one deleted on GitHub.
+  assert.deepEqual(await sync(), { pulled: 0, pushed: 0, errors: [] });
+  assert.equal(await FS.readFile(uri('New.md')), 'made on the phone');
+  github.commit(REPO, 'Plan.md', 'plan, from the laptop', '2025-02-01T00:00:00Z');
+  assert.deepEqual(await sync(), { pulled: 1, pushed: 0, errors: [] });
+  assert.equal(await FS.readFile(uri('Plan.md')), 'plan, from the laptop');
+  assert.equal(kept.given, 0);
+});
+
+test('a pull takes the notes of one commit, and those of a commit made meanwhile with the next', async () => {
+  github.commit(REPO, 'A.md', 'a', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'B.md', 'b', '2025-01-01T00:00:00Z');
+  let changeOnce = true;
+  globalThis.fetch = (input, options) => {
+    if (changeOnce && String(input).includes('/contents/A.md')) {
+      changeOnce = false;
+      github.commit(REPO, 'B.md', 'b, changed', '2025-02-01T00:00:00Z');
+    }
+    return github.fetch(input, options);
+  };
+  await pull();
+  assert.equal(await FS.readFile(uri('B.md')), 'b');
+  await pull();
+  assert.equal(await FS.readFile(uri('B.md')), 'b, changed');
+});
+
+test('a fresh clone on a phone with no room says which files it could not save, and the next sync brings the notes', async () => {
+  github.commit(REPO, 'One.md', 'one', '2025-01-01T00:00:00Z');
+  github.commit(REPO, 'Two.md', 'two', '2025-01-01T00:00:00Z');
+  FS.fillPhone();
+  const result = await clone();
+  assert.deepEqual([result.pulled, result.errors], [0, ['One.md', 'Two.md'].map((path) => `Clone ${path}: It could not be saved on the phone, which may have no room left.`)]);
+  FS.fillPhone(false);
+  assert.deepEqual(await sync(), { pulled: 2, pushed: 0, errors: [] });
+  assert.equal(github.file(REPO, 'One.md'), 'one');
 });

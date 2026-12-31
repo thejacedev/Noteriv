@@ -18,6 +18,7 @@ import {
   AUTO_SAVE_OPTIONS,
   SYNC_OPTIONS,
 } from "@/lib/settings";
+import { textDirectionOf } from "@/lib/text-direction";
 import {
   SYNC_PROVIDERS,
   FOLDER_DIRECTIONS,
@@ -25,6 +26,8 @@ import {
   providerConfig,
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
+import AiSettings from "@/components/AiSettings";
+import S3SyncSettings from "@/components/S3SyncSettings";
 import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
 import { onSystemSchemeChange, systemScheme, themeSettingFor, themeToShow, type ColorScheme } from "@/lib/system-theme";
@@ -33,8 +36,11 @@ import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
+import { weekStartChoices, weekStartOf } from "@/lib/week-start";
+import { toolbarPlaceOf } from "@/lib/toolbar-place";
+import { MODIFIED_PROPERTIES } from "@/lib/date-properties";
 
-type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ecosystem";
+export type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ai" | "ecosystem";
 
 /** Where a copy that cannot replace itself sends you for the new version. */
 const DOWNLOAD_PAGE = "https://github.com/thejacedev/Noteriv/releases/latest";
@@ -45,6 +51,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "editor", label: "Editor" },
   { id: "shortcuts", label: "Shortcuts" },
   { id: "sync", label: "Sync" },
+  { id: "ai", label: "AI" },
   { id: "ecosystem", label: "Ecosystem" },
 ];
 
@@ -100,6 +107,8 @@ interface SettingsModalProps extends SelfHostControls {
   onOpenSnippets: () => void;
   /** Settings tabs registered by plugins, listed under their own heading. */
   pluginTabs?: SettingsTab[];
+  /** The page to begin on. */
+  initialSection?: Section;
   onClose: () => void;
 }
 
@@ -119,9 +128,10 @@ export default function SettingsModal({
   onOpenPlugins,
   onOpenSnippets,
   pluginTabs = [],
+  initialSection = "general",
   onClose,
 }: SettingsModalProps) {
-  const [active, setActive] = useState<Section>("general");
+  const [active, setActive] = useState<Section>(initialSection);
   const [activePluginTab, setActivePluginTab] = useState<string | null>(null);
   // Falls back to the built-in section if the plugin's tab goes away
   const pluginTab = pluginTabs.find((t) => t.id === activePluginTab) ?? null;
@@ -283,7 +293,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFormat: e.target.value })}
         />
       </Row>
-      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes.">
+      <Row label="Folder for unique notes" desc="A folder inside the vault, such as Zettel. Leave it empty and a unique note goes where every new note goes. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -292,7 +302,7 @@ export default function SettingsModal({
           onChange={(e) => update({ uniqueNoteFolder: e.target.value })}
         />
       </Row>
-      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note.">
+      <Row label="Template for unique notes" desc="A note inside the vault whose text a unique note starts with, such as Templates/Zettel. Leave it empty for an empty note. Each vault has its own.">
         <input
           className="st-text-input"
           type="text"
@@ -330,6 +340,17 @@ export default function SettingsModal({
           ))}
         </select>
       </Row>
+      <Row label="Week start" desc="The day the weeks start on in the calendar panel. Automatic goes by your system's language.">
+        <select
+          className="st-select"
+          value={settings.weekStart}
+          onChange={(e) => update({ weekStart: weekStartOf(e.target.value) })}
+        >
+          {weekStartChoices().map((c) => (
+            <option key={c.id} value={c.id}>{c.label}</option>
+          ))}
+        </select>
+      </Row>
       <Row label="Attachment folder" desc="The folder inside the vault that dropped images, recordings and files added in the attachment manager are saved to.">
         <input
           className="st-text-input"
@@ -339,7 +360,7 @@ export default function SettingsModal({
           onChange={(e) => update({ attachmentFolder: e.target.value })}
         />
       </Row>
-      <Row label="Deleted files" desc="The app's trash is the vault's .trash folder, the one Obsidian uses, and the Trash view restores a note from it. The system trash is your computer's own.">
+      <Row label="Deleted files" desc="The app's trash is the vault's .trash folder, the one Obsidian uses, and the Trash panel restores a note from it. The system trash is your computer's own.">
         <select
           className="st-select"
           value={settings.deletedFiles}
@@ -348,6 +369,9 @@ export default function SettingsModal({
           <option value="noteriv">Move to Noteriv's trash</option>
           <option value="system">Move to the system trash</option>
         </select>
+      </Row>
+      <Row label="Tray icon" desc="An icon in the system tray, with a menu to hide the window and open it again, make a note, or quit. GNOME shows tray icons only with an extension.">
+        <Toggle checked={settings.trayIcon} onChange={(v) => update({ trayIcon: v })} />
       </Row>
       <Row label="Excluded files" desc="Left out of search, the graph, Quick Open and link suggestions. One per line: a folder or file path such as Archive, or *.tmp for an ending.">
         <textarea
@@ -362,10 +386,28 @@ export default function SettingsModal({
         <Toggle checked={settings.autoRevealFile} onChange={(v) => update({ autoRevealFile: v })} />
       </Row>
       <Row
+        label="Preview on hover"
+        desc="Rest the pointer on a note or picture in the file list, or on a tab, to see what is in it."
+      >
+        <Toggle checked={settings.hoverPreviews} onChange={(v) => update({ hoverPreviews: v })} />
+      </Row>
+      <Row
+        label="Pinned notes on the home screen"
+        desc="Notes you pin are shown as sticky notes while no file is open. Right-click a note in the file list or its tab to pin it."
+      >
+        <Toggle checked={settings.homeNotes} onChange={(v) => update({ homeNotes: v })} />
+      </Row>
+      <Row
         label="Show titles in the file list"
-        desc="A note with a title property is listed under its title instead of its file name. The file itself keeps its name."
+        desc="A note with a title property is listed under its title instead of its file name, and so is a folder whose note has one while folder notes are on. The file or folder itself keeps its name."
       >
         <Toggle checked={settings.titleFromProperty} onChange={(v) => update({ titleFromProperty: v })} />
+      </Row>
+      <Row
+        label="Show HTML titles in the file list"
+        desc="An HTML file is listed under the title of its page instead of its file name. The file itself keeps its name."
+      >
+        <Toggle checked={settings.titleFromHtml} onChange={(v) => update({ titleFromHtml: v })} />
       </Row>
       <Row
         label="Show note icons"
@@ -402,11 +444,27 @@ export default function SettingsModal({
         </>
       )}
       <Row
-        label="Fill in created and modified"
-        desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets its modified property. Notes are not changed until you save them."
+        label="Fill in created and updated"
+        desc="A note made in Noteriv gets a created property with the date and time, and saving a note with changes sets the date it was last changed. Notes are not changed until you save them."
       >
         <Toggle checked={settings.dateProperties} onChange={(v) => update({ dateProperties: v })} />
       </Row>
+      {settings.dateProperties && (
+        <Row
+          label="Property for the last change"
+          desc="The name of the property that holds the date a note was last changed. With updated, a note that already has modified keeps that name, and its date is still filled in."
+        >
+          <select
+            className="st-select"
+            value={settings.modifiedProperty}
+            onChange={(e) => update({ modifiedProperty: e.target.value as AppSettings["modifiedProperty"] })}
+          >
+            {MODIFIED_PROPERTIES.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </Row>
+      )}
       <Row
         label="Keep note bookmarks in the notes"
         desc="A bookmarked note gets favorite: true in its properties, and the Bookmarks pane lists every note that has it, so a bookmark goes wherever its note goes. Taking the bookmark away sets it to false. Folders, searches and headings stay in the vault's bookmark list."
@@ -419,6 +477,7 @@ export default function SettingsModal({
       >
         <Toggle checked={settings.openLinksInReader} onChange={(v) => update({ openLinksInReader: v })} />
       </Row>
+      <VaultActionsRow checked={settings.vaultActions} onChange={(v) => update({ vaultActions: v })} />
       <Row label="Responsive sidebar" desc="Collapse the file navigator when the window becomes narrow.">
         <Toggle checked={settings.autoCollapseSidebar} onChange={(v) => update({ autoCollapseSidebar: v })} />
       </Row>
@@ -557,8 +616,22 @@ export default function SettingsModal({
         <Toggle checked={settings.inlineTitle} onChange={(v) => update({ inlineTitle: v })} />
       </Row>
       <Row
+        label="Hide properties in notes"
+        desc="The properties above a note's text. Automatic hides them while the Note properties panel shows them. Hidden properties stay in the file: the panel and Source mode still show them."
+      >
+        <select
+          className="st-select"
+          value={settings.hideProperties}
+          onChange={(e) => update({ hideProperties: e.target.value as AppSettings["hideProperties"] })}
+        >
+          <option value="auto">Automatic</option>
+          <option value="always">Always hide</option>
+          <option value="never">Never hide</option>
+        </select>
+      </Row>
+      <Row
         label="Panel buttons in the title bar"
-        desc="The buttons for Outline, Calendar, Tags, Bookmarks and Note properties move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+        desc="The buttons for Version history, Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, Preview and Source to its middle."
       >
         <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
@@ -588,6 +661,12 @@ export default function SettingsModal({
           </Row>
         </>
       )}
+      <Row
+        label="Match HTML files to the theme"
+        desc="Web pages from the vault (.html) are shown in the theme's colors instead of their own. The files stay as they are."
+      >
+        <Toggle checked={settings.htmlMatchTheme} onChange={(v) => update({ htmlMatchTheme: v })} />
+      </Row>
       <div className="st-divider" />
       <ThemePicker
         currentThemeId={themeToShow(settings, scheme)}
@@ -626,7 +705,7 @@ export default function SettingsModal({
           onChange={(v) => update({ lineHeight: v })}
         />
       </Row>
-      <Row label="Text font" desc="Font for note text in Live and View.">
+      <Row label="Text font" desc="Font for note text in Live and Preview.">
         <select
           className="st-select"
           value={TEXT_FONTS.some((f) => f.value === settings.textFont) ? settings.textFont : "Inter"}
@@ -658,6 +737,58 @@ export default function SettingsModal({
             <option key={n} value={n}>{n} spaces</option>
           ))}
         </select>
+      </Row>
+      <Row
+        label="Text direction"
+        desc="For notes that do not have their own. A note with direction: rtl or direction: ltr in its properties keeps that one. Code runs left to right in both."
+      >
+        <select
+          className="st-select"
+          value={settings.textDirection}
+          onChange={(e) => update({ textDirection: textDirectionOf(e.target.value) })}
+        >
+          <option value="ltr">Left to right (default)</option>
+          <option value="rtl">Right to left</option>
+        </select>
+      </Row>
+      <Row
+        label="Formatting toolbar"
+        desc="The buttons for bold, italic and the like, in Live and Source. Beside selected text they show once you have selected some."
+      >
+        <select
+          className="st-select"
+          value={settings.formattingToolbar}
+          onChange={(e) => update({ formattingToolbar: toolbarPlaceOf(e.target.value) })}
+        >
+          <option value="top">Above the note (default)</option>
+          <option value="selection">Beside selected text</option>
+          <option value="both">Both</option>
+          <option value="off">Off</option>
+        </select>
+      </Row>
+      <Row
+        label="Drag handles beside blocks"
+        desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected. The + beside it adds a line below."
+      >
+        <Toggle checked={settings.blockHandles} onChange={(v) => update({ blockHandles: v })} />
+      </Row>
+      <Row
+        label="Spoilers"
+        desc="Text between two bars on each side, ||like this||, is covered until you click it. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.spoilers} onChange={(v) => update({ spoilers: v })} />
+      </Row>
+      <Row
+        label="Underline"
+        desc="Text between two plus signs on each side, ++like this++, is underlined. Other Markdown apps may show it as it is written."
+      >
+        <Toggle checked={settings.underlineMarks} onChange={(v) => update({ underlineMarks: v })} />
+      </Row>
+      <Row
+        label="Vim mode"
+        desc="Vim's keys in Live and Source: Normal, Insert and Visual modes, motions, operators and commands such as :w. The mode is shown in the status bar."
+      >
+        <Toggle checked={settings.vimMode} onChange={(v) => update({ vimMode: v })} />
       </Row>
       <Row
         label="Tick a task when its subtasks are done"
@@ -973,7 +1104,7 @@ export default function SettingsModal({
     setTestResult(null);
     try {
       const provider = settings.extraSyncProvider as SyncProviderType;
-      const config = providerConfig(settings);
+      const config = providerConfig(settings, vault?.id);
       if (!config) return;
       // The vault lets the folder test refuse a target that sync would refuse.
       const result = await window.electronAPI.syncProviderTest(provider, config, vault?.path);
@@ -1178,7 +1309,7 @@ export default function SettingsModal({
       <div className="st-group-label">Additional Sync Provider</div>
       {!vault ? (
         <div className="st-row-desc" style={{ padding: "8px 0" }}>
-          Open a vault to set up folder or WebDAV sync.
+          Open a vault to set up folder, WebDAV or S3 sync.
         </div>
       ) : (
         <Row
@@ -1284,7 +1415,19 @@ export default function SettingsModal({
         </>
       )}
 
-      {/* What to sync: the same for the cloud folder and WebDAV */}
+      {settings.extraSyncProvider === "s3" && vault && (
+        <S3SyncSettings
+          key={vault.id}
+          vaultId={vault.id}
+          config={settings.s3Sync}
+          onChange={(config) => {
+            if (config) update({ s3Sync: config });
+            setTestResult(null);
+          }}
+        />
+      )}
+
+      {/* What to sync: the same for the cloud folder, WebDAV and S3 */}
       {settings.extraSyncProvider !== "none" && (
         <>
           <Row label="Images" desc="Sync pictures (png, jpg, gif, svg, webp and the like).">
@@ -1399,6 +1542,7 @@ export default function SettingsModal({
     editor: renderEditor,
     shortcuts: renderShortcuts,
     sync: renderSync,
+    ai: () => <AiSettings settings={settings} update={update} />,
     ecosystem: renderEcosystem,
   };
 
@@ -1464,6 +1608,27 @@ export default function SettingsModal({
 }
 
 // ── Reusable controls ──
+
+/** The vaults in the menu of the app's icon (issue 174). Shown only where an app has such a menu. */
+function VaultActionsRow({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  const [entry, setEntry] = useState<boolean | null>(null);
+  useEffect(() => {
+    let current = true;
+    window.electronAPI?.vaultMenuEntry().then((found) => { if (current) setEntry(found); }, () => {});
+    return () => { current = false; };
+  }, []);
+  if (entry === null) return null;
+  return (
+    <Row
+      label="Vaults in the app icon's menu"
+      desc={entry
+        ? "Right-click Noteriv's icon in the app launcher or the dock to open one of your vaults. This adds them to the app's menu entry."
+        : "Lists your vaults when you right-click Noteriv's icon in the app launcher. This copy of Noteriv has no icon there yet. An AppImage gets one from an app such as AppManager or Gear Lever."}
+    >
+      <Toggle checked={checked} onChange={onChange} />
+    </Row>
+  );
+}
 
 function Row({
   label,
@@ -1560,6 +1725,12 @@ function SectionIcon({ section }: { section: Section }) {
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
         <path d="M2 8a6 6 0 0110.5-4M14 8a6 6 0 01-10.5 4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
         <path d="M12 2v3h-3M4 14v-3h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    ai: (
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+        <path d="M3.5 2.5h9A1.5 1.5 0 0114 4v6a1.5 1.5 0 01-1.5 1.5H8L4.8 14v-2.5H3.5A1.5 1.5 0 012 10V4a1.5 1.5 0 011.5-1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M8 4.4l.7 1.9 1.9.7-1.9.7L8 9.6l-.7-1.9L5.4 7l1.9-.7L8 4.4z" fill="currentColor" />
       </svg>
     ),
     ecosystem: (

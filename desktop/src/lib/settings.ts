@@ -1,6 +1,15 @@
 import { setTabSize } from "./tab-size";
+import type { AiProviderId } from "./ai-chat";
 import { setCheckboxSync } from "./checkbox-sync";
+import { setVimMode } from "./vim-store";
+import { setBlockHandles } from "./block-handles";
+import { setExtraMarks } from "./extra-marks";
+import { setHoverPreviews } from "./hover-previews";
+import { setToolbarPlace, toolbarPlaceOf, type ToolbarPlace } from "./toolbar-place";
+import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
+import { modifiedPropertyOf, type ModifiedProperty } from "./date-properties";
+import { weekStartOf, type WeekStart } from "./week-start";
 
 export interface AppSettings {
   autoSaveInterval: number; // seconds, 0 = disabled
@@ -13,6 +22,18 @@ export interface AppSettings {
   /** The font for note text in Live and View: one of TEXT_FONTS. */
   textFont: string;
   tabSize: number;
+  /** The direction of a note that has no `direction` property (issue 145). */
+  textDirection: TextDirection;
+  /** Vim's keys in Live and Source (issue 146). */
+  vimMode: boolean;
+  /** Handles to drag the blocks of a note by, in Live (issue 156). */
+  blockHandles: boolean;
+  /** Where the formatting toolbar is (issue 180). */
+  formattingToolbar: ToolbarPlace;
+  /** `||text||` is a spoiler, covered until it is clicked (issue 158). Not Markdown, so off by default. */
+  spoilers: boolean;
+  /** `++text++` is underlined (issue 159). Not Markdown, so off by default. */
+  underlineMarks: boolean;
   gitSyncInterval: number; // minutes, 0 = disabled
   syncOnSave: boolean;     // git sync after every manual save
   pullOnOpen: boolean;     // git pull when opening a vault
@@ -20,7 +41,8 @@ export interface AppSettings {
   extraSyncProvider: import("./sync-providers").SyncProviderType;
   folderSync: { targetPath: string; direction: "push" | "pull" | "both" };
   webdavSync: { url: string; username: string; password: string; remotePath: string; encryptionPassword?: string };
-  /** What the cloud folder and WebDAV sync carry. The same choice applies to both sides. */
+  s3Sync: import("./sync-providers").S3SyncConfig;
+  /** What the cloud folder, WebDAV and S3 sync carry. The same choice applies to both sides. */
   syncFilter: import("./sync-providers").SyncFilterSettings;
   theme: string; // theme ID
   /**
@@ -43,11 +65,11 @@ export interface AppSettings {
   /** Where a new note is created: the top of the vault, beside the open note, or in `newNoteFolder`. */
   newNoteLocation: "root" | "current" | "folder";
   newNoteFolder: string;
-  /** The folder inside the vault for unique notes. Empty: where every new note goes. */
+  /** The folder inside the vault for unique notes. Empty: where every new note goes. Each vault has its own (`vault-unique-notes.ts`). */
   uniqueNoteFolder: string;
   /** How a unique note is named from the time, in Moment.js form. Empty: `UNIQUE_NOTE_FORMAT`. */
   uniqueNoteFormat: string;
-  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. */
+  /** A note inside the vault whose text a unique note starts with. Empty: an empty note. Each vault has its own. */
   uniqueNoteTemplate: string;
   /** The zoom of the whole app, in percent (see `interface-zoom.ts`). */
   interfaceZoom: number;
@@ -55,6 +77,11 @@ export interface AppSettings {
   hideSingleTabBar: boolean;
   /** Show the open note's name above its text (issue 114). */
   inlineTitle: boolean;
+  /**
+   * Whether a note's properties are left out above its text (issue 137):
+   * "auto" while the Note properties panel shows them, "always", or "never".
+   */
+  hideProperties: "auto" | "always" | "never";
   /**
    * The buttons of the side panels at the right of the title bar instead of
    * in the ribbon, and Live, View and Source in its middle (issue 115).
@@ -81,18 +108,38 @@ export interface AppSettings {
   excludedFiles: string;
   /** Where a deleted file goes: the app's own trash (restorable in the app) or the system's. */
   deletedFiles: "noteriv" | "system";
+  /** An icon in the system tray, to hide the window and bring it back (issue 189). */
+  trayIcon: boolean;
   /** How the file list is ordered. */
   fileSort: import("./file-list").FileSort;
   /** Open the file list at the note that is opened. */
   autoRevealFile: boolean;
+  /** A preview of the file the pointer rests on, in the file list and the tab bar (issue 179). */
+  hoverPreviews: boolean;
+  /** The notes pinned to the home screen, as sticky notes while no file is open (issue 181). */
+  homeNotes: boolean;
   /** Show a note's `title` property in the file list in place of its file name (issue 68). */
   titleFromProperty: boolean;
+  /** Show an HTML file's `<title>` in the file list in place of its file name (issue 128). */
+  titleFromHtml: boolean;
+  /** Show HTML files in the colors of the app's theme instead of their own (issue 142). */
+  htmlMatchTheme: boolean;
+  /** The AI provider the chat asks (issue 132), or "" while the chat is not set up. The keys are not among the settings. */
+  aiProvider: "" | AiProviderId;
+  /** The model picked for each AI provider. */
+  aiModels: Partial<Record<AiProviderId, string>>;
+  /** Cloudflare's account ID, which is part of its address. */
+  aiCloudflareAccount: string;
+  /** The address of a server of the user's own, for the provider "custom". */
+  aiCustomAddress: string;
   /** Show the emoji in a note's `icon` property beside its name (issue 111). */
   noteIcons: boolean;
   /** Show a note's name in the colour of its `color` property (issue 116). */
   noteColors: boolean;
-  /** Set `created` on a new note and `modified` on every save (issue 69). */
+  /** Set `created` on a new note, and the date of the change on every save (issue 69). */
   dateProperties: boolean;
+  /** The name of the property that holds the date of the last change (issue 162). */
+  modifiedProperty: ModifiedProperty;
   /** Open web links from notes in the app's reader instead of the browser. */
   openLinksInReader: boolean;
   /** Tick a task when every task under it is ticked, and untick it when one is not (issue 83). */
@@ -101,12 +148,16 @@ export interface AppSettings {
   checkChildTasks: boolean;
   /** A click on a folder's name opens the note inside it named after it (issue 82). */
   folderNotes: boolean;
+  /** List the vaults in the menu of the app's icon, on Linux (issue 174). */
+  vaultActions: boolean;
   /** Give each folder made in the file list its note at once. */
   folderNoteAutoCreate: boolean;
   /** A note inside the vault whose text a new folder note starts with. Empty: an empty note. */
   folderNoteTemplate: string;
   /** A second calendar shown in the calendar panel (issue 85): an Intl calendar name, or "" for none. */
   secondCalendar: string;
+  /** The day the calendar panel's weeks start on (issue 161). */
+  weekStart: WeekStart;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -118,6 +169,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFont: "JetBrains Mono",
   textFont: "Inter",
   tabSize: 4,
+  textDirection: "ltr",
+  vimMode: false,
+  blockHandles: true,
+  formattingToolbar: "top",
+  spoilers: false,
+  underlineMarks: false,
   gitSyncInterval: 5,
   syncOnSave: false,
   pullOnOpen: true,
@@ -125,6 +182,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   extraSyncProvider: "none",
   folderSync: { targetPath: "", direction: "both" },
   webdavSync: { url: "", username: "", password: "", remotePath: "/Noteriv", encryptionPassword: "" },
+  s3Sync: { endpoint: "", bucket: "", region: "", accessKeyId: "", prefix: "Noteriv" },
   syncFilter: { images: true, pdfs: true, audio: false, video: false, settings: false, excludeFolders: "" },
   theme: "catppuccin-mocha",
   followSystemTheme: false,
@@ -144,6 +202,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interfaceZoom: 100,
   hideSingleTabBar: false,
   inlineTitle: true,
+  hideProperties: "auto",
   panelButtonsInTitleBar: false,
   openNotesIn: "newTab",
   bookmarksInNotes: false,
@@ -152,19 +211,31 @@ export const DEFAULT_SETTINGS: AppSettings = {
   attachmentFolder: "attachments",
   excludedFiles: "",
   deletedFiles: "noteriv",
+  trayIcon: false,
   fileSort: "manual",
   autoRevealFile: false,
+  hoverPreviews: false,
+  homeNotes: false,
   titleFromProperty: false,
+  titleFromHtml: false,
+  htmlMatchTheme: false,
+  aiProvider: "",
+  aiModels: {},
+  aiCloudflareAccount: "",
+  aiCustomAddress: "",
   noteIcons: false,
   noteColors: false,
   dateProperties: false,
+  modifiedProperty: "updated",
   openLinksInReader: false,
   checkParentTasks: false,
   checkChildTasks: false,
   folderNotes: false,
+  vaultActions: false,
   folderNoteAutoCreate: false,
   folderNoteTemplate: "",
   secondCalendar: "",
+  weekStart: "sunday",
 };
 
 export const ACCENT_COLORS = [
@@ -251,6 +322,12 @@ export function applySettings(s: AppSettings) {
   root.setProperty("--editor-font", codeFontStack(s.editorFont));
   root.setProperty("--text-font", textFontStack(s.textFont, s.editorFont));
   setTabSize(s.tabSize);
+  setVimMode(s.vimMode);
+  setBlockHandles(s.blockHandles);
+  setToolbarPlace(s.formattingToolbar);
+  setHoverPreviews(s.hoverPreviews);
+  setExtraMarks({ spoilers: s.spoilers, underline: s.underlineMarks });
+  setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
   showZoom(s.interfaceZoom);
 }
@@ -261,7 +338,18 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     ...saved,
     // A choice saved before a kind was added keeps the default for that kind.
     syncFilter: { ...DEFAULT_SETTINGS.syncFilter, ...(saved.syncFilter ?? {}) },
+    textDirection: textDirectionOf(saved.textDirection),
+    modifiedProperty: modifiedPropertyOf(saved),
+    weekStart: weekStartOf(saved.weekStart),
+    formattingToolbar: toolbarPlaceOf(saved.formattingToolbar),
+    // A value this version does not know is as good as none.
+    hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };
+}
+
+/** Whether a note's properties are shown above its text, with the Note properties panel open or not (issue 137). */
+export function propertiesAboveNote(setting: AppSettings["hideProperties"], panelOpen: boolean): boolean {
+  return setting === "never" || (setting === "auto" && !panelOpen);
 }
 
 /**

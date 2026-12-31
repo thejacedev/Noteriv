@@ -18,6 +18,7 @@ export function protectedSpans(line: string): TextRange[] {
   const patterns = [
     /!?\[\[[^\]]*\]\]/g, // [[wiki links]] and ![[embeds]]
     /!?\[[^\]]*\]\([^)]*\)/g, // [text](url) and images
+    /\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, // where a link goes whose text holds a picture
     /(`+)[^`]*?\1/g, // inline code
     /\b(?:https?|mailto):[^\s)>\]]+/g, // bare addresses
     /(^|\s)#[\p{L}\p{N}_/-]+/gu, // #tags
@@ -154,7 +155,8 @@ export function outgoingLinks(content: string): OutgoingLink[] {
  */
 export function markdownFileLinks(line: string): { path: string; at: number }[] {
   const links: { path: string; at: number }[] = [];
-  const regex = /\]\(((?:[^()]|\([^()]*\))+?)\)/g;
+  // The stretches between brackets go in one step each: a picture stored in the note is a very long address.
+  const regex = /\]\(((?=[^)])[^()]*(?:\([^()]*\)[^()]*)*)\)/g;
   let match;
   while ((match = regex.exec(line)) !== null) {
     const written = parseDestination(match[1]).path;

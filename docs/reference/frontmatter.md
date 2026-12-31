@@ -52,7 +52,7 @@ TABLE title, status FROM #project
 icon: 🐥
 ```
 
-An emoji for the note. With **Show note icons** on in Settings > General, it is shown beside the note's name in the file list, on its tab and above the note (desktop, since 4.5.0). See [Note Icons](../features/file-list.md#note-icons).
+An emoji for the note, written here when you pick one with **Change Icon…** (since 4.13.0). With **Show note icons** on in Settings > General, it is shown beside the note's name in the file list, on its tab and above the note (desktop, since 4.5.0). See [Note Icons](../features/file-list.md#note-icons).
 
 ### tags
 
@@ -203,7 +203,7 @@ Types belong to the properties editor. Dataview does not use them. See [Frontmat
 
 ## Properties Editor
 
-The desktop app shows the frontmatter of a note above its text as a list of properties, in live mode and view mode (after 2.4.13). Each property is edited as the kind of value it is: a text box, a number box, a checkbox, a date picker or a list of items. In the editor you can:
+The desktop app shows the frontmatter of a note above its text as a list of properties, in live mode and preview mode (after 2.4.13). Each property is edited as the kind of value it is: a text box, a number box, a checkbox, a date picker or a list of items. In the editor you can:
 
 - Add a property, with suggestions for names the vault already uses
 - Edit a value
@@ -214,7 +214,7 @@ To add the first property to a note, run **Add Property to the Open Note** from 
 
 A change made in the editor is written to the YAML block in the note. Comments in the block, the order of the fields and the way a list is written are kept. A block that is not valid YAML is never rewritten: the editor says so, and you correct the YAML in the note.
 
-In live mode the YAML block itself is folded at the top of the note, and view mode hides it. Source mode shows it as text and has no properties editor.
+In live mode the YAML block itself is folded at the top of the note, and preview mode hides it. Source mode shows it as text and has no properties editor.
 
 See [Properties](../features/properties.md) for the full description.
 

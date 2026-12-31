@@ -57,6 +57,8 @@ export const markdownRenderTheme = EditorView.baseTheme({
     borderBottom: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
     cursor: "pointer",
   },
+  // A picture that is a link is not underlined (issue 144).
+  "& .md-link:has(.md-img-wrapper)": { borderBottom: "none" },
 
   // Images
   "& .md-image img, & .md-inline-img": {
@@ -68,8 +70,8 @@ export const markdownRenderTheme = EditorView.baseTheme({
 
   // Blockquote
   ".md-blockquote": {
-    borderLeft: "3px solid var(--accent)",
-    paddingLeft: "1em",
+    borderInlineStart: "3px solid var(--accent)",
+    paddingInlineStart: "1em",
     color: "var(--text-secondary)",
     background: "color-mix(in srgb, var(--accent) 5%, transparent)",
   },
@@ -80,7 +82,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
   // on under the item's text. Both lengths are set on the line itself (see
   // `renderers/list-layout.ts`), and they only add up when the indent and the
   // marker are drawn in boxes of exactly those widths.
-  ".md-list-item": { paddingLeft: "0.5em" },
+  ".md-list-item": { paddingInlineStart: "0.5em" },
   // The pull is inherited, and a box inside the line would pull its own text too.
   ".md-list-item > *": { textIndent: "0" },
   // One character of the indent. Its width is set on it.
@@ -92,7 +94,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
   // Checkboxes
   "& .md-checkbox-wrapper": { display: "inline-block", width: "max(1.6em, 23px)" },
   "& .md-table-checkbox": { display: "inline", cursor: "pointer" },
-  "& .md-table-checkbox .md-cb-box": { marginRight: "0" },
+  "& .md-table-checkbox .md-cb-box": { marginInlineEnd: "0" },
   "& .md-table-checkbox.checked .md-cb-box": {
     background: "var(--accent)",
     borderColor: "var(--accent)",
@@ -106,7 +108,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
     height: "16px",
     border: "2px solid var(--text-muted)",
     borderRadius: "3px",
-    marginRight: "6px",
+    marginInlineEnd: "6px",
     fontSize: "12px",
     verticalAlign: "middle",
     position: "relative",
@@ -283,7 +285,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
     gap: "8px",
     padding: "0.4em 0.75em",
     borderRadius: "6px",
-    borderLeft: "3px solid var(--callout-color, var(--accent))",
+    borderInlineStart: "3px solid var(--callout-color, var(--accent))",
     background: "color-mix(in srgb, var(--accent) 5%, transparent)",
   },
   "& .md-callout-icon": {
@@ -303,7 +305,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
   },
   // The arrow that folds and opens a callout marked `+` or `-`.
   "& .md-callout-fold": {
-    marginLeft: "auto",
+    marginInlineStart: "auto",
     flexShrink: "0",
     width: "1.5em",
     height: "1.5em",
@@ -329,6 +331,9 @@ export const markdownRenderTheme = EditorView.baseTheme({
   },
   "& .md-callout-folded .md-callout-fold::before": {
     transform: "translateX(-20%) rotate(-45deg)",
+  },
+  "&.cm-rtl .md-callout-folded .md-callout-fold::before": {
+    transform: "translateX(20%) rotate(135deg)",
   },
   "& .md-callout-reading .md-callout-header": {
     cursor: "pointer",
@@ -358,8 +363,8 @@ export const markdownRenderTheme = EditorView.baseTheme({
   ".md-footnote-def": {
     fontSize: "0.9em",
     color: "var(--text-secondary)",
-    borderLeft: "2px solid var(--text-muted)",
-    paddingLeft: "0.75em",
+    borderInlineStart: "2px solid var(--text-muted)",
+    paddingInlineStart: "0.75em",
   },
   "& .md-footnote-label": {
     fontWeight: "600",
@@ -425,14 +430,14 @@ export const markdownRenderTheme = EditorView.baseTheme({
   "& .md-query-file": { marginTop: "4px" },
   "& .md-query-line": {
     color: "var(--text-secondary)",
-    paddingLeft: "14px",
+    paddingInlineStart: "14px",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
   "& .md-query-more, & .md-query-empty": {
     color: "var(--text-muted)",
-    paddingLeft: "14px",
+    paddingInlineStart: "14px",
     fontSize: "0.85em",
   },
   "& .md-query-error": { color: "var(--red)" },
@@ -582,8 +587,8 @@ export const markdownRenderTheme = EditorView.baseTheme({
   },
   ".md-html-block": {
     background: "color-mix(in srgb, var(--bg-tertiary) 15%, transparent)",
-    borderLeft: "2px solid color-mix(in srgb, var(--text-muted) 30%, transparent)",
-    paddingLeft: "0.75em",
+    borderInlineStart: "2px solid color-mix(in srgb, var(--text-muted) 30%, transparent)",
+    paddingInlineStart: "0.75em",
   },
   "& .md-html-inline-block": {
     display: "inline-block",
@@ -592,13 +597,13 @@ export const markdownRenderTheme = EditorView.baseTheme({
 
   // Definition lists
   ".md-definition": {
-    paddingLeft: "1.5em",
+    paddingInlineStart: "1.5em",
     color: "var(--text-secondary)",
   },
   "& .md-def-marker": {
     display: "inline-block",
     width: "0.5em",
-    marginRight: "0.5em",
+    marginInlineEnd: "0.5em",
   },
   "& .md-def-marker::before": {
     content: '""',
@@ -607,7 +612,7 @@ export const markdownRenderTheme = EditorView.baseTheme({
     height: "6px",
     borderRadius: "50%",
     background: "var(--text-muted)",
-    marginRight: "6px",
+    marginInlineEnd: "6px",
     verticalAlign: "middle",
   },
 });

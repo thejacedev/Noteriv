@@ -116,7 +116,7 @@ What a command takes as its note depends on the command:
 |---|---|
 | `open`, `read`, `append` | A note that exists, looked up by its name or by its path inside the vault |
 | `new`, `create` | The path of the note to make, from the top of the vault |
-| `noteriv <file.md>`, and `open` with a full path or one that starts with `./` or `../` | A file on this computer. See [Opening a File by Path](#opening-a-file-by-path) |
+| `noteriv <file.md>`, and `open` with a full path or one that starts with `./` or `../` | A file on this computer. See [Opening a File or Folder by Path](#opening-a-file-or-folder-by-path) |
 
 ### A Note That Exists
 
@@ -152,7 +152,8 @@ For `new` and `create`, the name is where the note will be:
 | Command | What it does | Kind |
 |---|---|---|
 | `noteriv` | Start Noteriv, or bring its window to the front | Window |
-| `noteriv <file.md>` | [Open a note file](#opening-a-file-by-path) | Window |
+| `noteriv <file.md>` | [Open a note file](#a-file) | Window |
+| `noteriv <folder>` | [Open a folder as a vault](#a-folder) | Window |
 | `noteriv <noteriv://link>` | [Follow a link](#links) | Window |
 | [`open [note]`](#open) | Open a note, or just the vault | Window |
 | [`new [name]`](#new) | Create a note, or add text to one | Window |
@@ -184,7 +185,7 @@ Opens a note in Noteriv, starting the app if it is not running. With no note, it
 | `--line N` | Go to this line. Lines are counted from 1 |
 | `--heading TEXT` | Go to this heading |
 
-- The note is [a note that exists](#a-note-that-exists) in the vault. A full path, or a path that starts with `./` or `../`, is [a file on this computer](#opening-a-file-by-path) instead.
+- The note is [a note that exists](#a-note-that-exists) in the vault. A full path, or a path that starts with `./` or `../`, is [a file on this computer](#a-file) instead.
 - `--heading` takes the text of a heading without its `#`. Capitals do not matter, and the heading can be of any level. If the note has no such heading, the note is opened and nothing more.
 - With both `--line` and `--heading`, the line is used.
 - `--line` and `--heading` need a note.
@@ -562,13 +563,16 @@ noteriv version
 
 Prints `noteriv` and the version number on one line. `noteriv --version` and `noteriv -V` do the same.
 
-## Opening a File by Path
+## Opening a File or Folder by Path
 
 ```text
 noteriv <file.md>
+noteriv <folder>
 ```
 
-Give `noteriv` the path of a note file and the app opens it.
+Give `noteriv` the path of a note file or a folder and the app opens it. A file manager does the same: see [Open With](../getting-started/installation.md#open-with).
+
+### A file
 
 - The path can be a full path or one from the current folder. A `file://` address, which a file manager may pass in place of a path, works too.
 - The file has to exist, and its name has to end in `.md` or `.markdown`.
@@ -579,7 +583,9 @@ Where the file is decides how it opens:
 | The file is | What happens |
 |---|---|
 | In one of your vaults | It opens in that vault. If another vault is open, the app switches first. If the file is in two vaults, one inside the other, the inner one is used |
-| In no vault | It opens anyway, because you named it yourself. Noteriv is given access to that one file for as long as it runs |
+| In no vault | It opens anyway, because you named it yourself. Noteriv is given access to that one file for as long as it runs, so its tab is not opened again at the next start. It shows the pictures, sound and video that lie in the file's folder (since 4.7.0). A link to another file there does not open it: open that one from your file manager. A picture you paste into it goes into the open vault's attachment folder. It is saved as you typed it: [created and modified](../features/properties.md#created-and-modified) are not filled in, and no [earlier versions](../features/file-recovery.md) are kept |
+
+A file outside your vaults also opens if you have not made a vault yet (since 4.7.0). The app then has no vault open, so you can edit that file and save it, but not paste pictures, make notes or search. **Choose a vault** in the side panel sets one up.
 
 `noteriv open` does the same when its note is a full path, or a path that starts with `./` or `../`, and it can take `--line` and `--heading`:
 
@@ -589,6 +595,17 @@ noteriv open ./Inbox.md --line 3
 ```
 
 `noteriv open Inbox.md`, with no `./`, looks for a note called `Inbox` in the vault, not for a file in the current folder. If `open` is given a path where there is no file, the app's status bar says `That file is not in one of your vaults.`
+
+### A folder
+
+Since 4.7.0. If the folder is one of your vaults, Noteriv switches to it. If it is not, it becomes a [vault](../getting-started/vaults.md) and is opened. Nothing in the folder is moved or changed, except that Noteriv keeps its own files for the vault in a `.noteriv` folder there.
+
+```bash
+noteriv ~/Documents/Recipes
+noteriv .
+```
+
+With `--vault`, a folder is not opened: the vault you name is. A `noteriv://` link cannot open a folder that is not a vault yet.
 
 ## Links
 

@@ -4,6 +4,10 @@
  */
 
 import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
+import { spoilersForPage } from "./extra-marks";
+import { withoutProperties } from "./properties";
+import { noteDirection } from "./text-direction";
+import { highlightPalette } from "./theme-utils";
 
 /** Read the current theme's CSS variables from the document */
 function getCurrentThemeColors(): Record<string, string> {
@@ -21,9 +25,37 @@ function getCurrentThemeColors(): Record<string, string> {
   return vars;
 }
 
+/** What the page draws with lines where the theme has two colors and no tints (see isTwoColor). */
+const TWO_COLOR_STYLES = `
+  a { text-decoration: underline; }
+  mark { background: var(--text); color: var(--bg); }
+  mark :is(a, strong, em, del, code) { color: inherit; background: none; }
+  mark[class*="md-highlight-"] { background: none; color: inherit; border: 0 solid var(--text); }
+  mark.md-highlight-red { border-width: 2px; }
+  mark.md-highlight-orange { border: 2px dashed var(--text); }
+  mark.md-highlight-yellow { border-width: 1px; }
+  mark.md-highlight-green { border: 2px dotted var(--text); }
+  mark.md-highlight-blue { border-bottom-width: 3px; }
+  mark.md-highlight-purple { border-bottom: 3px double var(--text); }
+  mark.md-highlight-brown { border-bottom: 3px dotted var(--text); }
+  mark.md-highlight-black { background: #000; color: #fff; border-width: 1px; box-shadow: none; }
+  mark.md-highlight-white { background: #fff; color: #000; border-width: 1px; box-shadow: none; }
+  .md-spoiler { background: var(--text); }
+  .md-spoiler:focus, .md-spoiler:focus-within { background: none; outline: 1px dashed var(--text); }
+  code { border: 1px solid var(--text); }
+  pre code, mark code { border: none; }
+  td { border-bottom-color: var(--text); }
+  li input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; width: 13px; height: 13px; opacity: 1;
+    border: 1px solid var(--text); border-radius: 2px; vertical-align: -2px;
+  }
+  li input[type="checkbox"]:checked { background: var(--text); box-shadow: inset 0 0 0 2px var(--bg); }
+`;
+
 /** Generate a complete standalone HTML page from markdown content using current theme */
 export function generatePublishHTML(markdown: string, title: string): string {
-  const body = wikiLinksForExport(markdownToHTML(markdown));
+  const body = spoilersForPage(wikiLinksForExport(markdownToHTML(withoutProperties(markdown))));
+  const dir = noteDirection(markdown);
   const c = getCurrentThemeColors();
 
   const bg = c["bg-primary"] || "#1e1e2e";
@@ -61,6 +93,7 @@ export function generatePublishHTML(markdown: string, title: string): string {
     --yellow: ${yellow};
     --mauve: ${mauve};
     --peach: ${peach};
+    ${Object.entries(highlightPalette(bg, text)).map(([id, color]) => `--hl-${id}: ${color};`).join(" ")}
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -83,12 +116,21 @@ export function generatePublishHTML(markdown: string, title: string): string {
   strong { color: var(--text); font-weight: 600; }
   em { font-style: italic; }
   del { color: var(--muted); }
-  mark { background: color-mix(in srgb, var(--yellow) 34%, transparent); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
-  mark.md-highlight-red { background: color-mix(in srgb, var(--red) 34%, transparent); }
-  mark.md-highlight-orange { background: color-mix(in srgb, var(--peach) 34%, transparent); }
-  mark.md-highlight-green { background: color-mix(in srgb, var(--green) 34%, transparent); }
-  mark.md-highlight-blue { background: color-mix(in srgb, var(--blue) 34%, transparent); }
-  mark.md-highlight-purple { background: color-mix(in srgb, var(--mauve) 34%, transparent); }
+  mark { background: color-mix(in srgb, var(--hl-yellow) 30%, transparent); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
+  mark.md-highlight-red { background: color-mix(in srgb, var(--hl-red) 30%, transparent); }
+  mark.md-highlight-orange { background: color-mix(in srgb, var(--hl-orange) 30%, transparent); }
+  mark.md-highlight-green { background: color-mix(in srgb, var(--hl-green) 30%, transparent); }
+  mark.md-highlight-blue { background: color-mix(in srgb, var(--hl-blue) 30%, transparent); }
+  mark.md-highlight-purple { background: color-mix(in srgb, var(--hl-purple) 30%, transparent); }
+  mark.md-highlight-brown { background: color-mix(in srgb, var(--hl-brown) 30%, transparent); }
+  mark.md-highlight-black { background: color-mix(in srgb, #000 22%, transparent); }
+  mark.md-highlight-white { background: color-mix(in srgb, #fff 22%, transparent); }
+  mark.md-highlight-black, mark.md-highlight-white { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent); }
+  /* The page has no script: a spoiler is shown for as long as it has the focus. */
+  .md-spoiler { background: var(--overlay); border-radius: 4px; padding: 0 3px; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .md-spoiler:not(:focus):not(:focus-within) .md-spoiler-text { opacity: 0; pointer-events: none; }
+  .md-spoiler:focus, .md-spoiler:focus-within { background: var(--surface); cursor: auto; outline: none; }
+  .md-spoiler:focus-visible { outline: 2px solid var(--blue); }
   code {
     background: var(--surface);
     padding: 2px 6px;
@@ -105,22 +147,24 @@ export function generatePublishHTML(markdown: string, title: string): string {
     margin: 12px 0;
   }
   pre code { background: none; padding: 0; font-size: 13px; }
+  pre, code, kbd { direction: ltr; unicode-bidi: isolate; }
+  pre { text-align: left; }
   blockquote {
-    border-left: 3px solid var(--blue);
+    border-inline-start: 3px solid var(--blue);
     padding: 4px 16px;
     margin: 12px 0;
     color: var(--subtext);
     background: var(--surface);
     border-radius: 0 6px 6px 0;
   }
-  ul, ol { padding-left: 24px; margin: 8px 0; }
+  ul, ol { padding-inline-start: 24px; margin: 8px 0; }
   li { margin: 4px 0; }
   li > ul, li > ol { margin: 4px 0 0; }
   li > h1, li > h2, li > h3, li > h4, li > h5, li > h6 { margin: 0; }
-  li input[type="checkbox"] { margin-right: 6px; accent-color: var(--blue); }
+  li input[type="checkbox"] { margin-inline-end: 6px; accent-color: var(--blue); }
   hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
   table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
-  th { text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
+  th { text-align: start; padding: 8px 12px; border-bottom: 2px solid var(--border); color: var(--subtext); font-weight: 600; }
   td { padding: 8px 12px; border-bottom: 1px solid var(--surface); }
   img { max-width: 100%; border-radius: 8px; margin: 8px 0; }
   video { max-width: 100%; border-radius: 8px; margin: 8px 0; }
@@ -133,11 +177,11 @@ export function generatePublishHTML(markdown: string, title: string): string {
     color: var(--muted);
     text-align: center;
   }
-</style>
+${document.documentElement.dataset.twoColor ? TWO_COLOR_STYLES : ""}</style>
 </head>
-<body>
+<body${dir === "rtl" ? ' dir="rtl"' : ""}>
 ${body}
-<div class="footer">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
+<div class="footer" dir="ltr">Published with <a href="https://github.com/thejacedev/Noteriv">Noteriv</a></div>
 </body>
 </html>`;
 }

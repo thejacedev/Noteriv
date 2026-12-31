@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
-import { EditorView, keymap, drawSelection } from "@codemirror/view";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
+import { EditorView, highlightActiveLine, keymap, drawSelection } from "@codemirror/view";
+import { Compartment, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { syntaxHighlighting } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap } from "@codemirror/search";
-import { isAppHotkey } from "@/lib/hotkeys";
 import { replaceDocument } from "@/lib/replace-document";
 import {
   liveMarkdownPlugin,
@@ -22,12 +21,18 @@ import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { highlightSwatch } from "./markdown/highlight-swatch";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { textDirection } from "@/lib/direction-setting";
+import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { checkboxSync } from "@/lib/checkbox-sync";
+import { blockDragging } from "@/lib/block-drag";
+import { selectionToolbar } from "./markdown/selection-toolbar";
 import { setEditorViewForImages } from "./markdown/renderers/images";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { foldedImageData } from "@/lib/image-data-fold";
 import { followCursorLine, type LinePosition } from "@/lib/line-position";
 import { hiddenProperties, startBelowProperties } from "@/lib/hidden-properties";
+import type { ReadingPlaces } from "@/lib/reading-place";
 
 interface EditorProps {
   content: string;
@@ -38,16 +43,19 @@ interface EditorProps {
   notePath?: string;
   /** Told which line the cursor is on, for the outline. */
   position?: LinePosition;
+  /** Where the reader was in each open tab, for an editor that shows one after another. */
+  places?: ReadingPlaces;
   /** Leave the YAML at the top out: its values are shown beside the editor (issue 122). Not to change while it is open. */
   hideProperties?: boolean;
   className?: string;
   focusMode?: boolean;
 }
 
-export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, position, hideProperties = false, className = "", focusMode = false }: EditorProps) {
+export default function Editor({ content, onChange, onViewReady, vaultPath, notePath, position, places, hideProperties = false, className = "", focusMode = false }: EditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
+  const focusLine = useRef(new Compartment());
   const [noteSetting] = useState(() => notePathSetting(notePath));
   const onChangeRef = useRef(onChange);
   const vaultPathRef = useRef(vaultPath);
@@ -78,7 +86,11 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        vimSetting(),
         checkboxSync(),
+        blockDragging(),
+        selectionToolbar(),
+        textDirection(),
         ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         hideProperties ? hiddenProperties() : [],
@@ -94,10 +106,9 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         mathExtension(),
         search({ top: true }),
         imagePaste(imageTarget),
+        foldedImageData(),
         position ? followCursorLine(position) : [],
-        // App shortcuts win over the editor's own bindings for the same keys.
-        // The key press still reaches the app's handler on the window.
-        Prec.highest(EditorView.domEventHandlers({ keydown: (e) => isAppHotkey(e) })),
+        appShortcuts(),
         keymap.of([
           ...searchKeymap,
           ...defaultKeymap,
@@ -111,11 +122,13 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
           }
         }),
         EditorView.lineWrapping,
+        focusLine.current.of(editorRef.current.classList.contains("editor-focus-mode") ? highlightActiveLine() : []),
       ],
     });
 
     viewRef.current = new EditorView({ state: startBelowProperties(opened), parent: editorRef.current });
     setEditorViewForImages(viewRef.current);
+    places?.open(viewRef.current, notePath ?? "");
     onViewReady?.(viewRef.current);
   }, []);
 
@@ -124,26 +137,31 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
     return () => { viewRef.current?.destroy(); };
   }, [createEditor]);
 
-  // Sync external content changes
-  useEffect(() => {
-    if (!viewRef.current) return;
-    const current = viewRef.current.state.doc.toString();
-    if (current !== content) {
-      // The editor is told below which note it shows, so here it still has the last one's path.
-      const anotherNote = viewRef.current.state.facet(notePathFacet) !== (notePath ?? "");
-      replaceDocument(viewRef.current, historyConfig.current, content, anotherNote);
-    }
-  }, [content]);
+  // Before the element is gone from the page: without it there is no telling where it was scrolled to.
+  useLayoutEffect(() => () => {
+    if (viewRef.current) places?.leave(viewRef.current, viewRef.current.state.facet(notePathFacet));
+  }, [places]);
 
-  // The same editor shows whichever note's tab is in front.
+  // The same view shows whichever note's tab is in front. It is told which
+  // one last, so until then it still has the last one's path.
   useEffect(() => {
-    if (viewRef.current) noteSetting.set(viewRef.current, notePath);
-  }, [noteSetting, notePath]);
+    const view = viewRef.current;
+    if (!view) return;
+    const shown = view.state.facet(notePathFacet);
+    const next = notePath ?? "";
+    const anotherNote = shown !== next && !places?.isRenamed(shown, next);
+    if (anotherNote) places?.leave(view, shown);
+    if (view.state.doc.toString() !== content) replaceDocument(view, historyConfig.current, content, anotherNote);
+    noteSetting.set(view, notePath);
+    if (anotherNote) places?.arrive(view, next);
+  }, [content, noteSetting, notePath, places]);
 
-  // Toggle focus mode via CSS class on editor container
+  // Focus mode fades every line but the one with the cursor, so that line has
+  // to be marked.
   useEffect(() => {
     if (!editorRef.current) return;
     editorRef.current.classList.toggle("editor-focus-mode", focusMode);
+    viewRef.current?.dispatch({ effects: focusLine.current.reconfigure(focusMode ? highlightActiveLine() : []) });
   }, [focusMode]);
 
   // A picture dragged in from outside the app is saved in the attachment

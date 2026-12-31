@@ -5,11 +5,11 @@ order: 1
 
 # Editor Overview
 
-Noteriv's editor is built on [CodeMirror 6](https://codemirror.net/), a modern, extensible code editor framework for the web. It provides a fast, accessible editing experience designed specifically for Markdown note-taking, with three distinct view modes, split editing, focus mode, and optional Vim keybindings.
+Noteriv's editor is built on [CodeMirror 6](https://codemirror.net/), a modern, extensible code editor framework for the web. It provides a fast, accessible editing experience designed specifically for Markdown note-taking, with four view modes, split editing, focus mode, and optional Vim keybindings.
 
 ## View Modes
 
-The editor supports three view modes, each suited to different workflows. You can switch between them using the status bar toggle, the command palette, or the right-click context menu.
+The editor supports four view modes, each suited to different workflows. You can switch between them using the status bar toggle, the command palette, or the right-click context menu.
 
 ### Live Mode
 
@@ -25,20 +25,32 @@ Source mode displays the raw Markdown with syntax highlighting and line numbers.
 
 See [Source Mode](./source-mode.md) for details.
 
-### View Mode
+### Preview Mode
 
-View mode renders the entire document as read-only HTML. All Markdown is fully rendered, including headings, lists, tables, code blocks, math, and embedded images. Even though the document is read-only, interactive elements like task list checkboxes and table checkboxes can still be toggled by clicking them, and the underlying file is updated automatically.
+Preview mode renders the entire document as read-only HTML. All Markdown is fully rendered, including headings, lists, tables, code blocks, math, and embedded images. Even though the document is read-only, interactive elements like task list checkboxes and table checkboxes can still be toggled by clicking them, and the underlying file is updated automatically.
 
-See [View Mode](./view-mode.md) for details.
+See [Preview Mode](./view-mode.md) for details.
+
+### Split View
+
+The Split view shows the note's text on the left and the finished note on the right (since 4.10.0). The two scroll together, and the right half follows as you type.
+
+See [Split View](./split-view.md) for details.
+
+### Mindmap View
+
+The Mindmap view draws the note's headings as a map (since 4.11.0). Click a heading to read the text under it in a pop-up.
+
+See [Mindmap View](./mindmap-view.md) for details.
 
 ## Switching Modes
 
 There are several ways to change the active view mode:
 
-- **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and View.
+- **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and Preview.
 - **Command palette**: Open the command palette (`Ctrl+P`) and search for "Toggle Live Mode", "Toggle Source Mode", or "Toggle View Mode".
 - **Context menu**: Right-click inside the editor and select the desired mode from the context menu. You can also set a per-file default mode that persists across restarts.
-- **Keyboard shortcut**: Use `Ctrl+Shift+L` to cycle between modes.
+- **Keyboard shortcut**: Use `Ctrl+E` to cycle between Live, Preview and Source.
 
 ## Split Editor
 
@@ -56,7 +68,7 @@ See [Focus Mode](./focus-mode.md) for details.
 
 ## Vim Mode
 
-If you prefer modal editing, Noteriv includes full Vim keybinding support powered by `@replit/codemirror-vim`. Enable it in Settings and you get Normal, Insert, and Visual modes with the standard Vim command vocabulary.
+If you prefer modal editing, switch on **Vim mode** in Settings > Editor (since 4.8.0). You get Normal, Insert and Visual modes with Vim's motions, operators and commands.
 
 See [Vim Mode](./vim-mode.md) for details.
 
@@ -86,7 +98,7 @@ See [Multiple Cursors](./multiple-cursors.md) for details.
 
 ## Comments
 
-Text between `%%` marks is a comment. It is dimmed in live mode, hidden in view mode, and left out of published pages and PDFs.
+Text between `%%` marks is a comment. It is dimmed in live mode, hidden in preview mode, and left out of published pages and PDFs.
 
 See [Comments](./comments.md) for details.
 
@@ -117,19 +129,18 @@ The editor communicates with the rest of the application through a thin adapter 
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+Shift+L` | Cycle view mode (Live / Source / View) |
+| `Ctrl+E` | Cycle view mode (Live / Preview / Source) |
 | `Ctrl+\` | Open current note in split editor |
 | `Ctrl+Shift+\` | Close split editor |
 | `Ctrl+Shift+D` | Toggle focus mode |
 | `Ctrl+Shift+E` | Toggle Zen mode |
-| `Ctrl+B` | Bold |
 | `Ctrl+I` | Italic |
-| `Ctrl+K` | Insert link |
-| `Ctrl+Shift+K` | Insert code block |
-| `Ctrl+Shift+M` | Insert math block |
-| `Ctrl+P` | Open command palette |
+| `Ctrl+K` | Add a link, or change the one at the cursor |
+| ``Ctrl+` `` | Inline code |
+| `Ctrl+P` | Quick open |
+| `Ctrl+Shift+P` | Open command palette |
 | `Ctrl+S` | Save note |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` | Redo |
 
-These shortcuts apply to the default keymap. When Vim mode is active, many of these are overridden by Vim-style equivalents.
+These shortcuts apply to the default keymap. In [Vim mode](./vim-mode.md), some of them are Vim's while you are not typing.

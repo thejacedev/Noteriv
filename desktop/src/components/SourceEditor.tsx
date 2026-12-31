@@ -1,24 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from "react";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { LanguageDescription, syntaxHighlighting, HighlightStyle } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap } from "@codemirror/search";
-import { isAppHotkey } from "@/lib/hotkeys";
 import { replaceDocument } from "@/lib/replace-document";
 import { tags } from "@lezer/highlight";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { textDirection } from "@/lib/direction-setting";
+import { appShortcuts, vimSetting } from "@/lib/vim-mode";
+import { selectionToolbar } from "./markdown/selection-toolbar";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
+import { foldedImageData } from "@/lib/image-data-fold";
 import { followCursorLine, type LinePosition } from "@/lib/line-position";
+import type { ReadingPlaces } from "@/lib/reading-place";
 
 const sourceHighlight = HighlightStyle.define([
   { tag: tags.heading1, color: "var(--accent)", fontWeight: "bold", fontSize: "1.2em" },
@@ -69,12 +73,16 @@ interface SourceEditorProps {
   notePath?: string;
   /** Told which line the cursor is on, for the outline. */
   position?: LinePosition;
+  /** Where the reader was in each open tab, for an editor that shows one after another. */
+  places?: ReadingPlaces;
+  /** Ties its scrolling to another view of the note. Not to change while it is open. */
+  scrollLink?: Extension;
   /** An HTML file is shown as HTML, without what only a note has (issue 119). Not to change while it is open. */
   language?: "markdown" | "html";
   className?: string;
 }
 
-export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, position, language = "markdown", className = "" }: SourceEditorProps) {
+export default function SourceEditor({ content, onChange, onViewReady, vaultPath, notePath, position, places, scrollLink, language = "markdown", className = "" }: SourceEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const historyConfig = useRef(new Compartment());
@@ -114,8 +122,11 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        vimSetting(),
         isHtml ? [] : [
           checkboxSync(),
+          textDirection(),
+          selectionToolbar(),
           ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         ],
         languageConfig.of(isHtml ? [] : markdown({ base: markdownLanguage, codeLanguages: languages })),
@@ -123,11 +134,10 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         syntaxHighlighting(isHtml ? htmlHighlight : sourceHighlight),
         sourceTheme,
         search({ top: true }),
-        isHtml ? [] : imagePaste(imageTarget),
+        isHtml ? [] : [imagePaste(imageTarget), foldedImageData()],
         position ? followCursorLine(position) : [],
-        // App shortcuts win over the editor's own bindings for the same keys.
-        // The key press still reaches the app's handler on the window.
-        Prec.highest(EditorView.domEventHandlers({ keydown: (e) => isAppHotkey(e) })),
+        scrollLink ?? [],
+        appShortcuts(),
         keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, ...closeBracketsKeymap, indentWithTab]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current(update.state.doc.toString());
@@ -137,6 +147,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
     });
 
     viewRef.current = new EditorView({ state, parent: editorRef.current });
+    places?.open(viewRef.current, notePath ?? "");
     onViewReady?.(viewRef.current);
 
     // The HTML grammar is loaded when it is first needed.
@@ -153,20 +164,24 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
     return () => { viewRef.current?.destroy(); };
   }, [createEditor]);
 
-  useEffect(() => {
-    if (!viewRef.current) return;
-    const current = viewRef.current.state.doc.toString();
-    if (current !== content) {
-      // The editor is told below which note it shows, so here it still has the last one's path.
-      const anotherNote = viewRef.current.state.facet(notePathFacet) !== (notePath ?? "");
-      replaceDocument(viewRef.current, historyConfig.current, content, anotherNote);
-    }
-  }, [content]);
+  // Before the element is gone from the page: without it there is no telling where it was scrolled to.
+  useLayoutEffect(() => () => {
+    if (viewRef.current) places?.leave(viewRef.current, viewRef.current.state.facet(notePathFacet));
+  }, [places]);
 
-  // The same editor shows whichever note's tab is in front.
+  // The same view shows whichever note's tab is in front. It is told which
+  // one last, so until then it still has the last one's path.
   useEffect(() => {
-    if (viewRef.current) noteSetting.set(viewRef.current, notePath);
-  }, [noteSetting, notePath]);
+    const view = viewRef.current;
+    if (!view) return;
+    const shown = view.state.facet(notePathFacet);
+    const next = notePath ?? "";
+    const anotherNote = shown !== next && !places?.isRenamed(shown, next);
+    if (anotherNote) places?.leave(view, shown);
+    if (view.state.doc.toString() !== content) replaceDocument(view, historyConfig.current, content, anotherNote);
+    noteSetting.set(view, notePath);
+    if (anotherNote) places?.arrive(view, next);
+  }, [content, noteSetting, notePath, places]);
 
   // A picture dragged in from outside the app is saved in the attachment
   // folder and linked where it is dropped.

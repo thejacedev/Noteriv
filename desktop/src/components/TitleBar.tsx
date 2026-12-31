@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { tabsInShownOrder } from "@/lib/tab-order";
 import VaultSwitcher from "./VaultSwitcher";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { TAB_DRAG } from "@/lib/drag-kinds";
+import { hoverPreviewsShown, onHoverPreviewsChange, previewKind } from "@/lib/hover-previews";
 import { tabKindOf } from "@/lib/tab-kind";
+import { canHoldFavorite } from "@/lib/bookmarks-in-notes";
+import type { HomePins } from "@/lib/pinned-notes";
 import PanelButton, { PANELS_WITH_BUTTON, type PanelToggle, type PanelWithButton } from "./PanelButton";
 
 interface Tab {
@@ -24,23 +27,28 @@ interface TitleBarProps {
   vaults: Vault[];
   activeVault: Vault | null;
   sidebarCollapsed: boolean;
-  viewMode: "live" | "source" | "view";
+  viewMode: "live" | "source" | "view" | "split" | "mindmap";
   pinnedTabs: Set<string>;
   onTabSelect: (filePath: string) => void;
   onTabClose: (filePath: string) => void;
   onTabReorder: (from: number, to: number) => void;
   onToggleSidebar: () => void;
-  onViewModeChange: (mode: "live" | "source" | "view") => void;
-  // Hidden for non-markdown tabs (canvas/pdf/drawing). Defaults to shown.
+  onViewModeChange: (mode: "live" | "source" | "view" | "split" | "mindmap") => void;
+  // Hidden for non-markdown tabs (canvas/pdf/drawing), and with no tab open. Defaults to shown.
   showViewModes?: boolean;
   /** Off for an HTML file, which is only read or edited as text (issue 119). */
   showLiveMode?: boolean;
+  /** Split and Mindmap: off for an HTML file and for a board (issues 171 and 164). */
+  showNoteModes?: boolean;
   onNewFile: () => void;
   onSave: () => void;
   onOpenSettings: () => void;
   onSwitchVault: (id: string) => void;
   onCreateVault: () => void;
   onDeleteVault: (id: string) => void;
+  onChangeVaultIcon?: (vault: Vault, at: { x: number; y: number }) => void;
+  /** The notes on the home screen, where they are shown (issue 181). */
+  homePins?: HomePins;
   onTogglePin: (filePath: string) => void;
   onCloseOtherTabs?: () => void;
   onCloseAllTabs?: () => void;
@@ -51,7 +59,7 @@ interface TitleBarProps {
   /** Leave the tab bar out (issue 89: hidden while fewer than two tabs are open). */
   hideTabBar?: boolean;
   /** The side panels' buttons, when they are here and not in the ribbon. The view modes are then in the middle (issue 115). */
-  panels?: Record<PanelWithButton, PanelToggle> | null;
+  panels?: Partial<Record<PanelWithButton, PanelToggle>> | null;
 }
 
 export default function TitleBar({
@@ -69,12 +77,15 @@ export default function TitleBar({
   onViewModeChange,
   showViewModes = true,
   showLiveMode = true,
+  showNoteModes = true,
   onNewFile,
   onSave,
   onOpenSettings,
   onSwitchVault,
   onCreateVault,
   onDeleteVault,
+  onChangeVaultIcon,
+  homePins,
   onTogglePin,
   onCloseOtherTabs,
   onCloseAllTabs,
@@ -140,6 +151,7 @@ export default function TitleBar({
   // Pinned first, then unpinned, each in its own order. The tab keys count
   // tabs the same way.
   const sortedTabs = tabsInShownOrder(tabs, pinnedTabs);
+  const previews = useSyncExternalStore(onHoverPreviewsChange, hoverPreviewsShown, () => false);
 
   const handleTabContextMenu = useCallback((e: React.MouseEvent, filePath: string) => {
     e.preventDefault();
@@ -156,6 +168,10 @@ export default function TitleBar({
         label: isPinned ? "Unpin Tab" : "Pin Tab",
         onClick: () => onTogglePin(fp),
       },
+      ...(homePins && canHoldFavorite(fp) ? [{
+        label: homePins.has(fp) ? "Unpin from Home Screen" : "Pin to Home Screen",
+        onClick: () => homePins.toggle(fp),
+      }] : []),
       { label: "", separator: true, onClick: () => {} },
       {
         label: "Close Tab",
@@ -194,7 +210,7 @@ export default function TitleBar({
       },
     ];
     return items;
-  }, [tabContextMenu, pinnedTabs, onTogglePin, onTabClose, onTabSelect, onCloseOtherTabs, onCloseAllTabs, onCloseTabsToRight, onRevealInSidebar, onCopyPath, onSplitRight]);
+  }, [tabContextMenu, pinnedTabs, onTogglePin, onTabClose, onTabSelect, onCloseOtherTabs, onCloseAllTabs, onCloseTabsToRight, onRevealInSidebar, onCopyPath, onSplitRight, homePins]);
 
   const viewModes = showViewModes ? (
     <div className="view-toggle">
@@ -210,8 +226,9 @@ export default function TitleBar({
       <button
         onClick={() => onViewModeChange("view")}
         className={`view-toggle-btn ${viewMode === "view" ? "vt-active" : ""}`}
+        title="Preview: the finished note, to read and not to edit"
       >
-        View
+        Preview
       </button>
       <button
         onClick={() => onViewModeChange("source")}
@@ -219,6 +236,24 @@ export default function TitleBar({
       >
         Source
       </button>
+      {showNoteModes && (
+        <button
+          onClick={() => onViewModeChange("split")}
+          className={`view-toggle-btn ${viewMode === "split" ? "vt-active" : ""}`}
+          title="Split: the note's text on the left, and the finished note on the right"
+        >
+          Split
+        </button>
+      )}
+      {showNoteModes && (
+        <button
+          onClick={() => onViewModeChange("mindmap")}
+          className={`view-toggle-btn ${viewMode === "mindmap" ? "vt-active" : ""}`}
+          title="Mindmap: the note's headings as a map. A click on one shows the text under it"
+        >
+          Mindmap
+        </button>
+      )}
     </div>
   ) : null;
 
@@ -254,6 +289,7 @@ export default function TitleBar({
               onCreateNew={onCreateVault}
               onDelete={onDeleteVault}
               onManageGit={() => {}}
+              onChangeIcon={onChangeVaultIcon}
             />
           </div>
 
@@ -278,9 +314,10 @@ export default function TitleBar({
 
           {panels && (
             <>
-              {PANELS_WITH_BUTTON.map((panel) => (
-                <PanelButton key={panel} panel={panel} place="titlebar" {...panels[panel]} />
-              ))}
+              {PANELS_WITH_BUTTON.map((panel) => {
+                const toggle = panels[panel];
+                return toggle && <PanelButton key={panel} panel={panel} place="titlebar" {...toggle} />;
+              })}
               <div className="titlebar-divider" />
             </>
           )}
@@ -336,7 +373,9 @@ export default function TitleBar({
               onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
               onMouseUp={(e) => { if (e.button === 1) onTabClose(tab.filePath); }}
               onContextMenu={(e) => handleTabContextMenu(e, tab.filePath)}
-              title={tab.filePath}
+              title={previews && previewKind(tab.filePath) ? undefined : tab.filePath}
+              data-preview={previews && previewKind(tab.filePath) ? tab.filePath : undefined}
+              data-preview-side="below"
               className={`tab${isActive ? " tab-active" : ""}${isDragging ? " tab-dragging" : ""}${isDragOver ? " tab-dragover" : ""}${isPinned ? " tab-pinned" : ""}`}
             >
               {isPinned && (

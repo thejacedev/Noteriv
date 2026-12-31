@@ -28,4 +28,4 @@ Live mode shows raw Markdown on every line that has a cursor and renders the res
 
 ## Where It Does Not Apply
 
-View mode is read-only and has no cursor, so there is nothing to add.
+Preview mode is read-only and has no cursor, so there is nothing to add.

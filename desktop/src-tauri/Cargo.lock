@@ -2807,7 +2807,7 @@ checksum = "72ef4a56884ca558e5ddb05a1d1e7e1bfd9a68d9ed024c21704cc98872dae1bb"
 
 [[package]]
 name = "noteriv"
-version = "4.6.0"
+version = "4.12.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2819,6 +2819,7 @@ dependencies = [
  "encoding_rs",
  "env_logger",
  "flate2",
+ "futures-util",
  "gtk",
  "hex",
  "html5ever 0.29.1",

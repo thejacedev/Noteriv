@@ -11,6 +11,10 @@ const files = new Map();
 const folders = new Set();
 /** Folders a test has made unreadable. */
 const unreadable = new Set();
+/** Whether the phone has no room left for anything new. */
+let full = false;
+/** Whether the phone lists its folders as empty and finds no file in them. */
+let blind = false;
 /** Things a test wants done while a file's fingerprint is being taken: { fileUri, run }. */
 const digestHooks = [];
 
@@ -31,6 +35,8 @@ export function reset() {
   files.clear();
   folders.clear();
   unreadable.clear();
+  full = false;
+  blind = false;
   digestHooks.length = 0;
   clock.reset();
 }
@@ -49,9 +55,14 @@ export async function readFile(filePath) {
   return file ? file.bytes.toString('utf8') : null;
 }
 
+/** Why Android cannot write a file, or null. A name takes at most 255 bytes there, as on Linux. */
+const refusal = (uri) => (Buffer.byteLength(decoded(uri).split('/').pop(), 'utf8') > 255 ? 'File name too long' : full ? 'No space left on device' : null);
+
 export function writeFile(filePath, content) {
-  put(stored(filePath), content);
-  return true;
+  const failure = refusal(filePath);
+  // Android makes the file, or empties it, before it writes: with no room left it stays, empty.
+  if (failure !== 'File name too long') put(stored(filePath), failure ? '' : content);
+  return failure === null;
 }
 
 export function deleteFile(filePath) {
@@ -59,8 +70,35 @@ export function deleteFile(filePath) {
   return true;
 }
 
+/** Every file and folder at a URI or in it, each with the URI it has once that one is `to`. */
+function moving(from, to) {
+  const [old, now] = [decoded(from).replace(/\/+$/, ''), to.replace(/\/+$/, '')];
+  const depth = old.split('/').length;
+  return [files, folders].flatMap((all) => [...all.keys()].filter((uri) => `${decoded(uri)}/`.startsWith(`${old}/`))
+    .map((uri) => [all, uri, [now, ...uri.split('/').slice(depth)].join('/')]));
+}
+
+function move(from, to) {
+  const items = moving(from, to);
+  for (const [all, uri, moved] of items) {
+    const file = files.get(uri);
+    all.delete(uri);
+    if (all === files) files.set(moved, file);
+    else folders.add(moved);
+  }
+  return items.length > 0;
+}
+
+/** Android and iOS both refuse a name that is taken. */
+export function rename(path, newName) {
+  const to = `${path.replace(/\/+$/, '').replace(/[^/]*$/, '')}${encodeURIComponent(newName)}`;
+  if (newName.includes('/') || files.has(stored(to)) || dirExists(to) || refusal(to) === 'File name too long') return false;
+  return move(path, to);
+}
+
 export async function listAllMarkdownFiles(dir) {
   const found = [];
+  if (blind) return found;
   for (const uri of files.keys()) {
     if (!uri.startsWith(dir)) continue;
     const segments = uri.slice(dir.length).split('/').map(decodeURIComponent);
@@ -94,6 +132,7 @@ export function readFileEntry(path) {
 }
 
 export function readDir(dir, includeDates = false) {
+  if (blind) return [];
   return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
     const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };
     const file = files.get(item.uri);
@@ -143,15 +182,17 @@ export async function readBytes(fileUri) {
 }
 
 export function writeBytes(fileUri, bytes) {
-  put(fileUri, bytes);
+  if (!writeFile(fileUri, bytes)) throw new Error(refusal(fileUri));
 }
 
 /** A move keeps the time the file was written, as a rename on a phone does. */
 export function replaceFile(fromUri, toUri) {
   const file = files.get(fromUri);
   if (!file) throw new Error('no such file');
+  // A name can be too long all the same; room is not needed.
+  if (refusal(toUri) === 'File name too long') throw new Error('File name too long');
   files.delete(fromUri);
-  files.set(toUri, file);
+  files.set(stored(toUri), file);
 }
 
 export async function fileDigest(fileUri) {
@@ -165,7 +206,7 @@ export async function fileDigest(fileUri) {
 }
 
 export function fileExists(path) {
-  return files.has(stored(path)) || dirExists(path);
+  return !blind && (files.has(stored(path)) || dirExists(path));
 }
 
 export function syncRecordUri(vaultId) {
@@ -173,12 +214,21 @@ export function syncRecordUri(vaultId) {
 }
 
 export function trashFile(filePath, vaultPath) {
-  const file = files.get(filePath);
-  if (!file) return false;
-  const name = filePath.split('/').pop();
-  files.delete(filePath);
-  files.set(`${asFolder(vaultPath)}.trash/${clock.tick()}_${name}`, file);
-  return true;
+  const name = `${clock.tick()}_${filePath.replace(/\/+$/, '').split('/').pop()}`;
+  return move(filePath, `${asFolder(vaultPath)}.trash/${name}`) ? decoded(name) : null;
+}
+
+/** To the vault's own folder, wherever it was before, under a name that is free. */
+export function restoreFromTrash(trashedPath, vaultPath) {
+  const name = trashedPath.replace(/\/+$/, '').split('/').pop().replace(/^\d+_/, '');
+  const [, stem, extension = ''] = name.match(/^(.+?)(\.[^.]+)?$/);
+  let free = name;
+  for (let number = 2; fileExists(`${asFolder(vaultPath)}${free}`); number++) free = `${stem}%20${number}${extension}`;
+  return move(trashedPath, `${asFolder(vaultPath)}${free}`);
+}
+
+export function listTrash(vaultPath) {
+  return listDir(`${asFolder(vaultPath)}.trash`).map((item) => ({ name: item.name.replace(/^\d+_/, ''), path: item.uri, isDirectory: item.isDirectory }));
 }
 
 // ── For tests only ──
@@ -213,6 +263,16 @@ export function touch(fileUri) {
 /** Run something once while this file's fingerprint is being taken. */
 export function duringDigest(fileUri, run) {
   digestHooks.push({ fileUri, run });
+}
+
+/** Leave the phone with no room for anything new, or give it some again. */
+export function fillPhone(isFull = true) {
+  full = isFull;
+}
+
+/** Have every folder list as empty and every file look missing, as when Android fails to read them without saying so. */
+export function goBlind(isBlind = true) {
+  blind = isBlind;
 }
 
 /** Make a folder fail to list, as one whose permissions changed would. */

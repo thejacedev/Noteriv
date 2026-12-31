@@ -9,7 +9,7 @@
 
 import { fromVaultRelative, toVaultRelative } from "./vault-paths";
 
-export type LayoutViewMode = "live" | "source" | "view";
+export type LayoutViewMode = "live" | "source" | "view" | "split" | "mindmap";
 
 /** A layout as the app holds it: full paths. */
 export interface Layout {
@@ -37,7 +37,7 @@ export interface LayoutStore {
 
 export const EMPTY_LAYOUTS: LayoutStore = { layouts: {}, active: null };
 
-const VIEW_MODES: LayoutViewMode[] = ["live", "source", "view"];
+const VIEW_MODES: LayoutViewMode[] = ["live", "source", "view", "split", "mindmap"];
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v !== "") : [];
@@ -182,6 +182,9 @@ export const PANEL_NAMES = [
   "lint",
   "note properties",
   "calendar",
+  "ai chat",
+  "version history",
+  "trash",
 ] as const;
 
 export type PanelName = (typeof PANEL_NAMES)[number];

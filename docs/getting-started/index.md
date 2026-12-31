@@ -13,7 +13,7 @@ Most note-taking applications lock you into a proprietary cloud, a proprietary f
 
 - **Plain markdown files.** Your notes are standard `.md` files stored in regular folders on your filesystem. Open them in any text editor, move them between machines with a USB drive, or process them with command-line tools. There is no database, no proprietary format, and no vendor lock-in.
 
-- **Local-first storage.** Notes live on your device by default. You own your data completely. If you want cloud sync, you can connect a GitHub repository, set up folder sync with Dropbox or Google Drive, or use a WebDAV server. But none of that is required.
+- **Local-first storage.** Notes live on your device by default. You own your data completely. If you want cloud sync, you can connect a GitHub repository, set up folder sync with Dropbox or Google Drive, or use a WebDAV server or S3 storage. But none of that is required.
 
 - **Cross-platform with feature parity.** The desktop app (Tauri 2 + Next.js) and the mobile app (Expo + React Native) share the same feature set with platform-appropriate adaptations. Write a note on your laptop, review it on your phone.
 
@@ -48,11 +48,11 @@ The editor supports three viewing modes that you can switch between at any time:
 
 - **Live mode** -- See rendered output as you type. Headings, links, images, code blocks, and math all render inline while you edit.
 - **Source mode** -- Raw markdown with syntax highlighting. Useful when you need precise control over formatting.
-- **View mode** -- A clean, read-only rendered view for reading and reviewing.
+- **Preview mode** -- A clean, read-only rendered view for reading and reviewing.
 
 ### Sync
 
-Noteriv supports multiple sync methods. GitHub sync uses git under the hood (native git binary on desktop, GitHub REST API on mobile). Folder sync mirrors your vault to a cloud storage folder like Dropbox or Google Drive. WebDAV sync connects to Nextcloud, ownCloud, or any compatible server. All sync is optional.
+Noteriv supports multiple sync methods. GitHub sync uses git under the hood (native git binary on desktop, GitHub REST API on mobile). Folder sync mirrors your vault to a cloud storage folder like Dropbox or Google Drive. WebDAV sync connects to Nextcloud, ownCloud, or any compatible server. S3 sync connects to a bucket in S3-compatible storage (desktop, since 4.11.0). All sync is optional.
 
 ## What to read next
 
@@ -75,10 +75,10 @@ Here is a quick look at what Noteriv offers. Each of these is covered in more de
 | Organization | Multiple vaults, nested folders, bookmarks, quick open, vault search, daily notes, random note |
 | Content | Templates, frontmatter editor, note composer (merge/split), file recovery, slide presentations, PDF and .zip export, table of contents, dataview queries |
 | Media | Images, audio, video, attachment manager, canvas/whiteboard, PDF annotation, drawing editor |
-| Sync | GitHub, folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV |
+| Sync | GitHub, folder sync (Dropbox/Drive/OneDrive/iCloud), WebDAV, S3 storage |
 | Collaboration | Real-time co-editing (Yjs + WebRTC), publish as HTML, web clipper browser extension |
 | AI | MCP server with 33 tools for connecting AI assistants to your vault |
-| Customization | 16 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
+| Customization | 18 built-in themes, community themes, plugins, CSS snippets, 8 accent colors, configurable fonts |
 
 ## Tech stack
 

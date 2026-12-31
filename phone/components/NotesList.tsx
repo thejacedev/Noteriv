@@ -14,11 +14,10 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/context/ThemeContext';
 import { FileEntry, FileSortMode } from '@/types';
 import { FILE_SORT_OPTIONS } from '@/lib/file-sort';
-import { rename, deleteFile, deleteDir, trashFile } from '@/lib/file-system';
-import { createdDates } from '@/lib/created-dates';
 import { displayPath } from '@/lib/display-path';
 
 interface NotesListProps {
@@ -26,7 +25,6 @@ interface NotesListProps {
   sortMode: FileSortMode;
   onSortChange: (mode: FileSortMode) => void;
   currentDir: string;
-  vaultPath: string;
   onFilePress: (file: FileEntry) => void;
   onFolderPress: (folder: FileEntry) => void;
   onNavigateUp: () => void;
@@ -41,7 +39,6 @@ export default function NotesList({
   sortMode,
   onSortChange,
   currentDir,
-  vaultPath,
   onFilePress,
   onFolderPress,
   onNavigateUp,
@@ -50,6 +47,7 @@ export default function NotesList({
   syncStatus,
 }: NotesListProps) {
   const { colors } = useTheme();
+  const { trashEntry, renameEntry } = useApp();
   const [renameTarget, setRenameTarget] = useState<FileEntry | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -86,17 +84,17 @@ export default function NotesList({
           onPress: () => {
             Alert.alert(
               `Move to Trash?`,
-              `"${entry.name}" will be moved to .trash and can be restored.`,
+              entry.isDirectory
+                ? `"${entry.name}" and everything in it will be moved to the trash and can be restored.`
+                : `"${entry.name}" will be moved to the trash and can be restored.`,
               [
                 { text: 'Cancel', style: 'cancel' },
                 {
                   text: 'Move to Trash',
                   style: 'destructive',
-                  onPress: () => {
-                    if (entry.isDirectory) {
-                      deleteDir(entry.path);
-                    } else {
-                      trashFile(entry.path, vaultPath);
+                  onPress: async () => {
+                    if (!(await trashEntry(entry.path))) {
+                      Alert.alert('Not deleted', `"${entry.name}" could not be moved to the trash.`);
                     }
                     onRefresh();
                   },
@@ -108,20 +106,14 @@ export default function NotesList({
         { text: 'Cancel', style: 'cancel' },
       ]
     );
-  }, [onRefresh]);
+  }, [onRefresh, trashEntry]);
 
-  const handleRename = useCallback(() => {
+  const handleRename = useCallback(async () => {
     if (!renameTarget || !renameValue.trim()) return;
-    const newName = renameValue.trim();
-    if (rename(renameTarget.path, newName)) {
-      // The created dates go with the note, or with the notes in the folder.
-      const dates = createdDates(vaultPath);
-      dates?.renamed(renameTarget.path, newName);
-      dates?.save();
-    }
     setRenameTarget(null);
+    await renameEntry(renameTarget.path, renameValue.trim());
     onRefresh();
-  }, [renameTarget, renameValue, onRefresh, vaultPath]);
+  }, [renameTarget, renameValue, onRefresh, renameEntry]);
 
   const renderItem = useCallback(
     ({ item }: { item: FileEntry }) => {

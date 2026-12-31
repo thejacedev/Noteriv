@@ -1,4 +1,4 @@
-export type SyncProviderType = "none" | "folder" | "webdav" | "selfhost";
+export type SyncProviderType = "none" | "folder" | "webdav" | "s3" | "selfhost";
 
 export interface FolderSyncConfig {
   targetPath: string;
@@ -12,6 +12,17 @@ export interface WebDAVSyncConfig {
   remotePath: string;
   /** Set to encrypt file contents before they are uploaded. Names stay readable. */
   encryptionPassword?: string;
+}
+
+/** S3-compatible storage. Its secret access key is in the system's password store and never here. */
+export interface S3SyncConfig {
+  endpoint: string;
+  bucket: string;
+  /** Empty: the one the endpoint names. */
+  region: string;
+  accessKeyId: string;
+  /** The folder in the bucket. Empty: the whole bucket. */
+  prefix: string;
 }
 
 /** What sync carries, as the settings screen keeps it. */
@@ -49,6 +60,7 @@ export function providerConfig(settings: {
   extraSyncProvider: string;
   folderSync: FolderSyncConfig;
   webdavSync: WebDAVSyncConfig;
+  s3Sync: S3SyncConfig;
   syncFilter: SyncFilterSettings;
 }, vaultId?: string): Record<string, unknown> | null {
   // Only the identifier crosses the bridge for a linked vault. The native
@@ -59,12 +71,14 @@ export function providerConfig(settings: {
   if (settings.extraSyncProvider === "webdav") {
     return { ...settings.webdavSync, encryptionPassword: settings.webdavSync.encryptionPassword || null, filter };
   }
+  // The backend finds the secret key by the vault.
+  if (settings.extraSyncProvider === "s3") return vaultId ? { ...settings.s3Sync, vaultId, filter } : null;
   return null;
 }
 
 /**
  * Whether the vault syncs on the timer and on save: it does when it has
- * anywhere to sync to. A vault can sync through a folder or WebDAV without
+ * anywhere to sync to. A vault can sync through a folder, WebDAV or S3 without
  * ever having a Git remote.
  */
 export function autoSyncApplies(gitRemote: string | null | undefined, extraProvider: SyncProviderType): boolean {
@@ -81,6 +95,14 @@ export const DEFAULT_WEBDAV_CONFIG: WebDAVSyncConfig = {
   username: "",
   password: "",
   remotePath: "/Noteriv",
+};
+
+export const DEFAULT_S3_CONFIG: S3SyncConfig = {
+  endpoint: "",
+  bucket: "",
+  region: "",
+  accessKeyId: "",
+  prefix: "Noteriv",
 };
 
 export interface SyncProviderInfo {
@@ -105,6 +127,11 @@ export const SYNC_PROVIDERS: SyncProviderInfo[] = [
     type: "webdav",
     name: "WebDAV",
     description: "Nextcloud, ownCloud, or any WebDAV server",
+  },
+  {
+    type: "s3",
+    name: "S3 storage",
+    description: "Amazon S3, Cloudflare R2, Backblaze B2, MinIO, or any other storage that works like Amazon S3",
   },
 ];
 

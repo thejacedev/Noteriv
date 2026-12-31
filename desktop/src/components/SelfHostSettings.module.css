@@ -59,3 +59,6 @@
 .link:hover { text-decoration: underline; }
 .primary:hover { filter: brightness(1.08); }
 .section button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* two-color.css cannot name the classes of this file. */
+:global(html[data-two-color]) .section button:disabled { opacity: 1; outline: 1px dashed var(--text-primary); outline-offset: -1px; }
+:global(html[data-two-color]) .primary:hover { filter: none; }

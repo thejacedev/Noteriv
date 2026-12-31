@@ -31,11 +31,11 @@ Things to know:
 
 Up to 3.4.0 the menu had none of these items.
 
-### In View Mode
+### In Preview Mode {#in-view-mode}
 
-View mode is for reading, so of the items above its menu has only **Copy** and **Select All** (since 4.5.0; up to 4.4.0 it had neither). `Ctrl+C` and `Ctrl+A` do the same.
+Preview mode is for reading, so of the items above its menu has only **Copy** and **Select All** (since 4.5.0; up to 4.4.0 it had neither). `Ctrl+C` and `Ctrl+A` do the same.
 
-Copy gives the Markdown here too, not the formatted text you see. What View mode draws as one piece, such as bold text, a link or a table row, is selected and copied whole. In a code block you can pick out single words, and they are copied as shown. Select All takes the whole note, so what View mode hides is copied with it: the properties at the top and any [comments](./comments.md).
+Copy gives the Markdown here too, not the formatted text you see. What Preview mode draws as one piece, such as bold text, a link or a table row, is selected and copied whole. In a code block you can pick out single words, and they are copied as shown. Select All takes the whole note, so what View mode hides is copied with it: the properties at the top and any [comments](./comments.md).
 
 ## Default Mode
 
@@ -43,12 +43,14 @@ Copy gives the Markdown here too, not the formatted text you see. What View mode
 |---|---|
 | **Default Mode: Live** | This note always opens in Live mode |
 | **Default Mode: Source** | This note always opens in Source mode |
-| **Default Mode: View** | This note always opens in View mode |
+| **Default Mode: Preview** | This note always opens in Preview mode |
+| **Default Mode: Split** | This note always opens in the [Split view](./split-view.md) (since 4.10.0) |
+| **Default Mode: Mindmap** | This note always opens as a [map of its headings](./mindmap-view.md) (since 4.11.0) |
 | **Clear Default Mode** | This note opens in whatever mode is in use, like any other |
 
 The mode a note has as its default is marked with a check. Picking one also switches the note to that mode now. You can still switch modes after the note opens; the default only says how it opens.
 
-Use it for notes you mostly read (View), or for templates whose Markdown you want to see as written (Source). The defaults are kept per vault, in the vault's `.noteriv/workspace.json`, and last across restarts.
+Use it for notes you mostly read (Preview), or for templates whose Markdown you want to see as written (Source). The defaults are kept per vault, in the vault's `.noteriv/workspace.json`, and last across restarts.
 
 ## Open in Split
 

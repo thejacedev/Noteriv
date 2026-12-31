@@ -9,6 +9,8 @@ Noteriv includes an MCP (Model Context Protocol) server that gives AI assistants
 
 The MCP server is published on npm as [`noteriv-mcp`](https://www.npmjs.com/package/noteriv-mcp) and can be run with a single command. It auto-discovers your vaults from the Noteriv desktop app's configuration, so there is no manual setup required in most cases.
 
+To chat with a model inside Noteriv instead, without giving it access to your vault, see [AI Chat](../features/ai-chat.md).
+
 ## What is MCP?
 
 The Model Context Protocol is an open standard created by Anthropic for connecting AI assistants to external data sources and tools. Instead of copying and pasting notes into a chat window, MCP lets an AI assistant read your notes, search your vault, create new notes, and manage your knowledge base programmatically.
@@ -40,7 +42,7 @@ The server reads the Noteriv desktop app's configuration file to discover your v
 - **Windows**: `%APPDATA%/Noteriv/config.json`
 - **Linux**: `~/.config/Noteriv/config.json` (or the older `~/.config/noteriv/config.json`)
 
-It also reads the app's settings (`settings.json` in the same folder), without changing them, for the daily notes folder and template, where new notes go, unique notes, excluded files, "Fill in created and modified" and "Keep note bookmarks in the notes". See [Your Settings](./tools.md#your-settings).
+It also reads the app's settings (`settings.json` in the same folder), without changing them, for the daily notes folder and template, where new notes go, unique notes, excluded files, "Fill in created and updated" and "Keep note bookmarks in the notes". See [Your Settings](./tools.md#your-settings).
 
 The configuration file contains a list of vault paths and an active vault ID. The server uses the active vault by default, and you can switch vaults at runtime using the `switch_vault` or `set_vault_path` tools.
 

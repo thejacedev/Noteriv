@@ -3,6 +3,8 @@
  */
 
 import { markdownToHTML, mediaForPrint, wikiLinksForExport } from "./markdown-to-html";
+import { withoutProperties } from "./properties";
+import { noteDirection } from "./text-direction";
 
 /**
  * Print stylesheet for PDF export.
@@ -99,8 +101,18 @@ const PRINT_STYLES = `
     line-height: 1.5;
   }
 
+  /* Code runs left to right in every note. */
+  pre, code, kbd {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  pre {
+    text-align: left;
+  }
+
   blockquote {
-    border-left: 3px solid #9ca3af;
+    border-inline-start: 3px solid #9ca3af;
     padding: 0.4em 1em;
     margin: 1em 0;
     color: #4b5563;
@@ -109,7 +121,7 @@ const PRINT_STYLES = `
   }
 
   ul, ol {
-    padding-left: 1.5em;
+    padding-inline-start: 1.5em;
     margin: 0.6em 0;
   }
 
@@ -141,7 +153,7 @@ const PRINT_STYLES = `
   th, td {
     border: 1px solid #d1d5db;
     padding: 0.4em 0.6em;
-    text-align: left;
+    text-align: start;
   }
 
   th {
@@ -155,7 +167,7 @@ const PRINT_STYLES = `
   }
 
   input[type="checkbox"] {
-    margin-right: 0.4em;
+    margin-inline-end: 0.4em;
   }
 
   del {
@@ -163,19 +175,33 @@ const PRINT_STYLES = `
     color: #9ca3af;
   }
 
+  /* Paper cannot be clicked: a spoiler is printed as text, on gray. */
+  .md-spoiler {
+    background: #e5e7eb;
+    padding: 0.05em 0.15em;
+    border-radius: 2px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* The highlight colors of the app on white paper. */
   mark {
-    background: #fde68a;
+    background: #f6e6b3;
     color: inherit;
     padding: 0.05em 0.15em;
     border-radius: 2px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  mark.md-highlight-red { background: #fecaca; }
-  mark.md-highlight-orange { background: #fed7aa; }
-  mark.md-highlight-green { background: #bbf7d0; }
-  mark.md-highlight-blue { background: #bfdbfe; }
-  mark.md-highlight-purple { background: #e9d5ff; }
+  mark.md-highlight-red { background: #f8c1c8; }
+  mark.md-highlight-orange { background: #f9d6b3; }
+  mark.md-highlight-green { background: #b5eaca; }
+  mark.md-highlight-blue { background: #b5d3f5; }
+  mark.md-highlight-purple { background: #d7cbfa; }
+  mark.md-highlight-brown { background: #e5d4c9; }
+  mark.md-highlight-black { background: #c4c7cc; }
+  /* White on white paper: the outline is what shows. */
+  mark.md-highlight-white { background: #ffffff; border: 0.5pt solid #9ca3af; }
 
   .pdf-title {
     font-size: 28pt;
@@ -199,7 +225,7 @@ export async function exportToPDF(
   content: string,
   title: string
 ): Promise<void> {
-  const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(content)));
+  const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(withoutProperties(content))));
 
   const displayTitle = title.replace(/\.(md|markdown)$/i, "");
 
@@ -211,7 +237,7 @@ export async function exportToPDF(
   <title>${escapeHtml(displayTitle)}</title>
   <style>${PRINT_STYLES}</style>
 </head>
-<body>
+<body${noteDirection(content) === "rtl" ? ' dir="rtl"' : ""}>
   <div class="pdf-title">${escapeHtml(displayTitle)}</div>
   ${htmlContent}
 </body>

@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 pub mod appimage_emoji;
+mod ai;
 mod auth;
 mod app_requests;
 mod cli;
@@ -15,6 +16,8 @@ mod commands_vault;
 mod commands_web;
 mod commands_window;
 mod commands_workspace;
+#[cfg(target_os = "linux")]
+mod desktop_actions;
 mod export_zip;
 mod importers;
 mod links;
@@ -28,11 +31,15 @@ mod store;
 mod sync_crypto;
 mod sync_folder;
 mod sync_guard;
+mod sync_s3;
 mod sync_webdav;
 mod system_theme;
+mod tray;
 mod updater_cmds;
 mod vault_index;
+mod vault_name;
 mod watcher;
+mod window_state;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -127,6 +134,7 @@ pub fn run() {
             clipboard::clipboard_take_paste,
             clipboard::clipboard_take_menu_paste,
             commands_window::window_open_popout,
+            tray::tray_show,
             app_requests::app_take_requests,
             // workspace
             commands_workspace::workspace_load,
@@ -156,10 +164,12 @@ pub fn run() {
             commands_fs::fs_rename,
             commands_fs::fs_rename_update_links,
             commands_fs::fs_vault_index,
+            commands_fs::fs_html_heads,
             commands_fs::fs_search_vault,
             commands_fs::fs_import_notes,
             commands_fs::fs_export_zip,
             commands_fs::fs_list_vault_files,
+            commands_fs::fs_list_vault_folders,
             commands_fs::fs_trash_system,
             commands_fs::fs_create_dir,
             commands_fs::fs_copy_file,
@@ -176,6 +186,9 @@ pub fn run() {
             commands_vault::vault_get_all,
             commands_vault::vault_get_active,
             commands_vault::vault_home_folder,
+            commands_vault::vault_saved_name,
+            commands_vault::vault_keep_name,
+            commands_vault::vault_menu_entry,
             commands_vault::vault_create,
             commands_vault::vault_update,
             commands_vault::vault_delete,
@@ -207,6 +220,9 @@ pub fn run() {
             // sync providers
             commands_sync::sync_run,
             commands_sync::sync_test,
+            sync_s3::s3_key_state,
+            sync_s3::s3_save_key,
+            sync_s3::s3_forget_key,
             selfhost::selfhost_info,
             selfhost::selfhost_generate,
             selfhost::selfhost_link,
@@ -219,6 +235,14 @@ pub fn run() {
             commands_misc::clipper_set_enabled,
             // web reader
             commands_web::web_fetch_page,
+            commands_web::web_fetch_image,
+            // AI chat
+            ai::ai_key_state,
+            ai::ai_save_key,
+            ai::ai_forget_key,
+            ai::ai_models,
+            ai::ai_chat,
+            ai::ai_stop,
             // updater (thin wrappers around plugin)
             updater_cmds::updater_check,
             updater_cmds::updater_download,
@@ -236,6 +260,9 @@ pub fn run() {
 
             // A picture pasted where the page is handed none: see `clipboard`.
             if let Some(main) = app.get_webview_window("main") {
+                // On Linux before the menu is made: see `window_state::open`.
+                #[cfg(target_os = "linux")]
+                window_state::open(&main);
                 clipboard::watch_paste_keys(&main);
                 clipboard::watch_menu_clicks(&main);
             }
@@ -246,10 +273,26 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
+                // A note or a folder opened in Finder comes the same way, as
+                // its file:// address (issues 130 and 131).
+                let read = |url: &str| {
+                    if cli::is_file_address(url) {
+                        cli::open_address(url)
+                    } else {
+                        cli::Invocation::Link(cli::parse_url(url))
+                    }
+                };
+                // What the app was started with can arrive before anything
+                // listens for it. The plugin keeps it.
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls {
+                        app_requests::deliver(app.handle(), read(url.as_str()), false);
+                    }
+                }
                 let handle = app.handle().clone();
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
-                        app_requests::deliver(&handle, cli::Invocation::Link(cli::parse_url(url.as_str())), true);
+                        app_requests::deliver(&handle, read(url.as_str()), true);
                     }
                 });
             }
@@ -275,9 +318,17 @@ pub fn run() {
 
             // Build menu (keyboard accelerators -> emit menu:* events)
             menu::install(&main_win)?;
+            // On Windows after the menu bar is there: see `window_state::open`.
+            #[cfg(not(target_os = "linux"))]
+            window_state::open(&main_win);
+
+            // The list of vaults in the app's menu entry may be from before.
+            #[cfg(target_os = "linux")]
+            desktop_actions::vaults_changed();
 
             // Start watching the active vault (if any) for external file changes.
             if let Some(vault) = store::get_active_vault() {
+                vault_name::remember(std::path::Path::new(&vault.path), &vault.name);
                 let app_handle = app.handle().clone();
                 let state: tauri::State<AppState> = app_handle.state();
                 let lock_result = state.watcher.lock();
@@ -355,11 +406,16 @@ pub fn run() {
                 }
             }
             // Only the main window owns the watcher and the clipper: closing
-            // a pop-out must leave them running.
+            // a pop-out must leave them running. Its size and place are the
+            // ones that are kept.
             if window.label() != "main" {
                 return;
             }
+            if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) = event {
+                window_state::changed(window);
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window_state::save(window);
                 let app_handle = window.app_handle();
                 commands_window::close_popouts(app_handle);
                 let state: tauri::State<AppState> = app_handle.state();
@@ -373,8 +429,15 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // A click on the Dock brings back a window hidden from the tray.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                app_requests::bring_forward(_app);
+            }
+        });
 }
 
 /// Helper used across modules to emit events to the main window.

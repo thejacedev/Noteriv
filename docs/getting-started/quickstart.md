@@ -27,6 +27,8 @@ Give your vault a name. This is a display name used inside Noteriv -- it does no
 
 Type a name and press Enter or click Continue.
 
+If you chose **Open folder**, you pick the folder first (step 3) and name it afterwards, with the folder's own name filled in. A folder that was a vault before still has its name, so you are not asked for one (since 4.10.0).
+
 ### Step 3: Pick a location
 
 Choose where your vault folder will live on your filesystem.
@@ -95,7 +97,7 @@ Press `Ctrl+S` to save. Your note is now a `.md` file in your vault folder.
 
 ## Switching between view modes
 
-The editor supports three modes. You can switch between them using the view mode buttons in the title bar or by pressing `Ctrl+E`:
+The editor supports four modes. You can switch between them using the view mode buttons in the title bar, and between the first three by pressing `Ctrl+E`:
 
 ### Live mode
 
@@ -105,9 +107,17 @@ This is the default. As you type markdown, it renders inline. Headings appear as
 
 Shows raw markdown text with syntax highlighting. Markdown syntax characters (like `**`, `#`, and `[[`) are visible and editable directly. This is useful when you need precise control over formatting, or when editing complex structures like tables or frontmatter.
 
-### View mode
+### Preview mode
 
 A clean, read-only rendered view. No editing cursor, no markdown syntax -- just the fully rendered content. Use this mode when you want to read or review a note without accidentally changing it.
+
+### Split view
+
+The note's text on the left and the finished note on the right, side by side (since 4.10.0). See [Split View](../editor/split-view.md).
+
+### Mindmap view
+
+The note's headings as a map (since 4.11.0). Click one to read the text under it. See [Mindmap View](../editor/mindmap-view.md).
 
 You can also set a default view mode per file by right-clicking in the editor and selecting your preferred mode. This preference persists across sessions.
 
@@ -149,6 +159,7 @@ You can also set up alternative sync methods here:
 
 - **Folder sync** -- Mirror your vault to a folder managed by Dropbox, Google Drive, OneDrive, or iCloud. Choose push, pull, or bidirectional sync.
 - **WebDAV sync** -- Connect to a Nextcloud, ownCloud, or any WebDAV-compatible server. Enter the URL, credentials, and remote path.
+- **S3 sync** -- Use a bucket in Amazon S3, Cloudflare R2, Backblaze B2 or a server of your own (since 4.11.0). See [S3 Sync](../sync/s3-sync.md).
 
 ## What to explore next
 

@@ -82,13 +82,13 @@ describe("a list line as drawn", () => {
   it("hangs the line by its indent and its marker, so a wrapped line starts under the text", () => {
     expect(only(draw("- a"), "line")[0]).toMatchObject({
       className: "md-list-item",
-      style: "padding-left:calc(6px + var(--editor-font-size, 15px) * 0 + 1.1em);text-indent:calc(0px - var(--editor-font-size, 15px) * 0 - 1.1em)",
+      style: "padding-inline-start:calc(6px + var(--editor-font-size, 15px) * 0 + 1.1em);text-indent:calc(0px - var(--editor-font-size, 15px) * 0 - 1.1em)",
     });
     expect(only(draw("\t- [ ] a"), "line")[0].style).toBe(
-      "padding-left:calc(6px + var(--editor-font-size, 15px) * 2.2 + max(1.6em, 23px));text-indent:calc(0px - var(--editor-font-size, 15px) * 2.2 - max(1.6em, 23px))"
+      "padding-inline-start:calc(6px + var(--editor-font-size, 15px) * 2.2 + max(1.6em, 23px));text-indent:calc(0px - var(--editor-font-size, 15px) * 2.2 - max(1.6em, 23px))"
     );
     expect(only(draw("  12. a"), "line")[0].style).toBe(
-      "padding-left:calc(6px + var(--editor-font-size, 15px) * 1.1 + (2ch + 0.8em));text-indent:calc(0px - var(--editor-font-size, 15px) * 1.1 - (2ch + 0.8em))"
+      "padding-inline-start:calc(6px + var(--editor-font-size, 15px) * 1.1 + (2ch + 0.8em));text-indent:calc(0px - var(--editor-font-size, 15px) * 1.1 - (2ch + 0.8em))"
     );
   });
 

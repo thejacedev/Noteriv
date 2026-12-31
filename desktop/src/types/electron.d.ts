@@ -15,6 +15,8 @@ interface Vault {
   gitBranch: string;
   autoSync: boolean;
   lastOpened: number;
+  /** The emoji beside its name (issue 184). Not checked: `noteIcon` says whether it is one. */
+  icon?: string | null;
 }
 
 interface AppConfig {
@@ -37,6 +39,8 @@ interface GitLogEntry {
   author: string;
   date: string;
   message: string;
+  /** Of a file's log only: Git's name for the file as it was in the commit. */
+  blob?: string;
 }
 
 interface GitHubUser {
@@ -63,9 +67,9 @@ interface WorkspaceState {
   expandedFolders: string[]; // folder paths that are expanded
   sidebarCollapsed: boolean;
   sidebarWidth?: number;
-  viewMode: "live" | "source" | "view";
+  viewMode: "live" | "source" | "view" | "split" | "mindmap";
   fileOrder?: Record<string, string[]>; // dir path -> ordered file/folder names
-  fileViewModes?: Record<string, "live" | "source" | "view">; // per-file default view modes
+  fileViewModes?: Record<string, "live" | "source" | "view" | "split" | "mindmap">; // per-file default view modes
   pinnedTabs?: string[]; // file paths of pinned tabs
   panels?: string[]; // the side panels that are open, by the names layouts use; absent up to 3.4.0
   bookmarksPane?: "open" | "closed"; // the bookmarks pane, once opened or closed by hand
@@ -81,6 +85,27 @@ interface SelfHostInfo {
 interface SelfHostRevision {
   revision: number;
   created: number;
+}
+
+/** Where a key is kept: "session" is in memory only. */
+type StoredKeyState = "saved" | "session" | "none" | "locked";
+type AiKeyState = StoredKeyState;
+
+interface AiQuestion {
+  id: string;
+  provider: string;
+  /** Cloudflare's account ID. The others take none. */
+  account: string;
+  model: string;
+  messages: { role: "system" | "user" | "assistant"; content: string }[];
+}
+
+interface AiAnswer {
+  text: string;
+  stopped: boolean;
+  cutOff: boolean;
+  /** What went wrong after a part of the answer had come. */
+  error: string | null;
 }
 
 interface ElectronAPI {
@@ -162,6 +187,8 @@ interface ElectronAPI {
   trashSystem: (path: string) => Promise<void>;
   /** Every file in the vault, as paths inside it with "/" between folders. */
   listVaultFiles: (dir: string) => Promise<string[]>;
+  /** Every folder in the vault, also the empty ones, as paths inside it with `/` between folders. */
+  listVaultFolders: (dir: string) => Promise<string[]>;
   /** Search the vault. The query language is described in `src-tauri/src/search.rs`. */
   searchVault: (
     dir: string,
@@ -172,9 +199,12 @@ interface ElectronAPI {
   importNotes: (args: import("@/lib/importers").ImportRequest) => Promise<import("@/lib/importers").ImportOutcome>;
   /** Every note's frontmatter, tags, links and file details, in listing order. */
   vaultIndex: (dir: string) => Promise<import("@/lib/vault-index").RawNoteMeta[]>;
+  /** The start of every HTML file in the vault, up to the end of its head. */
+  htmlHeads?: (dir: string) => Promise<{ filePath: string; head: string }[]>;
   createFile: (filePath: string) => Promise<boolean>;
   deleteFile: (filePath: string) => Promise<boolean>;
   deleteDir: (dirPath: string) => Promise<boolean>;
+  /** False, with nothing changed, when something else has the new name already. */
   rename: (oldPath: string, newPath: string) => Promise<boolean>;
   createDir: (dirPath: string) => Promise<boolean>;
   copyFile: (src: string, dest: string) => Promise<boolean>;
@@ -213,6 +243,14 @@ interface ElectronAPI {
   }) => Promise<Vault>;
   /** The user's home folder, or null when the system does not say. */
   homeFolder: () => Promise<string | null>;
+  /** The name a folder had as a vault, kept in the folder. Null when it has none. */
+  vaultSavedName: (folder: string) => Promise<string | null>;
+  /** Whether the app's menu entry can list the vaults (issue 174). Null where no app has such an entry: outside Linux, and in a Flatpak. */
+  vaultMenuEntry: () => Promise<boolean | null>;
+  /** Shows the icon in the system tray, or takes it away. Fails with the reason when there can be none. */
+  showTrayIcon: (shown: boolean) => Promise<void>;
+  /** Keeps a new vault's name in its folder, once the vault is set up. */
+  keepVaultName: (id: string) => Promise<void>;
   updateVault: (id: string, updates: Partial<Vault>) => Promise<Vault | null>;
   /** Rejects when the vault's saved SelfHost key can't be removed; `force` removes the vault anyway. */
   deleteVault: (id: string, force?: boolean) => Promise<boolean>;
@@ -245,7 +283,7 @@ interface ElectronAPI {
   gitLog: (dir: string, count?: number) => Promise<GitLogEntry[]>;
   gitClone: (url: string, dir: string, vaultId?: string) => Promise<boolean>;
   gitFileLog: (dir: string, filePath: string) => Promise<GitLogEntry[]>;
-  gitShowFile: (dir: string, filePath: string, hash: string) => Promise<string | null>;
+  gitShowFile: (dir: string, filePath: string, hash: string, blob?: string) => Promise<string | null>;
 
   // Settings
   loadSettings: () => Promise<Record<string, any>>;
@@ -259,6 +297,16 @@ interface ElectronAPI {
 
   // Shell
   openExternal: (url: string) => Promise<void>;
+  // The AI chat (issue 132). A key can be saved and forgotten, never read.
+  // `account` is Cloudflare's account ID or the address of a server of the
+  // user's own ("" for the others): a key is kept for that server alone.
+  aiKeyState?: (provider: string, account: string) => Promise<AiKeyState>;
+  aiSaveKey?: (provider: string, account: string, key: string) => Promise<AiKeyState>;
+  aiForgetKey?: (provider: string, account: string) => Promise<void>;
+  aiModels?: (provider: string, account: string) => Promise<{ id: string; name: string | null }[]>;
+  /** Asks a question. `onText` gets the answer's pieces as they come; what is returned has all of it. */
+  aiChat?: (question: AiQuestion, onText: (text: string) => void) => Promise<AiAnswer>;
+  aiStop?: (id: string) => Promise<void>;
   openPath: (filePath: string) => Promise<string>;
   /** Show a file or folder in the system's file manager, selected in its folder. */
   revealPath: (path: string) => Promise<void>;
@@ -299,6 +347,8 @@ interface ElectronAPI {
   // Web reader
   /** Fetch a web page's HTML for the reader. A failure is a result with `ok` false, not a rejection. */
   webFetchPage: (url: string) => Promise<import("@/lib/web-reader").WebPage>;
+  /** A picture on the web, to store in a note. A failure is an answer too, with a sentence in `error`. */
+  webFetchImage: (url: string) => Promise<{ ok: boolean; error: string | null; mime: string; base64: string }>;
 
   // Updater
   /** `canInstall` is false for a copy that cannot replace itself (a .deb, an .rpm, a build from source). */
@@ -336,6 +386,10 @@ interface ElectronAPI {
     error: string | null;
   }>;
   syncProviderTest: (providerType: string, config: Record<string, any>, vaultPath?: string) => Promise<{ ok: boolean; error?: string }>;
+  /** The secret access key of a vault's S3 storage. It can be saved and forgotten, never read. */
+  s3KeyState?: (vaultId: string) => Promise<StoredKeyState>;
+  s3SaveKey?: (vaultId: string, key: string) => Promise<StoredKeyState>;
+  s3ForgetKey?: (vaultId: string) => Promise<void>;
 
   // Search / file listing
   searchInFiles: (dir: string, query: string) => Promise<{

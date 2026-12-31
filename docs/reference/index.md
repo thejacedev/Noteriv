@@ -92,15 +92,11 @@ These are the most commonly needed shortcuts when working with the syntax docume
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+B` | Bold (`**text**`) |
 | `Ctrl+I` | Italic (`*text*`) |
-| `Ctrl+K` | Insert link (`[text](url)`) |
-| `Ctrl+Shift+K` | Insert code block |
-| `Ctrl+Shift+M` | Insert math block |
-| `Ctrl+Shift+X` | Strikethrough (`~~text~~`) |
-| `Ctrl+Shift+]` | Increase heading level |
-| `Ctrl+Shift+[` | Decrease heading level |
-| `Ctrl+Enter` | Toggle task checkbox |
+| ``Ctrl+` `` | Inline code |
+| `Ctrl+K` | Add a link (`[text](url)`), or change the one at the cursor |
+
+Bold, strikethrough, highlight, code block, quote, task list and table are commands without a key: run them from the toolbar or the command palette (`Ctrl+Shift+P`), or give them a key in Settings > Shortcuts.
 
 ## Related Documentation
 

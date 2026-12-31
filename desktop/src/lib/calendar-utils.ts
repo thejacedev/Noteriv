@@ -47,13 +47,16 @@ function isSameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-/** Generate a month grid (includes trailing/leading days to fill weeks) */
-export function generateMonthGrid(year: number, month: number, weekStartMonday: boolean = false): Date[] {
+/**
+ * Generate a month grid (includes trailing/leading days to fill weeks).
+ * `weekStart` is the day its rows start on, 0 for Sunday to 6 for Saturday.
+ */
+export function generateMonthGrid(year: number, month: number, weekStart: number = 0): Date[] {
   const firstDay = new Date(year, month, 1);
   const lastDay = new Date(year, month + 1, 0);
 
-  let startDow = firstDay.getDay(); // 0=Sun
-  if (weekStartMonday) startDow = (startDow + 6) % 7;
+  // How far into its week the month's first day is.
+  const startDow = (firstDay.getDay() - weekStart + 7) % 7;
 
   const days: Date[] = [];
 
@@ -114,10 +117,10 @@ export function buildCalendarMonth(
   dailyNotes: Map<string, string>, // dateStr -> filePath
   tasksByDate: Map<string, number>, // dateStr -> count
   notesByDate: Map<string, number>, // dateStr -> count
-  weekStartMonday: boolean = false
+  weekStart: number = 0
 ): CalendarMonth {
   const today = new Date();
-  const grid = generateMonthGrid(year, month, weekStartMonday);
+  const grid = generateMonthGrid(year, month, weekStart);
 
   const days: CalendarDay[] = grid.map((date) => {
     const dateStr = formatDate(date);
@@ -136,11 +139,10 @@ export function buildCalendarMonth(
   return { year, month, days };
 }
 
-/** Get weekday headers */
-export function getWeekdayHeaders(weekStartMonday: boolean = false): string[] {
+/** Get weekday headers, from the day weeks start on (0 for Sunday to 6 for Saturday). */
+export function getWeekdayHeaders(weekStart: number = 0): string[] {
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  if (weekStartMonday) return [...days.slice(1), days[0]];
-  return days;
+  return [...days.slice(weekStart), ...days.slice(0, weekStart)];
 }
 
 /** What one note puts on the calendar. */

@@ -7,6 +7,7 @@
  * Nothing here touches the page, so all of it runs in the tests.
  */
 
+import { nameKey } from "./name-key";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import { fileNameOf } from "./file-path";
 import { encodePath } from "./link-resolve";
@@ -32,6 +33,12 @@ const EXTENSION_FOR_TYPE: Record<string, string> = {
   "image/svg+xml": "svg",
   "image/bmp": "bmp",
 };
+
+/** The media type of a picture with this name. */
+export function imageTypeOf(name: string): string {
+  const extension = extensionOf(name).replace("jpeg", "jpg");
+  return Object.keys(EXTENSION_FOR_TYPE).find((type) => EXTENSION_FOR_TYPE[type] === extension) ?? "image/png";
+}
 
 /** The extension of a file name in lower case, without the dot. "" when there is none. */
 export function extensionOf(name: string): string {
@@ -116,17 +123,17 @@ export function safeImageName(name: string): string {
 
 /**
  * `name`, or `name-1`, `name-2`... when a file of that name is there
- * already. `taken` holds the names in lower case: on Windows and macOS
+ * already. `taken` holds each name's `nameKey`: on Windows and macOS
  * `Photo.png` and `photo.png` are one file.
  */
 export function freeName(taken: ReadonlySet<string>, name: string): string {
-  if (!taken.has(name.toLowerCase())) return name;
+  if (!taken.has(nameKey(name))) return name;
   const extension = extensionOf(name);
   const base = extension ? name.slice(0, name.length - extension.length - 1) : name;
   const tail = extension ? name.slice(name.length - extension.length - 1) : "";
   for (let n = 1; ; n++) {
     const candidate = `${base}-${n}${tail}`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
+    if (!taken.has(nameKey(candidate))) return candidate;
   }
 }
 
@@ -263,17 +270,17 @@ export async function saveImages(
     if (!taken) {
       await files.createDir(directory);
       const entries = await files.readDir(directory).catch(() => []);
-      taken = new Set(entries.map((entry) => entry.name.toLowerCase()));
+      taken = new Set(entries.map((entry) => nameKey(entry.name)));
     }
 
     const wanted = safeImageName("path" in image ? fileNameOf(image.path) : image.name);
     let name = freeName(taken, wanted);
-    while (beingWritten.has(`${directory}/${name}`.toLowerCase())) {
-      taken.add(name.toLowerCase());
+    while (beingWritten.has(nameKey(`${directory}/${name}`))) {
+      taken.add(nameKey(name));
       name = freeName(taken, wanted);
     }
     const target = `${directory}/${name}`;
-    const claim = target.toLowerCase();
+    const claim = nameKey(target);
     beingWritten.add(claim);
     let saved = false;
     try {
@@ -286,7 +293,7 @@ export async function saveImages(
       beingWritten.delete(claim);
     }
     if (!saved) continue;
-    taken.add(name.toLowerCase());
+    taken.add(nameKey(name));
     links.push(`![](${folder}/${name})`);
   }
 
@@ -296,7 +303,8 @@ export async function saveImages(
 /**
  * The change that writes image links into a note.
  *
- * They go in at `at`, or over the selection when no place is given. With
+ * They go in at `at`, over the text up to `to` when that is given, or over
+ * the selection when no place is given. With
  * `ownLine`, links that end their line are followed by a new line with the
  * cursor on it: the editor shows the line under the cursor as markdown, so
  * this is what makes the picture appear at once.
@@ -304,13 +312,13 @@ export async function saveImages(
 export function imageInsertion(
   state: EditorState,
   links: string[],
-  options: { at?: number; ownLine: boolean }
+  options: { at?: number; to?: number; ownLine: boolean }
 ): TransactionSpec | null {
   if (links.length === 0) return null;
   const length = state.doc.length;
   const selection = state.selection.main;
   const from = options.at === undefined ? selection.from : Math.max(0, Math.min(options.at, length));
-  const to = options.at === undefined ? selection.to : from;
+  const to = options.at === undefined ? selection.to : Math.max(from, Math.min(options.to ?? from, length));
 
   const line = state.doc.lineAt(to);
   const endsLine = state.doc.sliceString(to, line.to).trim() === "";

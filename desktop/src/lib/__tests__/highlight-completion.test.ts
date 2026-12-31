@@ -14,11 +14,11 @@ function suggest(doc: string) {
 }
 
 describe("highlightColorCompletions", () => {
-  it("offers the six colors after a == that opens a highlight, each putting in its emoji", () => {
+  it("offers the colors after a == that opens a highlight, each putting in its emoji", () => {
     const result = suggest("Read this ==");
     expect(result?.from).toBe("Read this ==".length);
-    expect(result?.options.map((o) => o.label)).toEqual(["Red", "Orange", "Yellow", "Green", "Blue", "Purple"]);
-    expect(result?.options.map((o) => o.apply)).toEqual(["🔴", "🟠", "🟡", "🟢", "🔵", "🟣"]);
+    expect(result?.options.map((o) => o.label)).toEqual(["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Brown", "Black", "White"]);
+    expect(result?.options.map((o) => o.apply)).toEqual(["🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "🟤", "⚫", "⚪"]);
     expect(result?.options[0].type).toBe("hl-red");
   });
 

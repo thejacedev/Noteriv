@@ -9,12 +9,20 @@ import { renderTocHTML } from "@/lib/toc-utils";
 import { stripComments } from "./comments";
 import { parseListLine, type ListLine } from "./list-line";
 import { playerKind } from "./media-files";
+import { withImageDataAside } from "./embedded-images";
 import { highlightsToHtml } from "./highlight-colors";
+import { extraMarksToHtml } from "./extra-marks";
+import { linkPattern, shownLinkText } from "./link-text";
+import { opensTable, splitCells } from "./table-row";
 
 /**
  * Convert a markdown string to HTML.
  */
 export function markdownToHTML(source: string): string {
+  return withImageDataAside(source, toHTML);
+}
+
+function toHTML(source: string): string {
   // Comments are for the writer: they do not reach a published page or a PDF.
   const md = stripComments(source);
   const lines = md.split("\n");
@@ -85,7 +93,7 @@ export function markdownToHTML(source: string): string {
     }
 
     // Table
-    if (line.includes("|") && i + 1 < lines.length && lines[i + 1].match(/^\|?\s*[-:]+[-|:\s]*$/)) {
+    if (opensTable(line, lines[i + 1])) {
       const tableHtml = parseTable(lines, i);
       if (tableHtml) {
         html.push(tableHtml.html);
@@ -163,8 +171,8 @@ function inlineFormat(text: string): string {
 
   // Links: [text](url)
   result = result.replace(
-    /\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+?)\)/g,
-    '<a href="$2">$1</a>'
+    linkPattern(),
+    (_all, shown: string, url: string) => `<a href="${url}">${shownLinkText(shown)}</a>`
   );
 
   // Bold + italic: ***text*** or ___text___
@@ -185,8 +193,11 @@ function inlineFormat(text: string): string {
   // Highlights: ==text==, ==🔴text== in a color
   result = highlightsToHtml(result);
 
-  // Autolink bare URLs and emails. Runs after [text](url)/images so the
-  // lookbehind can skip URLs already inside an href="" or anchor text (">…").
+  // Underline and spoilers, ++text++ and ||text||, when they are turned on
+  result = extraMarksToHtml(result);
+
+  // Autolink bare URLs and emails. Runs after [text](url)/images, whose tags
+  // and text it skips.
   result = autolink(result);
 
   // Line breaks
@@ -222,20 +233,32 @@ function trimUrlEnd(url: string): string {
 }
 
 /**
- * Wrap bare http(s) URLs and email addresses in anchor tags. URLs/emails that
- * are already inside a tag (href attribute or anchor text) are skipped via the
- * lookbehinds.
+ * Wrap bare http(s) URLs and email addresses in anchor tags, also where one
+ * is all there is in a highlight or in bold text. What is in a tag, in a
+ * link already or in code is left alone.
  */
-function autolink(text: string): string {
-  let out = text.replace(/(?<!["'>])\bhttps?:\/\/[^\s<>"'`]+/g, (m) => {
+function autolink(html: string): string {
+  let shut = 0;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part, i) => {
+      if (i % 2 === 0) return shut === 0 ? linkAddresses(part) : part;
+      if (/^<(?:a|code)[\s>]/i.test(part)) shut++;
+      else if (/^<\/(?:a|code)>/i.test(part)) shut--;
+      return part;
+    })
+    .join("");
+}
+
+function linkAddresses(text: string): string {
+  const out = text.replace(/(?<!["'])\bhttps?:\/\/[^\s<>"'`]+/g, (m) => {
     const url = trimUrlEnd(m);
     return `<a href="${url}">${url}</a>${m.slice(url.length)}`;
   });
-  out = out.replace(
+  return out.replace(
     /(?<![\w.@:/="'>])[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
     (m) => `<a href="mailto:${m}">${m}</a>`
   );
-  return out;
 }
 
 /**
@@ -394,11 +417,7 @@ function parseTable(
  * Parse a single table row into cell contents.
  */
 function parseTableRow(line: string): string[] {
-  return line
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
+  return splitCells(line.replace(/^\|/, "").replace(/(?<!\\)\|$/, ""));
 }
 
 /**

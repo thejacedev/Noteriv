@@ -8,7 +8,7 @@
 export type WriteMode = "create" | "append" | "prepend" | "overwrite";
 
 export interface AppRequest {
-  action: "focus" | "open" | "new" | "daily" | "unique" | "search" | "error";
+  action: "focus" | "open" | "folder" | "new" | "daily" | "unique" | "search" | "error";
   /** It came from a link, which anything can make: the user is asked before it writes. */
   fromLink: boolean;
   /** Carrying it out creates or changes a note. */
@@ -19,6 +19,8 @@ export interface AppRequest {
   filePath?: string | null;
   line?: number | null;
   heading?: string | null;
+  /** folder: the folder to open as a vault. It is not one yet. */
+  folder?: string;
   /** new: the note, as a path inside the vault ending in .md. Absent for an untitled note. */
   name?: string | null;
   content?: string | null;
@@ -42,6 +44,24 @@ export function addText(existing: string, text: string, where: "append" | "prepe
   const rest = existing.slice(head.length);
   const piece = text.endsWith("\n") || rest === "" ? text : `${text}\n`;
   return head + (head && !head.endsWith("\n") ? "\n" : "") + piece + rest;
+}
+
+/**
+ * A title as a file name, without its ending. What a file name may not hold
+ * on any system is left out, and so are the dots at its start, which would
+ * hide it, and at its end, which Windows drops. A name may be 255 bytes on
+ * Linux, and a letter up to four of them.
+ */
+export function fileNameFromTitle(title: string, fallback: string): string {
+  const clean = title.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f]/g, " ").replace(/\s+/g, " ").replace(/^[ .]+/, "");
+  let name = "";
+  let bytes = 0;
+  for (const letter of Array.from(clean).slice(0, 100)) {
+    bytes += new TextEncoder().encode(letter).length;
+    if (bytes > 200) break;
+    name += letter;
+  }
+  return name.replace(/[ .]+$/, "") || fallback;
 }
 
 /** A name that is not taken: "Plan.md", then "Plan 2.md", "Plan 3.md". */

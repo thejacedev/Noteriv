@@ -20,7 +20,7 @@ export interface BlockContext {
  */
 export interface BlockRenderer {
   name: string;
-  process(ctx: BlockContext): boolean;
+  process(ctx: BlockContext, inline?: InlineContext): boolean;
   /**
    * Optional: extract the inline-processable content after this
    * block's prefix (e.g. the text after `> ` in a blockquote).
@@ -45,6 +45,13 @@ export interface InlineReplacement {
    * one that played would stop at the next key.
    */
   media?: "player" | "inside";
+  /**
+   * For a piece that wraps text, such as a highlight, bold text or a link's
+   * text: where that text is, in the same positions, and how its HTML is
+   * wrapped. The text gets the inline formatting a line gets, so a link in a
+   * highlight is a link (issue 135), and `html` is not used.
+   */
+  inner?: { from: number; to: number; wrap: (html: string) => string; isLink?: boolean };
 }
 
 /** What an inline renderer is told about where the text is. */
@@ -54,6 +61,20 @@ export interface InlineContext {
    * link can be a path from the folder of the note it is written in.
    */
   notePath: string;
+  /** The text is a link's own text: an address or a tag in it is no link of its own. */
+  insideLink?: boolean;
+  /**
+   * The text is drawn away from its place in the note, or in a link, or where a
+   * changed size cannot be written: its pictures get no handles to resize them by.
+   */
+  fixedPictures?: boolean;
+  /**
+   * HTML tags written in the text work, as they do inside a highlight or a
+   * table's cell: what is in one, such as an address, is part of the tag.
+   */
+  tagsWork?: boolean;
+  /** Renderers for this text only, beside the registered ones. */
+  also?: readonly InlineRenderer[];
 }
 
 /**

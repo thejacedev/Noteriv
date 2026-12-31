@@ -33,7 +33,7 @@ export interface VaultSetupPlan {
 /** The calls this step makes, so that a test can stand in for the app. */
 export type VaultSetupApi = Pick<
   ElectronAPI,
-  "createVault" | "deleteVault" | "authSaveToken" | "authRemoveToken" | "gitClone" | "gitInit" | "gitSetRemote" | "gitSync"
+  "createVault" | "deleteVault" | "keepVaultName" | "authSaveToken" | "authRemoveToken" | "gitClone" | "gitInit" | "gitSetRemote" | "gitSync"
 >;
 
 /** The name of a new vault's folder: letters, digits, `-`, `_`, spaces as `-`. */
@@ -49,6 +49,20 @@ export function vaultFolderName(name: string): string {
 export function newVaultFolder(chosenFolder: string, homeFolder: string | null, name: string): string | null {
   const base = chosenFolder || (homeFolder ? childPath(homeFolder, "Noteriv") : null);
   return base ? childPath(base, vaultFolderName(name)) : null;
+}
+
+/**
+ * Leaves the vault's name in its folder, so that opening the folder again
+ * does not ask for it. After a clone, not before: git clones only into an
+ * empty folder. A folder that cannot be written to is still a vault.
+ */
+async function keepName(api: VaultSetupApi, vault: Vault): Promise<void> {
+  await api.keepVaultName(vault.id).catch(() => {});
+}
+
+/** The name a folder is given when it becomes a vault and has none of its own. */
+export function nameFromFolder(folder: string): string {
+  return folder.split(/[\\/]/).filter(Boolean).pop() || "Vault";
 }
 
 /** Makes the vault the plan describes and returns it. */
@@ -73,11 +87,13 @@ export async function setUpVault(api: VaultSetupApi, plan: VaultSetupPlan): Prom
       await api.deleteVault(vault.id).catch(() => false);
       throw err;
     }
+    await keepName(api, vault);
     return vault;
   }
 
   const gitRemote = plan.enableGit ? plan.gitRemote : undefined;
   const vault = await api.createVault({ name: plan.name, vaultPath: folder, gitRemote, autoSync: plan.enableGit ? plan.autoSync : false });
+  await keepName(api, vault);
   if (plan.enableGit && token) await api.authSaveToken(vault.id, token);
   if (plan.enableGit) {
     await api.gitInit(vault.path);

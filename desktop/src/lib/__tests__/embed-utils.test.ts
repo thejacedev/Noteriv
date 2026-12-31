@@ -107,6 +107,11 @@ describe("extractEmbedSection", () => {
     expect(section.endsWith("Another paragraph.")).toBe(true);
   });
 
+  it("takes a heading as a web link names it", () => {
+    const text = "# Note\n\n## Far away\n\nHere.\n\n## Next";
+    expect(extractEmbedSection(text, { type: "heading", text: "far-away" })).toBe("## Far away\n\nHere.");
+  });
+
   it("shows a heading with its subsections, up to the next heading of that level", () => {
     expect(extractEmbedSection(note, { type: "heading", text: "Goals" })).toBe(
       ["## Goals", "", "- Ship it", "- Keep it simple", "", "### Stretch", "", "Maybe later."].join("\n")

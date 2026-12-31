@@ -63,4 +63,4 @@ Nothing is loaded from the internet. A web address inside a model is ignored.
 - A model is not shown inside a note. `![[Model.glb]]` is a link that opens it.
 - The mobile app does not open 3D files.
 
-Folder sync and WebDAV sync leave 3D files on the device: see [What Syncs](../sync/what-syncs.md#what-never-syncs).
+Folder, WebDAV and S3 sync leave 3D files on the device: see [What Syncs](../sync/what-syncs.md#what-never-syncs).

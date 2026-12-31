@@ -5,7 +5,7 @@ import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import Editor from "@/components/Editor";
 import { isBoardContent } from "@/lib/board-utils";
-import { takesDateProperties, withModifiedProperty } from "@/lib/date-properties";
+import { dateStampOf, takesDateProperties, withModifiedProperty, type ModifiedProperty } from "@/lib/date-properties";
 import { propertiesAdded } from "@/lib/editor-extensions";
 import { hasProperties } from "@/lib/frontmatter-block";
 import { changeBetween } from "@/lib/replace-document";
@@ -17,9 +17,26 @@ import { setVaultPrefs } from "@/lib/vault-prefs";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { guardMiddleClickPaste } from "@/lib/middle-click-paste";
+import { parseDestination, percentDecode } from "@/lib/link-resolve";
+import { noteContaining } from "@/lib/note-path";
+import { setVimCommands } from "@/lib/vim-store";
+import { findAnchorLine, splitWikiTarget } from "@/lib/wiki-link-utils";
+import VimMode from "@/components/VimMode";
 import "@/styles/popout.css";
 
 const NOTE = /\.(md|markdown)$/i;
+
+/**
+ * The "#Heading" or "#^block" of a link that stays in its note, or null for
+ * any other link. `wikiTarget` is what a wiki link says, and `markdownDest`
+ * the destination of a markdown link as it is written.
+ */
+function placeInNote(wikiTarget: string | null | undefined, markdownDest: string | null | undefined): string | null {
+  if (wikiTarget) return wikiTarget.startsWith("#") ? wikiTarget : null;
+  if (!markdownDest) return null;
+  const { path, fragment } = parseDestination(markdownDest);
+  return !path && fragment ? percentDecode(fragment) ?? fragment : null;
+}
 
 /**
  * One note in a window of its own. It is a small editor rather than the
@@ -30,6 +47,8 @@ const NOTE = /\.(md|markdown)$/i;
 export default function PopoutNote({ initialPath }: { initialPath: string }) {
   const [path, setPath] = useState(initialPath);
   const [vaultPath, setVaultPath] = useState<string | null>(null);
+  // "Hide properties in notes" is set to always (issue 137): no folded YAML here either.
+  const [hideProperties, setHideProperties] = useState(false);
   // The note as read and as typed, with the path it belongs to: text read
   // for one note is never shown, or saved, as another's.
   const [doc, setDoc] = useState<{ path: string; content: string; saved: string } | null>(null);
@@ -52,22 +71,24 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     [path]
   );
 
-  // "Fill in created and modified" (issue 69): a save here sets the note's
-  // modified property, as a save in the main window does.
-  const datePropertiesRef = useRef(false);
+  // "Fill in created and updated" (issue 69): a save here sets the date the
+  // note was last changed, as a save in the main window does. Null while off.
+  const dateStampRef = useRef<ModifiedProperty | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   /** What a save writes for the typed text. */
   const stampFor = useCallback(
     (typed: string, when: Date) =>
-      datePropertiesRef.current && takesDateProperties(path) && !isBoardContent(typed) ? withModifiedProperty(typed, when) : typed,
+      dateStampRef.current && takesDateProperties(path) && !isBoardContent(typed)
+        ? withModifiedProperty(typed, when, dateStampRef.current)
+        : typed,
     [path]
   );
   /** After a save that set the property: the same line in the editor, left out of undo. */
   const showStamp = useCallback((when: Date) => {
     const view = viewRef.current;
-    if (!view || !view.dom.isConnected) return;
+    if (!view || !view.dom.isConnected || !dateStampRef.current) return;
     const current = view.state.doc.toString();
-    const change = changeBetween(current, withModifiedProperty(current, when));
+    const change = changeBetween(current, withModifiedProperty(current, when, dateStampRef.current));
     if (change) {
       view.dispatch({
         changes: change,
@@ -89,7 +110,8 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       const settings = withVaultTheme(mergeSettings(stored), vaultThemeFrom(stored, vault?.id));
       if (cancelled) return;
       applySettings(settings);
-      datePropertiesRef.current = settings.dateProperties;
+      dateStampRef.current = dateStampOf(settings);
+      setHideProperties(settings.hideProperties === "always");
       setVaultPrefs({ excludedFiles: settings.excludedFiles, attachmentFolder: settings.attachmentFolder });
       setVaultPath(vault?.path ?? null);
       if (settings.followSystemTheme) {
@@ -266,19 +288,25 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     }
   }, [path, stampFor, showStamp]);
 
-  // A click on a link to another note shows that note here.
-  const followLink = useCallback(
-    async (event: React.MouseEvent) => {
-      const link = (event.target as HTMLElement).closest<HTMLElement>(".md-wikilink[data-target]");
-      const target = link?.getAttribute("data-target");
-      if (!target || !vaultPath || !window.electronAPI) return;
+  // A web link opens in the browser: left to itself, a click would take this
+  // window there. The press is kept from the editor, as below.
+  const webLink = (event: React.MouseEvent) => {
+    const href = (event.target as HTMLElement).closest("a.md-link")?.getAttribute("href");
+    return href && /^(https?:|mailto:)/i.test(href) ? href : null;
+  };
+  const openWebLink = useCallback((event: React.MouseEvent) => {
+    const href = webLink(event);
+    if (!href) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void window.electronAPI?.openExternal(href);
+  }, []);
+
+  /** Shows the note a wiki link leads to here. */
+  const showNote = useCallback(
+    async (target: string) => {
       const wanted = target.split("#")[0].replace(NOTE, "").replace(/\\/g, "/").toLowerCase();
-      if (!wanted) return;
-      // On the press, and kept from the editor: it would move the cursor
-      // onto the link's line, which shows the line as written and takes the
-      // link away before a click could reach it.
-      event.preventDefault();
-      event.stopPropagation();
+      if (!wanted || !vaultPath || !window.electronAPI) return;
       const files = await window.electronAPI.listAllFiles(vaultPath);
       const strip = (text: string) => text.replace(NOTE, "").replace(/\\/g, "/").toLowerCase();
       const found = files.find((f) => strip(f.fileName) === wanted || strip(f.relativePath) === wanted);
@@ -299,9 +327,71 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
     [vaultPath, path, stampFor]
   );
 
+  /** Goes to the heading or block of this note that a link names: "#Heading", "#^block". */
+  const showPlace = useCallback((fragment: string) => {
+    const view = viewRef.current;
+    const { anchor } = splitWikiTarget(fragment);
+    const line = view && anchor ? findAnchorLine(view.state.doc.toString(), anchor) : null;
+    if (!view || line === null) return;
+    const pos = view.state.doc.line(line).from;
+    // EditorView is imported as a type only here; reach the static through the instance.
+    const View = view.constructor as typeof EditorView;
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: View.scrollIntoView(pos, { y: "start", yMargin: 24 }),
+    });
+    view.focus();
+  }, []);
+
+  // A click on a link to another note shows that note here, and one on a
+  // link to a heading of this note goes there.
+  const followLink = useCallback(
+    (event: React.MouseEvent) => {
+      const link = (event.target as HTMLElement).closest<HTMLElement>(".md-wikilink[data-target], a.md-link[data-vault-link]");
+      const target = link?.getAttribute("data-target");
+      const place = placeInNote(target, link?.getAttribute("data-vault-link"));
+      // In an embedded note such a link names a heading of that note, which is not the one shown here.
+      if (event.button === 0 && link && place && !noteContaining(link)) {
+        event.preventDefault();
+        event.stopPropagation();
+        showPlace(place);
+        return;
+      }
+      const toNote = Boolean(target && vaultPath && target.split("#")[0]);
+      if (!toNote && !(event.button === 0 && webLink(event))) return;
+      // On the press, and kept from the editor: it would move the cursor
+      // onto the link's line, which shows the line as written and takes the
+      // link away before a click could reach it.
+      event.preventDefault();
+      event.stopPropagation();
+      if (toNote) void showNote(target!);
+    },
+    [vaultPath, showNote, showPlace]
+  );
+
+  // What Vim's commands about the app do in this window (issue 146). It saves
+  // by itself, and closing it waits for what is not saved yet.
+  useEffect(() => {
+    const close = () => { void window.electronAPI?.windowClose(); };
+    setVimCommands({
+      close,
+      saveAndClose: close,
+      followLink: (link) => {
+        const place = link.kind === "wiki" ? placeInNote(link.target, null) : placeInNote(null, link.destination);
+        if (place) showPlace(place);
+        else if (link.kind === "wiki") void showNote(link.target);
+        else if (/^<?(https?:|mailto:)/i.test(link.destination)) {
+          const { path: address, fragment } = parseDestination(link.destination);
+          void window.electronAPI?.openExternal(address + fragment);
+        }
+      },
+    });
+    return () => setVimCommands({});
+  }, [showNote, showPlace]);
+
   const name = path.split(/[\\/]/).pop()?.replace(NOTE, "") || "Note";
   return (
-    <div className="popout" data-vault-path={vaultPath ?? ""} data-open-file={path} onMouseDownCapture={followLink}>
+    <div className="popout" data-vault-path={vaultPath ?? ""} data-open-file={path} onMouseDownCapture={followLink} onClickCapture={openWebLink}>
       <div className="popout-bar">
         <span className="popout-name" title={path}>
           {name}
@@ -318,6 +408,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
           </span>
         ) : (
           <span className="popout-state">
+            <VimMode />{" "}
             {problem?.path === path ? problem.text : content === null ? "" : sameText(content, saved) ? "Saved" : "Saving…"}
           </span>
         )}
@@ -325,7 +416,9 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       <div className="popout-editor">
         {content !== null && (
           <Editor
-            key={path}
+            // The editor takes the choice up when it is made.
+            key={`${hideProperties} ${path}`}
+            hideProperties={hideProperties}
             content={content}
             onChange={setContent}
             vaultPath={vaultPath ?? undefined}

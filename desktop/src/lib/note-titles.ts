@@ -1,6 +1,7 @@
 /**
  * Notes listed under their `title` property instead of their file name
- * (issue 68), when the "Show titles in the file list" setting is on.
+ * (issue 68), when the "Show titles in the file list" setting is on. A folder
+ * with a note of its own is listed under that note's title (issue 165).
  */
 
 /**

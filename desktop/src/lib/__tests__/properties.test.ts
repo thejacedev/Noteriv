@@ -13,6 +13,7 @@ import {
   setProperty,
   summarizeProperties,
   typeOf,
+  withoutProperties,
 } from "../properties";
 
 const note = `---
@@ -79,6 +80,19 @@ describe("readProperties", () => {
   it("reads an empty frontmatter block and a null value", () => {
     expect(readProperties("---\n---\nBody")).toEqual([]);
     expect(readProperties("---\nempty:\n---\nBody")).toEqual([{ key: "empty", value: null }]);
+  });
+});
+
+describe("withoutProperties", () => {
+  it("gives the note without its properties", () => {
+    expect(withoutProperties(note)).toBe("# Heading\n\nBody text.\n");
+    expect(withoutProperties("---\r\ndirection: rtl\r\n---\r\ntext")).toBe("text");
+  });
+
+  it("leaves out nothing else", () => {
+    for (const text of ["", "text", "text\n---\na: b\n---\n", "---\n# A slide\n---\ntext", "---\nJust words\n---\ntext", "---\na: [\n---\ntext", "---\nnever: closed\n"]) {
+      expect(withoutProperties(text)).toBe(text);
+    }
   });
 });
 

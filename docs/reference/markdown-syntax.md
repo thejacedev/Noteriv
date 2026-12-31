@@ -68,9 +68,30 @@ A color emoji right after the opening `==` gives the highlight that color, as in
 
 ```markdown
 ==🔴red== ==🟠orange== ==🟡yellow== ==🟢green== ==🔵blue== ==🟣purple==
+==🟤brown== ==⚫black== ==⚪white==
 ```
 
-The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
+Brown, black and white are Noteriv's own (since 4.8.0). Obsidian draws those three as a plain highlight with the emoji in it.
+
+### Spoiler
+
+```markdown
+The butler did it: ||it was the gardener||.
+```
+
+Covered until you click it. Off until you switch on **Spoilers** in Settings > Editor (desktop, since 4.8.0). In a table each bar needs a backslash: `\|\|text\|\|`. See [Spoilers](/editor/live-mode#spoilers).
+
+### Underline
+
+```markdown
+++underlined text++
+```
+
+Off until you switch on **Underline** in Settings > Editor (desktop, since 4.8.0). See [Underline](/editor/live-mode#underline).
+
+The emoji is not shown where the highlight is drawn: in the editor, Preview mode, published pages, PDF exports, embedded notes, canvas cards and slides.
+
+Links, bold text and other formatting work inside a highlight, as in `==🟠[[2026-12-20]]==`, and links work inside bold, italic and struck text (since 4.7.0). Up to 4.6.0 the brackets of such a link were shown as text in the desktop app.
 
 ### Inline Code
 
@@ -140,9 +161,10 @@ KaTeX supports a wide range of LaTeX commands including fractions (`\frac`), int
 [the plan](Projects/Plan.md)
 [its scope](Projects/Plan.md#Scope)
 [a neighbour](./Other.md)
+[further down](#next-steps)
 ```
 
-In the desktop app (after 2.4.13), a markdown link whose address is a path opens that note or file. The path is looked for from the top of the vault and then from the folder of the note the link is in; `./` and `../` start at the note's folder, and `/` at the top of the vault. See [Markdown Links](/features/wiki-links#markdown-links).
+In the desktop app (after 2.4.13), a markdown link whose address is a path opens that note or file. The path is looked for from the top of the vault and then from the folder of the note the link is in; `./` and `../` start at the note's folder, and `/` at the top of the vault. What follows `#` names a heading, by its text or as web pages write it: `#next-steps` for the heading "Next steps" (since 4.10.0). See [Markdown Links](/features/wiki-links#markdown-links).
 
 ### Wiki-Links
 
@@ -215,6 +237,14 @@ Specify width and height in pixels using the `|WxH` syntax after the alt text. Y
 
 Reference images stored in your vault using relative paths.
 
+### Images That Are Links
+
+```markdown
+[![Alt text](attachments/photo.jpg)](https://example.com)
+```
+
+Click the picture to open the address. In the desktop app, since 4.8.0.
+
 ---
 
 ## Lists
@@ -247,7 +277,7 @@ You can also use `*` or `+` as list markers.
 - [ ] Another task
 ```
 
-In view mode and preview, checkboxes are interactive. Clicking them toggles the `[ ]`/`[x]` state in the underlying markdown file automatically.
+In preview mode, checkboxes are interactive. Clicking them toggles the `[ ]`/`[x]` state in the underlying markdown file automatically.
 
 ---
 
@@ -339,6 +369,12 @@ Tables support alignment with colons in the separator row:
 |:---|:---:|---:|
 | text | text | text |
 ```
+
+### Formatting in Cells
+
+In Live and Preview mode, a cell can hold what a line of text can: bold and italic text, highlights, code, links, [footnotes](#footnotes) and pictures (in the desktop app, since 4.7.0). Up to 4.6.0 a cell showed them as they are written.
+
+A `|` starts the next cell. To write one inside a cell, put a backslash in front of it, as in `[[Trip plan\|the plan]]`.
 
 ### Interactive Checkboxes in Tables
 
@@ -528,7 +564,7 @@ of several lines.
 %%
 ```
 
-Text between `%%` marks is a comment. In the desktop app it is dimmed in live mode, hidden in view mode, and left out of published pages and PDFs. A block comment starts and ends with a line that holds only `%%`. See [Comments](/editor/comments).
+Text between `%%` marks is a comment. In the desktop app it is dimmed in live mode, hidden in preview mode, and left out of published pages and PDFs. A block comment starts and ends with a line that holds only `%%`. See [Comments](/editor/comments).
 
 ---
 

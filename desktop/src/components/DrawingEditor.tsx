@@ -164,14 +164,15 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
-    ctx.fillStyle = "#1e1e2e";
+    const page = pageColors();
+    ctx.fillStyle = page.paper;
     ctx.fillRect(0, 0, cw, ch);
 
     // Grid (in screen space, moves with camera)
     const { x: cx, y: cy, zoom } = s.cam;
     const gridSize = 40 * zoom;
-    if (gridSize > 8) {
-      ctx.strokeStyle = "#252536";
+    if (gridSize > 8 && page.grid) {
+      ctx.strokeStyle = page.grid;
       ctx.lineWidth = 1;
       const offX = cx % gridSize;
       const offY = cy % gridSize;
@@ -190,10 +191,10 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
 
     // Draw elements
     for (const el of s.elements) {
-      drawEl(ctx, el, el.id === s.selectedId, false, zoom);
+      drawEl(ctx, el, el.id === s.selectedId, false, zoom, page);
     }
     if (s.temp) {
-      drawEl(ctx, s.temp, false, true, zoom);
+      drawEl(ctx, s.temp, false, true, zoom, page);
     }
 
     ctx.restore();
@@ -204,7 +205,7 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
       if (mx > 0 && my > 0) {
         ctx.beginPath();
         ctx.arc(mx, my, ERASER_RADIUS, 0, Math.PI * 2);
-        ctx.strokeStyle = "#f38ba866";
+        ctx.strokeStyle = page.eraser;
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 3]);
         ctx.stroke();
@@ -214,7 +215,7 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
 
     // Zoom indicator
     if (zoom !== 1) {
-      ctx.fillStyle = "#6c7086";
+      ctx.fillStyle = page.note;
       ctx.font = "11px sans-serif";
       ctx.fillText(`${Math.round(zoom * 100)}%`, 8, ch - 8);
     }
@@ -612,23 +613,23 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
     <div
       ref={containerRef}
       className="no-drag"
-      style={{ position: "fixed", inset: 0, zIndex: 100, background: "#1e1e2e", display: "flex", flexDirection: "column", outline: "none" }}
+      style={{ position: "fixed", inset: 0, zIndex: 100, background: "var(--bg-primary)", display: "flex", flexDirection: "column", outline: "none" }}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       tabIndex={0}
     >
       {/* Toolbar */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", background: "#181825", borderBottom: "1px solid #313244", flexShrink: 0 }}>
-        <span style={{ color: "#cdd6f4", fontSize: 13, fontWeight: 600, marginRight: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", background: "var(--bg-secondary)", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+        <span style={{ color: "var(--text-primary)", fontSize: 13, fontWeight: 600, marginRight: 8 }}>
           {fileNameOf(filePath)}
         </span>
 
-        <div style={{ display: "flex", gap: 1, background: "#313244", borderRadius: 6, padding: 2 }}>
+        <div style={{ display: "flex", gap: 1, background: "var(--bg-tertiary)", borderRadius: 6, padding: 2 }}>
           {tools.map((t) => (
-            <button key={t.id} onClick={() => setTool(t.id)} title={t.label} style={{
+            <button key={t.id} onClick={() => setTool(t.id)} title={t.label} aria-pressed={s.tool === t.id} style={{
               width: 30, height: 30, border: "none", borderRadius: 4,
-              background: s.tool === t.id ? "#45475a" : "transparent",
-              color: s.tool === t.id ? "#89b4fa" : "#6c7086",
+              background: s.tool === t.id ? "var(--border)" : "transparent",
+              color: s.tool === t.id ? "var(--accent)" : "var(--text-muted)",
               cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
             }}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -638,7 +639,7 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
           ))}
         </div>
 
-        <div style={{ width: 1, height: 20, background: "#313244", margin: "0 4px" }} />
+        <div style={{ width: 1, height: 20, background: "var(--border)", margin: "0 4px" }} />
 
         <div style={{ display: "flex", gap: 3, alignItems: "center" }}>
           {/* Color picker */}
@@ -656,7 +657,7 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
             />
             <div style={{
               width: 24, height: 24, borderRadius: "50%",
-              border: "2px solid #89b4fa", background: s.stroke,
+              border: "2px solid var(--accent)", background: s.stroke,
               pointerEvents: "none",
             }} />
           </div>
@@ -664,34 +665,35 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
           {presetColors.map((c) => (
             <button key={c} onClick={() => setStroke(c)} title={c} style={{
               width: 14, height: 14, borderRadius: "50%",
-              border: s.stroke === c ? "2px solid #89b4fa" : "1.5px solid #45475a",
+              border: s.stroke === c ? "2px solid var(--accent)" : "1.5px solid var(--border)",
               background: c, cursor: "pointer", padding: 0,
             }} />
           ))}
         </div>
 
-        <div style={{ width: 1, height: 20, background: "#313244", margin: "0 4px" }} />
+        <div style={{ width: 1, height: 20, background: "var(--border)", margin: "0 4px" }} />
 
         <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
           {[1, 2, 4, 6].map((w) => (
-            <button key={w} onClick={() => setStrokeW(w)} title={`${w}px`} style={{
+            <button key={w} onClick={() => setStrokeW(w)} title={`${w}px`} aria-pressed={s.strokeW === w} style={{
               width: 24, height: 24, border: "none", borderRadius: 4,
-              background: s.strokeW === w ? "#45475a" : "transparent",
+              background: s.strokeW === w ? "var(--border)" : "transparent",
+              color: s.strokeW === w ? "var(--accent)" : "var(--text-muted)",
               cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
             }}>
-              <div style={{ width: Math.max(8, w * 3), height: w, borderRadius: w, background: s.strokeW === w ? "#89b4fa" : "#6c7086" }} />
+              <div style={{ width: Math.max(8, w * 3), height: w, borderRadius: w, background: "currentColor" }} />
             </button>
           ))}
         </div>
 
         <div style={{ flex: 1 }} />
 
-        <button onClick={toggleFill} style={{ ...btnStyle, background: s.fill !== "transparent" ? "#45475a" : undefined }}>
+        <button onClick={toggleFill} aria-pressed={s.fill !== "transparent"} style={{ ...btnStyle, background: s.fill !== "transparent" ? "var(--border)" : undefined }}>
           Fill {s.fill !== "transparent" ? "On" : "Off"}
         </button>
         <button onClick={resetView} style={btnStyle} title="Ctrl+0">Reset View</button>
         <button onClick={clearAll} style={btnStyle}>Clear</button>
-        <button onClick={doSave} style={{ ...btnStyle, background: s.dirty ? "#89b4fa" : undefined, color: s.dirty ? "#1e1e2e" : undefined, fontWeight: s.dirty ? 600 : undefined }}>
+        <button onClick={doSave} style={{ ...btnStyle, background: s.dirty ? "var(--accent)" : undefined, color: s.dirty ? "var(--bg-primary)" : undefined, fontWeight: s.dirty ? 600 : undefined }}>
           {s.dirty ? "Save*" : "Save"}
         </button>
         <button onClick={onClose} style={btnStyle}>Close</button>
@@ -711,23 +713,51 @@ export default function DrawingEditor({ filePath, onClose, onSave }: DrawingEdit
       </div>
 
       {/* Status bar */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 12px", background: "#181825", borderTop: "1px solid #313244", fontSize: 10, color: "#6c7086", flexShrink: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "3px 12px", background: "var(--bg-secondary)", borderTop: "1px solid var(--border)", fontSize: 10, color: "var(--text-muted)", flexShrink: 0 }}>
         <span>{s.elements.length} element{s.elements.length !== 1 ? "s" : ""}{s.selectedId ? " | 1 selected" : ""}</span>
         <span>{s.tool} | Space+drag pan | Scroll zoom | Ctrl+0 reset | Ctrl+Z undo | Ctrl+S save | Esc close</span>
-        {s.dirty && <span style={{ color: "#f9e2af" }}>unsaved</span>}
+        {s.dirty && <span style={{ color: "var(--yellow)" }}>unsaved</span>}
       </div>
     </div>
   );
 }
 
 const btnStyle: React.CSSProperties = {
-  padding: "3px 10px", border: "1px solid #45475a", borderRadius: 4,
-  background: "transparent", color: "#a6adc8", fontSize: 11, cursor: "pointer",
+  padding: "3px 10px", border: "1px solid var(--border)", borderRadius: 4,
+  background: "transparent", color: "var(--text-secondary)", fontSize: 11, cursor: "pointer",
 };
 
-function drawEl(ctx: CanvasRenderingContext2D, el: El, selected: boolean, temp: boolean, zoom: number) {
+interface PageColors {
+  paper: string;
+  grid: string | null;
+  eraser: string;
+  note: string;
+  mark: string;
+  frame: string;
+  /** Every line in this color, whatever the drawing says. */
+  ink: string | null;
+}
+
+const DARK_PAGE: PageColors = {
+  paper: "#1e1e2e", grid: "#252536", eraser: "#f38ba866", note: "#6c7086", mark: "#89b4fa", frame: "#89b4fa66", ink: null,
+};
+
+/**
+ * A drawing has a dark page in every theme, because the pens are pale. A theme
+ * with two colors shows it as ink on paper instead. The file keeps its colors.
+ */
+function pageColors(): PageColors {
+  const root = document.documentElement;
+  if (!("twoColor" in root.dataset)) return DARK_PAGE;
+  const ink = root.style.getPropertyValue("--two-ink");
+  return { paper: root.style.getPropertyValue("--two-paper"), grid: null, eraser: ink, note: ink, mark: ink, frame: ink, ink };
+}
+
+function drawEl(ctx: CanvasRenderingContext2D, el: El, selected: boolean, temp: boolean, zoom: number, page: PageColors) {
+  // A fill is a see-through tint of its line, so ink has none.
+  const filled = el.backgroundColor !== "transparent" && !page.ink;
   ctx.save();
-  ctx.strokeStyle = selected ? "#89b4fa" : el.strokeColor;
+  ctx.strokeStyle = selected ? page.mark : page.ink ?? el.strokeColor;
   ctx.fillStyle = el.backgroundColor;
   ctx.lineWidth = el.strokeW || 2;
   ctx.lineCap = "round";
@@ -742,14 +772,14 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, selected: boolean, temp: 
     for (let i = 1; i < el.points.length; i++) ctx.lineTo(el.points[i][0], el.points[i][1]);
     ctx.stroke();
   } else if (el.type === "rectangle") {
-    if (el.backgroundColor !== "transparent") ctx.fillRect(el.x, el.y, el.width, el.height);
+    if (filled) ctx.fillRect(el.x, el.y, el.width, el.height);
     ctx.strokeRect(el.x, el.y, el.width, el.height);
   } else if (el.type === "ellipse") {
     const rx = Math.abs(el.width) / 2, ry = Math.abs(el.height) / 2;
     if (rx > 0 && ry > 0) {
       ctx.beginPath();
       ctx.ellipse(el.x + el.width / 2, el.y + el.height / 2, rx, ry, 0, 0, Math.PI * 2);
-      if (el.backgroundColor !== "transparent") ctx.fill();
+      if (filled) ctx.fill();
       ctx.stroke();
     }
   } else if (el.type === "line" || el.type === "arrow") {
@@ -769,14 +799,14 @@ function drawEl(ctx: CanvasRenderingContext2D, el: El, selected: boolean, temp: 
     }
   } else if (el.type === "text") {
     ctx.font = "16px 'JetBrains Mono', monospace";
-    ctx.fillStyle = el.strokeColor;
+    ctx.fillStyle = page.ink ?? el.strokeColor;
     ctx.textBaseline = "top";
     ctx.fillText(el.text || "", el.x, el.y);
   }
 
   if (selected) {
     ctx.setLineDash([4 / zoom, 3 / zoom]);
-    ctx.strokeStyle = "#89b4fa66";
+    ctx.strokeStyle = page.frame;
     ctx.lineWidth = 1 / zoom;
     const pad = 6 / zoom;
     ctx.strokeRect(

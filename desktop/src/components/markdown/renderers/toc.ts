@@ -30,7 +30,7 @@ class TocWidget extends WidgetType {
 
     for (const h of this.headings) {
       const li = document.createElement("li");
-      li.style.marginLeft = `${(h.level - minLevel) * 16}px`;
+      li.style.marginInlineStart = `${(h.level - minLevel) * 16}px`;
 
       const link = document.createElement("a");
       link.style.cssText = "color:var(--accent);text-decoration:none;cursor:pointer";
