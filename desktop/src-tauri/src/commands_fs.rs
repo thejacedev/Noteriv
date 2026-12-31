@@ -772,12 +772,17 @@ pub struct RenameInput {
     pub new_path: String,
 }
 
+/// False, with nothing changed, when something else has the new name:
+/// `fs::rename` would replace it.
 #[tauri::command]
 pub async fn fs_rename(app: tauri::AppHandle, args: RenameInput) -> bool {
     if !allowed(&app, &args.old_path) || !allowed(&app, &args.new_path) {
         return false;
     }
     let _guard = lock_file_mutations();
+    if crate::links::is_taken(Path::new(&args.old_path), Path::new(&args.new_path)) {
+        return false;
+    }
     fs::rename(&args.old_path, &args.new_path).is_ok()
 }
 
@@ -1117,6 +1122,15 @@ pub async fn fs_list_vault_files(app: tauri::AppHandle, dir: String) -> Vec<Stri
         return Vec::new();
     }
     crate::links::list_vault(Path::new(&dir))
+}
+
+/// Every folder in the vault, as paths inside it with `/` between folders.
+#[tauri::command]
+pub async fn fs_list_vault_folders(app: tauri::AppHandle, dir: String) -> Vec<String> {
+    if dir.is_empty() || !allowed(&app, &dir) {
+        return Vec::new();
+    }
+    crate::links::list_folders(Path::new(&dir))
 }
 
 /// Import notes exported from another app into the vault. The source has to

@@ -22,6 +22,16 @@
   --font-mono: var(--editor-font);
   /* What lies over the page behind a dialog. */
   --overlay: rgba(0, 0, 0, 0.6);
+  /* The colors of highlights on a dark page: HIGHLIGHT_PALETTE in highlight-colors.ts. */
+  --hl-red: #fb464c;
+  --hl-orange: #e9973f;
+  --hl-yellow: #e0de71;
+  --hl-green: #44cf6e;
+  --hl-blue: #027aff;
+  --hl-purple: #a882ff;
+  --hl-brown: #a9704a;
+  --hl-black: #000000;
+  --hl-white: #ffffff;
 }
 
 * {
@@ -487,6 +497,21 @@ body {
   background: var(--bg-secondary);
 }
 
+/* The one beside selected text (issue 180) */
+.selection-toolbar {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  user-select: none;
+}
+
 .formatting-toolbar::-webkit-scrollbar {
   height: 0;
 }
@@ -515,27 +540,28 @@ body {
 
 .formatting-toolbar-bold { font-weight: 700; font-size: 13px; }
 .formatting-toolbar-italic { font-size: 13px; font-style: italic; }
+.formatting-toolbar-underline { font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 .formatting-toolbar-strike { text-decoration: line-through; }
-.formatting-toolbar-highlight mark { background: none; color: inherit; border-bottom: 2px solid var(--yellow); padding: 0 1px; }
+.formatting-toolbar-highlight mark { background: none; color: inherit; border-bottom: 2px solid var(--hl-yellow); padding: 0 1px; }
 
 /* ─── Highlights: ==text==, and ==🔴text== in a color (issues 87 and 140) ─── */
 
 /* One color per highlight, shared by the highlight, its swatch, the palette
-   and the suggestions after "==". --blue and --peach are set by the theme.
-   No theme has a brown, a black or a white: those three are the same in all. */
-.md-highlight, .hl-dot, .md-hl-swatch { --hl: var(--yellow); }
-.md-highlight-red, .hl-red { --hl: var(--red); }
-.md-highlight-orange, .hl-orange { --hl: var(--peach, #fab387); }
-.md-highlight-yellow, .hl-yellow { --hl: var(--yellow); }
-.md-highlight-green, .hl-green { --hl: var(--green); }
-.md-highlight-blue, .hl-blue { --hl: var(--blue, #89b4fa); }
-.md-highlight-purple, .hl-purple { --hl: var(--mauve); }
-.md-highlight-brown, .hl-brown { --hl: #a9704a; }
-.md-highlight-black, .hl-black { --hl: #000; }
-.md-highlight-white, .hl-white { --hl: #fff; }
+   and the suggestions after "==". The colors are Obsidian's, for a light page
+   or a dark one: applyTheme sets --hl-red and the rest (issue 185). */
+.md-highlight, .hl-dot, .md-hl-swatch { --hl: var(--hl-yellow); }
+.md-highlight-red, .hl-red { --hl: var(--hl-red); }
+.md-highlight-orange, .hl-orange { --hl: var(--hl-orange); }
+.md-highlight-yellow, .hl-yellow { --hl: var(--hl-yellow); }
+.md-highlight-green, .hl-green { --hl: var(--hl-green); }
+.md-highlight-blue, .hl-blue { --hl: var(--hl-blue); }
+.md-highlight-purple, .hl-purple { --hl: var(--hl-purple); }
+.md-highlight-brown, .hl-brown { --hl: var(--hl-brown); }
+.md-highlight-black, .hl-black { --hl: var(--hl-black); }
+.md-highlight-white, .hl-white { --hl: var(--hl-white); }
 
 mark.md-highlight {
-  background: color-mix(in srgb, var(--hl) 34%, transparent);
+  background: color-mix(in srgb, var(--hl) 30%, transparent);
   color: inherit;
   padding: 0.05em 0.15em;
   border-radius: 3px;
@@ -627,15 +653,15 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   background: var(--hl);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
-.cm-completionIcon-hl-red { --hl: var(--red); }
-.cm-completionIcon-hl-orange { --hl: var(--peach, #fab387); }
-.cm-completionIcon-hl-yellow { --hl: var(--yellow); }
-.cm-completionIcon-hl-green { --hl: var(--green); }
-.cm-completionIcon-hl-blue { --hl: var(--blue, #89b4fa); }
-.cm-completionIcon-hl-purple { --hl: var(--mauve); }
-.cm-completionIcon-hl-brown { --hl: #a9704a; }
-.cm-completionIcon-hl-black { --hl: #000; }
-.cm-completionIcon-hl-white { --hl: #fff; }
+.cm-completionIcon-hl-red { --hl: var(--hl-red); }
+.cm-completionIcon-hl-orange { --hl: var(--hl-orange); }
+.cm-completionIcon-hl-yellow { --hl: var(--hl-yellow); }
+.cm-completionIcon-hl-green { --hl: var(--hl-green); }
+.cm-completionIcon-hl-blue { --hl: var(--hl-blue); }
+.cm-completionIcon-hl-purple { --hl: var(--hl-purple); }
+.cm-completionIcon-hl-brown { --hl: var(--hl-brown); }
+.cm-completionIcon-hl-black { --hl: var(--hl-black); }
+.cm-completionIcon-hl-white { --hl: var(--hl-white); }
 
 .tab {
   position: relative;
@@ -785,6 +811,13 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   white-space: nowrap;
 }
 
+/* The vault's icon (issue 184) */
+.vault-icon {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
 .vault-chevron {
   color: var(--text-muted);
   transition: transform 0.15s ease;
@@ -844,9 +877,17 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
+.vault-item > .vault-icon {
+  width: 20px;
+  margin-right: 8px;
+  font-size: 16px;
+  text-align: center;
+}
+
 .vault-item-info {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
 }
 
@@ -879,7 +920,8 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   transition: opacity 0.1s ease;
   flex-shrink: 0;
 }
-.vault-item:hover .vault-item-actions {
+.vault-item:hover .vault-item-actions,
+.vault-item:focus-within .vault-item-actions {
   opacity: 1;
 }
 
@@ -1366,6 +1408,16 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .ctx-submenu-left {
   left: auto;
   right: 100%;
+}
+.ctx-submenu-long {
+  max-width: 320px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+.ctx-submenu-long .ctx-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ─── Settings Modal ─── */
@@ -2278,6 +2330,19 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   flex-shrink: 0;
   font-size: 17px;
   line-height: 1.2;
+}
+
+.doc-title-icon-button {
+  padding: 1px 3px;
+  margin: -1px -3px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+.doc-title-icon-button:hover {
+  background: var(--bg-hover);
 }
 
 .doc-title-text {
@@ -4716,6 +4781,35 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   list-style: decimal outside;
 }
 
+.embed-content .task-box {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  border: 1.5px solid var(--text-muted);
+  border-radius: 3px;
+  line-height: calc(1em - 3px);
+  text-align: center;
+  vertical-align: -0.12em;
+}
+
+.embed-content .task-box.checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-primary);
+  font-weight: 700;
+}
+
+/* The box stands where the bullet would. */
+.embed-content ul > .task-item {
+  list-style: none;
+}
+
+.embed-content ul > .task-item > .task-box {
+  margin-inline: -1.4em 0.4em;
+}
+
 .embed-content blockquote {
   margin: 0.5em 0;
   padding-inline-start: 0.8em;
@@ -5864,110 +5958,6 @@ button.model-contents-row:hover {
   color: var(--text-muted);
   font-size: 11px;
   margin-top: 2px;
-}
-
-/* ── hover-preview ── */
-/* ─── Hover Preview ─── */
-
-.hp-container {
-  position: fixed;
-  z-index: 9500;
-  width: 320px;
-  max-height: 280px;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.15),
-    0 4px 16px rgba(0, 0, 0, 0.3),
-    0 12px 40px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
-  pointer-events: auto;
-  animation: hp-fade-in 0.12s ease;
-}
-
-@keyframes hp-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.hp-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--bg-hover) 50%, var(--bg-surface));
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.hp-icon {
-  flex-shrink: 0;
-  color: var(--accent);
-  opacity: 0.7;
-}
-
-.hp-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--accent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hp-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 12px;
-  min-height: 40px;
-  max-height: 220px;
-}
-
-.hp-body::-webkit-scrollbar {
-  width: 4px;
-}
-
-.hp-body::-webkit-scrollbar-thumb {
-  background: rgba(205, 214, 244, 0.1);
-  border-radius: 4px;
-}
-
-.hp-preview-text {
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  margin: 0;
-  background: none;
-  border: none;
-  padding: 0;
-}
-
-.hp-loading {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-style: italic;
-  opacity: 0.6;
-  padding: 4px 0;
-}
-
-.hp-not-found {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-style: italic;
-  opacity: 0.6;
-  padding: 4px 0;
 }
 
 /* ── math ── */
@@ -9305,115 +9295,117 @@ button.model-contents-row:hover {
    Trash Panel
    ============================================================ */
 
-.trash-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  backdrop-filter: blur(2px);
-}
-
+/* A pane beside the note, as wide as the bookmarks and tag panes (issue 186). */
 .trash-panel {
-  background: var(--bg-primary, #1e1e2e);
-  border: 1px solid var(--border, #313244);
-  border-radius: 12px;
-  width: 560px;
-  max-height: 80vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  flex-shrink: 0;
+  width: 260px;
+  height: 100%;
   overflow: hidden;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border);
 }
 
 .trash-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border, #313244);
+  gap: 6px;
+  min-height: 41px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
 }
 
-.trash-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary, #cdd6f4);
+.trash-header-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
-.trash-header-left h2 {
-  font-size: 14px;
+.trash-header-label {
+  font-size: 11px;
   font-weight: 600;
-  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
 }
 
 .trash-count {
-  font-size: 11px;
-  color: var(--text-muted, #6c7086);
-  background: var(--bg-surface, #313244);
-  padding: 1px 6px;
+  margin-left: auto;
+  padding: 0 6px;
   border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 18px;
 }
 
-.trash-header-right {
+.trash-close-btn,
+.trash-action-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.trash-empty-btn {
-  font-size: 11px;
-  color: var(--red, #f38ba8);
-  background: none;
-  border: 1px solid var(--red, #f38ba8);
-  border-radius: 6px;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.trash-empty-btn:hover {
-  background: rgba(243, 139, 168, 0.12);
-}
-
-.trash-close-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted, #6c7086);
-  cursor: pointer;
+  flex-shrink: 0;
   padding: 4px;
+  border: none;
   border-radius: 4px;
-  display: flex;
-  align-items: center;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
 }
 
-.trash-close-btn:hover {
-  color: var(--text-primary, #cdd6f4);
-  background: var(--bg-hover, #45475a);
+.trash-close-btn:hover,
+.trash-action-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.trash-action-btn:focus-visible,
+.trash-close-btn:focus-visible {
+  outline: 1px solid var(--accent);
 }
 
 .trash-search {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border, #313244);
-  color: var(--text-muted, #6c7086);
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .trash-search-input {
   flex: 1;
-  background: none;
-  border: none;
-  color: var(--text-primary, #cdd6f4);
-  font-size: 13px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
   outline: none;
 }
 
+.trash-search-input:focus {
+  border-color: var(--accent);
+}
+
 .trash-search-input::placeholder {
-  color: var(--text-muted, #6c7086);
+  color: var(--text-muted);
+}
+
+.trash-empty-btn {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--red);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.trash-empty-btn:hover {
+  border-color: var(--red);
 }
 
 .trash-list {
@@ -9423,25 +9415,33 @@ button.model-contents-row:hover {
 }
 
 .trash-empty-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px 16px;
-  color: var(--text-muted, #6c7086);
-  font-size: 13px;
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .trash-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 16px;
-  gap: 12px;
-  transition: background 0.1s;
+  gap: 2px;
+  padding: 5px 8px 5px 12px;
 }
 
 .trash-item:hover {
-  background: var(--bg-surface, #313244);
+  background: var(--bg-hover);
+}
+
+.trash-item:hover .trash-action-btn:hover {
+  background: var(--bg-primary);
+}
+
+.trash-item .trash-restore-btn:hover {
+  color: var(--green);
+}
+
+.trash-item .trash-delete-btn:hover {
+  color: var(--red);
 }
 
 .trash-item-info {
@@ -9449,82 +9449,44 @@ button.model-contents-row:hover {
   min-width: 0;
 }
 
-.trash-item-name {
-  font-size: 13px;
-  color: var(--text-primary, #cdd6f4);
-  font-weight: 500;
-  white-space: nowrap;
+.trash-item-name,
+.trash-item-path {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-item-name {
+  color: var(--text-primary);
+  font-size: 13px;
 }
 
 .trash-item-folder {
   display: inline-block;
   margin-right: 6px;
   vertical-align: -2px;
-  color: var(--text-muted, #6c7086);
+  color: var(--text-muted);
 }
 
 .trash-item-meta {
   display: flex;
-  gap: 10px;
+  gap: 8px;
+  margin-top: 1px;
+  color: var(--text-muted);
   font-size: 11px;
-  color: var(--text-muted, #6c7086);
-  margin-top: 2px;
-}
-
-.trash-item-path {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 200px;
 }
 
 .trash-item-days {
-  color: var(--yellow, #f9e2af);
   flex-shrink: 0;
-}
-
-.trash-item-actions {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-
-.trash-item:hover .trash-item-actions {
-  opacity: 1;
-}
-
-.trash-action-btn {
-  background: none;
-  border: none;
-  padding: 4px;
-  border-radius: 4px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  color: var(--text-muted, #6c7086);
-  transition: all 0.1s;
-}
-
-.trash-restore-btn:hover {
-  color: var(--green, #a6e3a1);
-  background: rgba(166, 227, 161, 0.1);
-}
-
-.trash-delete-btn:hover {
-  color: var(--red, #f38ba8);
-  background: rgba(243, 139, 168, 0.1);
 }
 
 .trash-footer {
-  padding: 8px 16px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
   font-size: 11px;
-  color: var(--text-muted, #6c7086);
-  text-align: center;
-  border-top: 1px solid var(--border, #313244);
+  line-height: 1.45;
 }
 
 /* ============================================================

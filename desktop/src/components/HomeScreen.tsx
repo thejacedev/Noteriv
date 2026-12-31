@@ -35,12 +35,14 @@ interface HomeScreenProps {
   keysOf: (action: HotkeyAction) => string;
   onAction: (action: HotkeyAction) => void;
   onOpenFolder: () => void;
+  /** In one row, below the pinned notes. */
+  row?: boolean;
 }
 
 /** What is shown while no file is open (issue 138): where to go from here, and the keys that go there too. */
-export default function HomeScreen({ hasVault, platform, keysOf, onAction, onOpenFolder }: HomeScreenProps) {
+export default function HomeScreen({ hasVault, platform, keysOf, onAction, onOpenFolder, row = false }: HomeScreenProps) {
   return (
-    <div className="home-screen">
+    <div className={row ? "home-screen home-screen-row" : "home-screen"}>
       <p className="home-title">No file open</p>
       <div className="home-entries">
         {(hasVault ? IN_A_VAULT : WITHOUT_ONE).map(({ label, icon, action }) => {

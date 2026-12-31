@@ -18,6 +18,10 @@ pub struct Vault {
     pub auto_sync: bool,
     #[serde(rename = "lastOpened")]
     pub last_opened: u64,
+    /// The emoji beside the vault's name (issue 184). A list from before
+    /// 4.13.0 has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +147,7 @@ pub fn create_vault(input: CreateVaultInput) -> Vault {
         git_branch: input.git_branch.unwrap_or_else(|| "main".into()),
         auto_sync: input.auto_sync.unwrap_or(false),
         last_opened: now_ms(),
+        icon: None,
     };
 
     cfg.vaults.push(vault.clone());
@@ -168,6 +173,19 @@ pub fn update_vault(id: &str, updates: &Value) -> Option<Vault> {
     cfg.vaults[idx] = merged.clone();
     write_config(&cfg);
     Some(merged)
+}
+
+/// Give a vault in the list its icon, or take it away.
+pub fn set_icon(id: &str, icon: Option<String>) -> Option<Vault> {
+    let mut cfg = read_config();
+    let vault = cfg.vaults.iter_mut().find(|v| v.id == id)?;
+    let changed = vault.icon != icon;
+    vault.icon = icon;
+    let vault = vault.clone();
+    if changed {
+        write_config(&cfg);
+    }
+    Some(vault)
 }
 
 pub fn delete_vault(id: &str) -> bool {
@@ -237,6 +255,17 @@ pub fn save_settings(settings: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_vault_list_from_before_icons_is_read_and_written_as_it_was() {
+        let old = json!({
+            "id": "a", "name": "Work", "path": "/notes", "gitRemote": null,
+            "gitBranch": "main", "autoSync": false, "lastOpened": 5,
+        });
+        let vault: Vault = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(vault.icon, None);
+        assert_eq!(serde_json::to_value(&vault).unwrap(), old);
+    }
 
     #[test]
     fn a_removed_vaults_sync_settings_are_forgotten() {

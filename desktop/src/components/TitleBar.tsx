@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { tabsInShownOrder } from "@/lib/tab-order";
 import VaultSwitcher from "./VaultSwitcher";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { TAB_DRAG } from "@/lib/drag-kinds";
+import { hoverPreviewsShown, onHoverPreviewsChange, previewKind } from "@/lib/hover-previews";
 import { tabKindOf } from "@/lib/tab-kind";
+import { canHoldFavorite } from "@/lib/bookmarks-in-notes";
+import type { HomePins } from "@/lib/pinned-notes";
 import PanelButton, { PANELS_WITH_BUTTON, type PanelToggle, type PanelWithButton } from "./PanelButton";
 
 interface Tab {
@@ -31,7 +34,7 @@ interface TitleBarProps {
   onTabReorder: (from: number, to: number) => void;
   onToggleSidebar: () => void;
   onViewModeChange: (mode: "live" | "source" | "view" | "split" | "mindmap") => void;
-  // Hidden for non-markdown tabs (canvas/pdf/drawing). Defaults to shown.
+  // Hidden for non-markdown tabs (canvas/pdf/drawing), and with no tab open. Defaults to shown.
   showViewModes?: boolean;
   /** Off for an HTML file, which is only read or edited as text (issue 119). */
   showLiveMode?: boolean;
@@ -43,6 +46,9 @@ interface TitleBarProps {
   onSwitchVault: (id: string) => void;
   onCreateVault: () => void;
   onDeleteVault: (id: string) => void;
+  onChangeVaultIcon?: (vault: Vault, at: { x: number; y: number }) => void;
+  /** The notes on the home screen, where they are shown (issue 181). */
+  homePins?: HomePins;
   onTogglePin: (filePath: string) => void;
   onCloseOtherTabs?: () => void;
   onCloseAllTabs?: () => void;
@@ -78,6 +84,8 @@ export default function TitleBar({
   onSwitchVault,
   onCreateVault,
   onDeleteVault,
+  onChangeVaultIcon,
+  homePins,
   onTogglePin,
   onCloseOtherTabs,
   onCloseAllTabs,
@@ -143,6 +151,7 @@ export default function TitleBar({
   // Pinned first, then unpinned, each in its own order. The tab keys count
   // tabs the same way.
   const sortedTabs = tabsInShownOrder(tabs, pinnedTabs);
+  const previews = useSyncExternalStore(onHoverPreviewsChange, hoverPreviewsShown, () => false);
 
   const handleTabContextMenu = useCallback((e: React.MouseEvent, filePath: string) => {
     e.preventDefault();
@@ -159,6 +168,10 @@ export default function TitleBar({
         label: isPinned ? "Unpin Tab" : "Pin Tab",
         onClick: () => onTogglePin(fp),
       },
+      ...(homePins && canHoldFavorite(fp) ? [{
+        label: homePins.has(fp) ? "Unpin from Home Screen" : "Pin to Home Screen",
+        onClick: () => homePins.toggle(fp),
+      }] : []),
       { label: "", separator: true, onClick: () => {} },
       {
         label: "Close Tab",
@@ -197,7 +210,7 @@ export default function TitleBar({
       },
     ];
     return items;
-  }, [tabContextMenu, pinnedTabs, onTogglePin, onTabClose, onTabSelect, onCloseOtherTabs, onCloseAllTabs, onCloseTabsToRight, onRevealInSidebar, onCopyPath, onSplitRight]);
+  }, [tabContextMenu, pinnedTabs, onTogglePin, onTabClose, onTabSelect, onCloseOtherTabs, onCloseAllTabs, onCloseTabsToRight, onRevealInSidebar, onCopyPath, onSplitRight, homePins]);
 
   const viewModes = showViewModes ? (
     <div className="view-toggle">
@@ -213,8 +226,9 @@ export default function TitleBar({
       <button
         onClick={() => onViewModeChange("view")}
         className={`view-toggle-btn ${viewMode === "view" ? "vt-active" : ""}`}
+        title="Preview: the finished note, to read and not to edit"
       >
-        View
+        Preview
       </button>
       <button
         onClick={() => onViewModeChange("source")}
@@ -275,6 +289,7 @@ export default function TitleBar({
               onCreateNew={onCreateVault}
               onDelete={onDeleteVault}
               onManageGit={() => {}}
+              onChangeIcon={onChangeVaultIcon}
             />
           </div>
 
@@ -358,7 +373,9 @@ export default function TitleBar({
               onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
               onMouseUp={(e) => { if (e.button === 1) onTabClose(tab.filePath); }}
               onContextMenu={(e) => handleTabContextMenu(e, tab.filePath)}
-              title={tab.filePath}
+              title={previews && previewKind(tab.filePath) ? undefined : tab.filePath}
+              data-preview={previews && previewKind(tab.filePath) ? tab.filePath : undefined}
+              data-preview-side="below"
               className={`tab${isActive ? " tab-active" : ""}${isDragging ? " tab-dragging" : ""}${isDragOver ? " tab-dragover" : ""}${isPinned ? " tab-pinned" : ""}`}
             >
               {isPinned && (

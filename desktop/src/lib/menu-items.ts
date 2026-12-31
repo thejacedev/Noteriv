@@ -8,6 +8,8 @@ export interface ContextMenuItem {
   disabled?: boolean;
   /** The rows of a menu that opens beside this one (issue 117). The row itself then does nothing. */
   items?: ContextMenuItem[];
+  /** Its menu can be longer than the window, and is scrolled then. None of its rows can have a menu of its own. */
+  long?: boolean;
   onClick: () => void;
 }
 

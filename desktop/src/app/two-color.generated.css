@@ -24,6 +24,7 @@ html[data-two-color] .am-dropzone-active,
 html[data-two-color] .bm-item-active,
 html[data-two-color] .canvas-toolbar-btn.active,
 html[data-two-color] .canvas-file-picker-item.active,
+html[data-two-color] .embed-content .task-box.checked,
 html[data-two-color] .fr-snapshot-item.fr-snapshot-active,
 html[data-two-color] .nc-mode-btn.nc-mode-active,
 html[data-two-color] .nc-file-item.nc-file-selected,
@@ -48,6 +49,7 @@ html[data-two-color] .ai-chat-row-active,
 html[data-two-color] .ai-models-list .ai-model-active,
 html[data-two-color] .canvas-card-tool.active,
 html[data-two-color] .canvas-context-item.active,
+html[data-two-color] .emoji-choice-on,
 html[data-two-color] .fm-type-item-active,
 html[data-two-color] .knowledge-mode.selected,
 html[data-two-color] .setup-progress-dot.active,
@@ -107,6 +109,7 @@ html[data-two-color] .mac-close,
 html[data-two-color] .mac-min,
 html[data-two-color] .mac-max { background-color: var(--bg-primary); }
 html[data-two-color] .formatting-toolbar { border-bottom: 1px solid var(--text-primary); background-color: var(--bg-primary); }
+html[data-two-color] .selection-toolbar { border: 1px solid var(--text-primary); background-color: var(--bg-primary); }
 html[data-two-color] .formatting-toolbar-button { border: 0; background-color: transparent; color: var(--text-primary); }
 html[data-two-color] .formatting-toolbar-button:hover,
 html[data-two-color] .formatting-toolbar-button:focus-visible { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
@@ -148,7 +151,8 @@ html[data-two-color] .vault-item-name,
 html[data-two-color] .vault-item-active .vault-item-name { color: var(--text-primary); }
 html[data-two-color] .vault-item-path { color: var(--text-primary); opacity: 1; }
 html[data-two-color] .vault-item-actions { opacity: 0; }
-html[data-two-color] .vault-item:hover .vault-item-actions { opacity: 1; }
+html[data-two-color] .vault-item:hover .vault-item-actions,
+html[data-two-color] .vault-item:focus-within .vault-item-actions { opacity: 1; }
 html[data-two-color] .vault-action-btn { border: none; background-color: transparent; color: var(--text-primary); }
 html[data-two-color] .vault-action-btn:hover { background-color: transparent; color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .vault-action-btn.vault-delete:hover { color: var(--text-primary); }
@@ -305,6 +309,8 @@ html[data-two-color] .palette-empty.vs-error { color: var(--text-primary); }
 html[data-two-color] .palette-empty { color: var(--text-primary); opacity: 1; }
 html[data-two-color] .palette-list::-webkit-scrollbar-thumb { background-color: var(--text-primary); }
 html[data-two-color] .doc-title-bar { border-bottom: 1px solid var(--text-primary); }
+html[data-two-color] .doc-title-icon-button { border: 0; background-color: transparent; }
+html[data-two-color] .doc-title-icon-button:hover { background-color: var(--bg-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .doc-title-text { color: var(--text-primary); }
 html[data-two-color] .doc-title-text:hover { background-color: transparent; outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .doc-title-input { background-color: transparent; color: var(--text-primary); border: none; outline: none; }
@@ -375,6 +381,8 @@ html[data-two-color] .embed-content h3,
 html[data-two-color] .embed-content h4,
 html[data-two-color] .embed-content h5,
 html[data-two-color] .embed-content h6 { color: var(--text-primary); }
+html[data-two-color] .embed-content .task-box { border: 1.5px solid var(--text-primary); }
+html[data-two-color] .embed-content .task-box.checked { background-color: var(--two-ink); border-color: var(--text-primary); color: var(--two-paper); }
 html[data-two-color] .embed-content blockquote { border-inline-start: 3px solid var(--text-primary); color: var(--text-primary); }
 html[data-two-color] .embed-content pre { background-color: var(--bg-primary); }
 html[data-two-color] .embed-content th,
@@ -472,30 +480,32 @@ html[data-two-color] .st-ecosystem-arrow { color: var(--text-primary); }
 html[data-two-color] .editor-focus-mode .cm-line { opacity: 1; }
 html[data-two-color] .editor-focus-mode .cm-activeLine,
 html[data-two-color] .editor-focus-mode .cm-activeLineGutter { opacity: 1 !important; }
-html[data-two-color] .trash-overlay { background-color: transparent; }
-html[data-two-color] .trash-panel { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
+html[data-two-color] .trash-panel { background-color: var(--bg-primary); border-left: 1px solid var(--text-primary); }
 html[data-two-color] .trash-header { border-bottom: 1px solid var(--text-primary); }
-html[data-two-color] .trash-header-left { color: var(--text-primary); }
-html[data-two-color] .trash-count { color: var(--text-primary); background-color: var(--bg-primary); }
-html[data-two-color] .trash-empty-btn { color: var(--text-primary); background-color: transparent; border: 1px solid var(--text-primary); }
-html[data-two-color] .trash-empty-btn:hover { background-color: transparent; outline: 1px solid var(--text-primary); outline-offset: -1px; }
-html[data-two-color] .trash-close-btn { background-color: transparent; border: none; color: var(--text-primary); }
-html[data-two-color] .trash-close-btn:hover { color: var(--text-primary); background-color: var(--bg-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
-html[data-two-color] .trash-search { border-bottom: 1px solid var(--text-primary); color: var(--text-primary); }
-html[data-two-color] .trash-search-input { background-color: transparent; border: none; color: var(--text-primary); outline: none; }
-html[data-two-color] .trash-search-input::placeholder,
+html[data-two-color] .trash-header-icon,
+html[data-two-color] .trash-header-label { color: var(--text-primary); }
+html[data-two-color] .trash-count { background-color: var(--bg-primary); color: var(--text-primary); }
+html[data-two-color] .trash-close-btn,
+html[data-two-color] .trash-action-btn { border: none; background-color: transparent; color: var(--text-primary); }
+html[data-two-color] .trash-close-btn:hover,
+html[data-two-color] .trash-action-btn:hover { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .trash-action-btn:focus-visible,
+html[data-two-color] .trash-close-btn:focus-visible { outline: 1px solid var(--text-primary); }
+html[data-two-color] .trash-search { border-bottom: 1px solid var(--text-primary); }
+html[data-two-color] .trash-search-input { border: 1px solid var(--text-primary); background-color: var(--bg-primary); color: var(--text-primary); outline: none; }
+html[data-two-color] .trash-search-input:focus { border-color: var(--text-primary); }
+html[data-two-color] .trash-search-input::placeholder { color: var(--text-primary); }
+html[data-two-color] .trash-empty-btn { border: 1px solid var(--text-primary); background-color: transparent; color: var(--text-primary); }
+html[data-two-color] .trash-empty-btn:hover { border-color: var(--text-primary); }
 html[data-two-color] .trash-empty-state { color: var(--text-primary); }
-html[data-two-color] .trash-item:hover { background-color: var(--bg-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .trash-item:hover,
+html[data-two-color] .trash-item:hover .trash-action-btn:hover { background-color: var(--bg-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .trash-item .trash-restore-btn:hover,
+html[data-two-color] .trash-item .trash-delete-btn:hover,
 html[data-two-color] .trash-item-name,
 html[data-two-color] .trash-item-folder,
-html[data-two-color] .trash-item-meta,
-html[data-two-color] .trash-item-days { color: var(--text-primary); }
-html[data-two-color] .trash-item-actions { opacity: 0; }
-html[data-two-color] .trash-item:hover .trash-item-actions { opacity: 1; }
-html[data-two-color] .trash-action-btn { background-color: transparent; border: none; color: var(--text-primary); }
-html[data-two-color] .trash-restore-btn:hover,
-html[data-two-color] .trash-delete-btn:hover { color: var(--text-primary); background-color: transparent; outline: 1px solid var(--text-primary); outline-offset: -1px; }
-html[data-two-color] .trash-footer { color: var(--text-primary); border-top: 1px solid var(--text-primary); }
+html[data-two-color] .trash-item-meta { color: var(--text-primary); }
+html[data-two-color] .trash-footer { border-top: 1px solid var(--text-primary); color: var(--text-primary); }
 html[data-two-color] .confirm-overlay { background-color: transparent; }
 html[data-two-color] .confirm-dialog { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
 html[data-two-color] .confirm-title,
@@ -988,6 +998,21 @@ html[data-two-color] .embed-truncated { border-top: 1px solid var(--text-primary
 html[data-two-color] .embed-loading,
 html[data-two-color] .embed-error,
 html[data-two-color] .embed-not-found { color: var(--text-primary); opacity: 1; }
+html[data-two-color] .emoji-picker { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
+html[data-two-color] .emoji-title { color: var(--text-primary); }
+html[data-two-color] .emoji-remove { border: 1px solid var(--text-primary); background-color: transparent; color: var(--text-primary); }
+html[data-two-color] .emoji-remove:hover { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .emoji-search { border: 1px solid var(--text-primary); background-color: var(--bg-primary); color: var(--text-primary); outline: none; }
+html[data-two-color] .emoji-search:focus { border-color: var(--text-primary); }
+html[data-two-color] .emoji-groups { border-bottom: 1px solid var(--text-primary); }
+html[data-two-color] .emoji-group { border: 0; border-bottom: 2px solid transparent; background-color: transparent; }
+html[data-two-color] .emoji-group:hover { background-color: var(--bg-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .emoji-group-active { border-bottom-color: var(--text-primary); }
+html[data-two-color] .emoji-list-title { color: var(--text-primary); }
+html[data-two-color] .emoji-choice { border: 0; background-color: transparent; }
+html[data-two-color] .emoji-choice-on { background-color: var(--two-ink); color: var(--two-paper); }
+html[data-two-color] .emoji-choice-current { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+html[data-two-color] .emoji-none { color: var(--text-primary); }
 html[data-two-color] .fr-overlay { background-color: transparent; }
 html[data-two-color] .fr-modal { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
 html[data-two-color] .fr-header { border-bottom: 1px solid var(--text-primary); }
@@ -1120,14 +1145,12 @@ html[data-two-color] .home-entry:hover,
 html[data-two-color] .home-entry:focus-visible { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .home-entry svg { color: var(--text-primary); }
 html[data-two-color] .home-keys { border: 1px solid var(--text-primary); background-color: var(--bg-primary); color: var(--text-primary); }
-html[data-two-color] .hp-container { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
-html[data-two-color] .hp-header { background-color: var(--bg-primary); border-bottom: 1px solid var(--text-primary); }
-html[data-two-color] .hp-icon { color: var(--text-primary); opacity: 1; }
-html[data-two-color] .hp-title { color: var(--text-primary); }
-html[data-two-color] .hp-body::-webkit-scrollbar-thumb { background-color: transparent; }
-html[data-two-color] .hp-preview-text { color: var(--text-primary); background-color: transparent; border: none; }
-html[data-two-color] .hp-loading,
-html[data-two-color] .hp-not-found { color: var(--text-primary); opacity: 1; }
+html[data-two-color] .hover-preview,
+html[data-two-color] .hover-preview-page { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
+html[data-two-color] .hover-preview .embed-content :is(a, .md-wikilink),
+html[data-two-color] .hover-preview-none,
+html[data-two-color] .hover-preview-name,
+html[data-two-color] .hover-preview-about { color: var(--text-primary); }
 html[data-two-color] .im-format { border: 1px solid transparent; background-color: transparent; color: var(--text-primary); }
 html[data-two-color] .im-format:hover:not(:disabled) { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .im-format-on { border-color: var(--text-primary); color: var(--text-primary); }
@@ -1319,6 +1342,24 @@ html[data-two-color] .nc-cancel-btn:hover { color: var(--text-primary); border-c
 html[data-two-color] .nc-action-btn { color: var(--bg-primary); background-color: var(--text-primary); border: none; }
 html[data-two-color] .nc-action-btn:hover:not(:disabled) { filter: none; }
 html[data-two-color] .nc-action-btn:disabled { opacity: 1; color: var(--text-primary); background-color: var(--bg-primary); outline: 1px dashed var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .pin { color: var(--text-primary); }
+html[data-two-color] .pin-yellow,
+html[data-two-color] .pin-blue,
+html[data-two-color] .pin-pink,
+html[data-two-color] .pin-green,
+html[data-two-color] .pin-peach,
+html[data-two-color] .pin-purple { background-color: var(--bg-primary); }
+html[data-two-color] .pin-head { border-bottom: 1px solid var(--text-primary); background-color: transparent; }
+html[data-two-color] .pin-button { border: 0; background-color: transparent; color: var(--text-primary); }
+html[data-two-color] .pin-button:hover { background-color: transparent; color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .pin-body .embed-content :is(a, .md-wikilink),
+html[data-two-color] .pin-none { color: var(--text-primary); }
+html[data-two-color] .pin-dot { border: 1px solid var(--text-primary); opacity: 0; }
+html[data-two-color] .pin:hover .pin-dot,
+html[data-two-color] .pin:focus-within .pin-dot { opacity: 1; }
+html[data-two-color] .pin-dot-on { border: 2px solid var(--text-primary); }
+html[data-two-color] .pin-corner::after { border-right: 1.5px solid var(--text-primary); border-bottom: 1.5px solid var(--text-primary); }
+html[data-two-color] .home-screen-row { border-top: 1px solid var(--text-primary); }
 html[data-two-color] .plugin-manager-overlay { background-color: transparent; }
 html[data-two-color] .plugin-manager-modal { background-color: var(--bg-primary); border: 1px solid var(--text-primary); }
 html[data-two-color] .pm-header { border-bottom: 1px solid var(--text-primary); }
@@ -1780,8 +1821,10 @@ html[data-two-color] .cm-editor .cm-activeLineGutter { background-color: transpa
 html[data-two-color] .cm-editor.cm-focused,
 html[data-two-color] .cm-editor .cm-content:focus { outline: none; }
 html[data-two-color] .cm-editor .cm-activeLine { background-color: transparent !important; }
-html[data-two-color] .cm-editor .cm-block-handle { color: var(--text-primary); opacity: 1; }
-html[data-two-color] .cm-editor .cm-block-handle:hover { opacity: 1; background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .cm-editor .cm-block-handle,
+html[data-two-color] .cm-editor .cm-block-add { color: var(--text-primary); opacity: 1; }
+html[data-two-color] .cm-editor .cm-block-handle:hover,
+html[data-two-color] .cm-editor .cm-block-add:hover { opacity: 1; background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
 html[data-two-color] .cm-editor .cm-block-shade { background-color: transparent; }
 html[data-two-color] .cm-editor .cm-block-drop { background-color: var(--text-primary); }
 html[data-two-color] .cm-editor .cm-block-drop-stays { opacity: 1; }

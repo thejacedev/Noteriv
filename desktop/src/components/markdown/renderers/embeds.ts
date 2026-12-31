@@ -2,10 +2,12 @@ import type { InlineContext, InlineRenderer, InlineReplacement } from "../types"
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
 import { noteDirection, type TextDirection } from "@/lib/text-direction";
 import {
+  drawTaskBoxes,
   embedTitle,
   extractEmbedSection,
   parseEmbed,
   truncateEmbed,
+  unescapeHtml,
   type ParsedEmbed,
 } from "@/lib/embed-utils";
 import { localImageTag, vaultImagePath } from "./images";
@@ -268,16 +270,6 @@ function chip(label: string, extraClass = ""): string {
   return `<span class="${cls}"><span class="md-embed-icon">&#8689;</span> ${escapeHtml(label)}</span>`;
 }
 
-/** Text the HTML converter escaped, as it was written. */
-function unescapeHtml(text: string): string {
-  return text
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
-
 /**
  * Render a note's markdown for display inside an embed. `notePath` is the
  * embedded note: the paths in it start from its folder, not from the folder
@@ -285,7 +277,7 @@ function unescapeHtml(text: string): string {
  */
 function renderEmbeddedMarkdown(markdown: string, vaultPath: string, notePath: string): string {
   const { text, hiddenLines } = truncateEmbed(markdown);
-  let html = markdownToHTML(text);
+  let html = drawTaskBoxes(markdownToHTML(text));
 
   // The converter leaves wiki links as text. Make them (and nested embeds,
   // which are not expanded again) into links the app's click handler opens.

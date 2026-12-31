@@ -1,7 +1,7 @@
 /**
  * Colored highlights (issue 87), written as Obsidian 1.14 writes them: a color
  * emoji right after the opening `==`, as in `==🔴Important==`. A highlight
- * without one keeps the theme's own highlight color. The emoji is part of the
+ * without one is yellow. The emoji is part of the
  * note and stays in the file; only where the note is drawn is it left out.
  *
  * Everything that reads or changes a highlight goes through this file: the
@@ -35,6 +35,25 @@ export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: "black", emoji: "\u{26AB}", label: "Black" },
   { id: "white", emoji: "\u{26AA}", label: "White" },
 ];
+
+/**
+ * What each color looks like on a light page and on a dark one: the first six
+ * are Obsidian's default colors (issue 185), the same in every theme. Mixed
+ * into the page by `HIGHLIGHT_STRENGTH`.
+ */
+export const HIGHLIGHT_PALETTE: Record<"light" | "dark", Record<HighlightColorId, string>> = {
+  light: {
+    red: "#e93147", orange: "#ec7500", yellow: "#e0ac00", green: "#08b94e", blue: "#086ddd", purple: "#7852ee",
+    brown: "#a9704a", black: "#000000", white: "#ffffff",
+  },
+  dark: {
+    red: "#fb464c", orange: "#e9973f", yellow: "#e0de71", green: "#44cf6e", blue: "#027aff", purple: "#a882ff",
+    brown: "#a9704a", black: "#000000", white: "#ffffff",
+  },
+};
+
+/** How much of the color there is in a highlight. The styles say it again; black and white have less there. */
+export const HIGHLIGHT_STRENGTH = 0.3;
 
 const VARIATION_SELECTOR = "\uFE0F";
 

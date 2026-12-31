@@ -13,6 +13,11 @@ import SettingsModal, { type Section as SettingsSection } from "@/components/Set
 import AiChatPanel from "@/components/AiChatPanel";
 import HomeScreen from "@/components/HomeScreen";
 import QuickOpen from "@/components/QuickOpen";
+import FolderPicker from "@/components/FolderPicker";
+import EmojiPicker from "@/components/EmojiPicker";
+import { pathInVault, removePinned, renamePinned, togglePinned, type HomePins } from "@/lib/pinned-notes";
+import { usePinnedNotes } from "@/lib/use-pinned-notes";
+import { movedInto, movedMessage } from "@/lib/move-to-folder";
 import VaultSearch from "@/components/VaultSearch";
 import CommandPalette from "@/components/CommandPalette";
 import { neighbourTab, tabsInShownOrder } from "@/lib/tab-order";
@@ -21,7 +26,7 @@ import OutlinePanel from "@/components/OutlinePanel";
 import VimMode from "@/components/VimMode";
 import TextDirectionButton from "@/components/TextDirectionButton";
 import { DIRECTION_PROPERTY, noteDirection, textDirectionOf } from "@/lib/text-direction";
-import PanelButton, { type PanelToggle, type PanelWithButton } from "@/components/PanelButton";
+import PanelButton, { type PanelAboutFile, type PanelToggle, type PanelWithButton } from "@/components/PanelButton";
 import BacklinksPanel from "@/components/BacklinksPanel";
 import TagPane from "@/components/TagPane";
 import TemplatePicker from "@/components/TemplatePicker";
@@ -54,7 +59,7 @@ import {
   type Layout,
   type LayoutStore,
 } from "@/lib/workspaces";
-import { hasInvalidProperties, parsePropertyTypes, readProperties, serializePropertyTypes, setProperty, type PropertyType } from "@/lib/properties";
+import { deleteProperty, hasInvalidProperties, parsePropertyTypes, readProperties, serializePropertyTypes, setProperty, type PropertyType } from "@/lib/properties";
 import {
   FAVORITE_PROPERTY,
   bookmarksWithFavorites,
@@ -156,9 +161,12 @@ import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings
 import { pickVaultUniqueNotes, vaultUniqueNotesFrom, type VaultUniqueNotes } from "@/lib/vault-unique-notes";
 import { takeSpoilerClicks } from "@/lib/spoiler-clicks";
 import { extraMarks } from "@/lib/extra-marks";
+import { toolbarOnTop } from "@/lib/toolbar-place";
+import { setSelectionLinkDialog } from "@/components/markdown/selection-toolbar";
 import { addConflicts, conflictsFor, dismissConflicts, removeConflictCopy, splitPath, type SyncConflict } from "@/lib/sync-conflicts";
 import SyncConflictNotice from "@/components/SyncConflictNotice";
 import {
+  toggleUnderline,
   wrapSelection,
   insertHorizontalRule as editorInsertHR,
   insertCodeBlock as editorInsertCodeBlock,
@@ -216,6 +224,8 @@ const HtmlView = dynamic(() => import("@/components/HtmlView"), { ssr: false });
 const ReadOnlyView = dynamic(() => import("@/components/ReadOnlyView"), { ssr: false });
 const GraphView = dynamic(() => import("@/components/GraphView"), { ssr: false });
 const Canvas = dynamic(() => import("@/components/Canvas"), { ssr: false });
+const HoverPreview = dynamic(() => import("@/components/HoverPreview"), { ssr: false });
+const PinnedNotes = dynamic(() => import("@/components/PinnedNotes"), { ssr: false });
 const ImageViewer = dynamic(() => import("@/components/ImageViewer"), { ssr: false });
 const MediaViewer = dynamic(() => import("@/components/MediaViewer"), { ssr: false });
 const ModelViewer = dynamic(() => import("@/components/ModelViewer"), { ssr: false });
@@ -228,7 +238,7 @@ const KnowledgeIngest = dynamic(() => import("@/components/KnowledgeIngest"), { 
 
 type ViewMode = "live" | "source" | "view" | "split" | "mindmap";
 type HtmlMode = Exclude<ViewMode, "live" | "split" | "mindmap">;
-const VIEW_MODE_NAMES: Record<ViewMode, string> = { live: "Live", view: "View", source: "Source", split: "Split", mindmap: "Mindmap" };
+const VIEW_MODE_NAMES: Record<ViewMode, string> = { live: "Live", view: "Preview", source: "Source", split: "Split", mindmap: "Mindmap" };
 type AppState = "loading" | "setup" | "app";
 
 interface TabState {
@@ -418,8 +428,13 @@ function Home() {
   const [showSetupWizard, setShowSetupWizard] = useState(false);
 
   // Vault
-  const [vaults, setVaults] = useState<Vault[]>([]);
+  const [vaultList, setVaults] = useState<Vault[]>([]);
   const [activeVault, setActiveVault] = useState<Vault | null>(null);
+  // The open vault is read again as it opens, and may have another icon then.
+  const vaults = useMemo(
+    () => vaultList.map((vault) => (vault.id === activeVault?.id ? activeVault : vault)),
+    [vaultList, activeVault]
+  );
 
   // Tabs
   const [tabs, setTabs] = useState<TabState[]>([]);
@@ -670,6 +685,10 @@ function Home() {
       cursor: from,
     });
   }, []);
+  useEffect(() => {
+    setSelectionLinkDialog(openLinkDialog);
+    return () => setSelectionLinkDialog(null);
+  }, [openLinkDialog]);
   const closeLinkDialog = useCallback(() => {
     setLinkDialog(null);
     linkDialog?.view.focus();
@@ -1057,11 +1076,11 @@ function Home() {
       <SourceEditor key="html" language="html" content={tab.content} onChange={onChange} onViewReady={onViewReady} vaultPath={activeVault?.path} notePath={tab.filePath} places={places} />
     );
 
-  const hasTabs = tabs.length > 0;
-
   /** The side panels that have a button, in the ribbon or in the title bar. */
-  const panelToggles = {
-    ...(hasTabs && {
+  const panelToggles: Partial<Record<PanelWithButton, PanelToggle>> & Record<Exclude<PanelWithButton, "ai chat" | PanelAboutFile>, PanelToggle> = {
+    // A panel about the open file has nothing to show without one. One that
+    // was open comes back with the next file (issue 182).
+    ...(currentTab && {
       "version history": { shown: showVersionHistory, onToggle: () => setShowVersionHistory((shown) => !shown) },
       outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
       "note properties": { shown: showNoteProperties, onToggle: () => showNotePropertiesPane(!showNoteProperties) },
@@ -1069,9 +1088,10 @@ function Home() {
     calendar: { shown: showCalendar, onToggle: () => showCalendarPane(!showCalendar) },
     tags: { shown: showTagPane, onToggle: () => setShowTagPane((shown) => !shown) },
     bookmarks: { shown: showBookmarks, onToggle: () => showBookmarksPane(!showBookmarks) },
+    trash: { shown: showTrash, onToggle: () => setShowTrash((shown) => !shown) },
     // Only for those who have chosen a provider. The command is always there.
     ...((settings.aiProvider || showAiChat) && { "ai chat": { shown: showAiChat, onToggle: () => setShowAiChat((shown) => !shown) } }),
-  } satisfies Partial<Record<PanelWithButton, PanelToggle>>;
+  };
 
   /** The side panels showing now, by name. */
   const panelsShown = useMemo(() => openPanels({
@@ -1086,7 +1106,8 @@ function Home() {
     calendar: showCalendar,
     "ai chat": showAiChat,
     "version history": showVersionHistory,
-  }), [showVersionHistory, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar, showAiChat]);
+    trash: showTrash,
+  }), [showTrash, showVersionHistory, showOutline, showBacklinks, showFootnotes, showTagPane, showBookmarks, showAllProperties, showLintPanel, showNoteProperties, showCalendar, showAiChat]);
 
   /** Show the side panels named and close the others. The bookmarks pane is left to the caller. */
   const applyPanels = useCallback((open: readonly string[]) => {
@@ -1100,6 +1121,7 @@ function Home() {
     showCalendarPane(open.includes("calendar"));
     setShowAiChat(open.includes("ai chat"));
     setShowVersionHistory(open.includes("version history"));
+    setShowTrash(open.includes("trash"));
   }, [showNotePropertiesPane, showCalendarPane]);
 
   const saveWorkspace = useCallback(async () => {
@@ -2000,6 +2022,27 @@ function Home() {
     if (line !== undefined) setJumpTick((t) => t + 1);
   }, [openFile]);
 
+  // The notes on the home screen (issue 181), kept in the vault too.
+  const { pinned, pinnedReady, changePins } = usePinnedNotes(activeVault?.path ?? null, vaultFilesTick);
+  const togglePinnedNote = useCallback((path: string) => {
+    const inside = activeVault && canHoldFavorite(path) ? pathInVault(path, activeVault.path) : null;
+    if (inside === null || !pinnedReady) {
+      showStatusNote("Only a note in the vault can be pinned to the home screen.");
+      return;
+    }
+    const was = pinned.some((note) => note.path === inside);
+    changePins((notes) => (notes.some((note) => note.path === inside) === was ? togglePinned(notes, inside) : notes));
+    showStatusNote(was ? "Unpinned from the home screen." : "Pinned. The home screen shows it while no file is open.");
+    return !was;
+  }, [activeVault, pinned, pinnedReady, changePins, showStatusNote]);
+  const homePins = useMemo((): HomePins | undefined => {
+    if (!settings.homeNotes || !activeVault) return undefined;
+    return {
+      has: (path) => pinned.some((note) => note.path === pathInVault(path, activeVault.path)),
+      toggle: togglePinnedNote,
+    };
+  }, [settings.homeNotes, activeVault, pinned, togglePinnedNote]);
+
   // Bookmarks live in the vault, so they are loaded when a vault opens and
   // written back whenever they change.
   const bookmarksVault = activeVault?.path ?? null;
@@ -2035,31 +2078,63 @@ function Home() {
   }, [bookmarks, bookmarksVault]);
 
 
-  // Set a note's `favorite` property. An open note is changed as the
-  // properties panel changes it, and saved as any edit is; a closed one is
-  // written now. A note whose properties cannot be read is left alone.
-  const setNoteFavorite = useCallback(async (filePath: string, favorite: boolean) => {
-    if (!canHoldFavorite(filePath) || !window.electronAPI) return;
+  // Set a property of a note, or with undefined take it out. An open note is
+  // changed as the properties panel changes it, and saved as any edit is; a
+  // closed one is written now. A note whose properties cannot be read is left
+  // alone. True when a closed note was written.
+  const setNoteProperty = useCallback(async (filePath: string, key: string, value: unknown, isSet: (value: unknown) => boolean): Promise<boolean> => {
+    if (!canHoldFavorite(filePath) || !window.electronAPI) return false;
     const name = fileNameOf(filePath);
     const open = tabsRef.current.find((t) => t.filePath === filePath && !t.kind);
     const text = open ? open.content : await window.electronAPI.readFile(filePath);
-    if (text === null || text === undefined) return;
-    if (favoriteValue(readProperties(text).find((p) => p.key === FAVORITE_PROPERTY)?.value) === favorite) return;
-    if (hasInvalidProperties(text)) {
-      showStatusNote(`The properties of ${name} could not be read, so its favorite property was not set.`);
-      return;
+    if (text === null || text === undefined) {
+      showStatusNote(`${name} could not be read, so its ${key} property was not set.`);
+      return false;
     }
-    const next = setProperty(text, FAVORITE_PROPERTY, favorite);
+    if (isSet(readProperties(text).find((p) => p.key === key)?.value)) return false;
+    if (hasInvalidProperties(text)) {
+      showStatusNote(`The properties of ${name} could not be read, so its ${key} property was not set.`);
+      return false;
+    }
+    const next = value === undefined ? deleteProperty(text, key) : setProperty(text, key, value);
     if (open) {
       if (filePath === activeTabRef.current) applyTextEditRef.current(next);
       else setTabs((prev) => prev.map((t) => (t.filePath === filePath ? { ...t, content: next } : t)));
-      return;
+      return false;
     }
-    if (await window.electronAPI.writeFile(filePath, next)) {
-      invalidateVaultIndex();
+    if (!(await window.electronAPI.writeFile(filePath, next))) {
+      showStatusNote(`${name} could not be written, so its ${key} property was not set.`);
+      return false;
+    }
+    invalidateVaultIndex();
+    return true;
+  }, [showStatusNote]);
+
+  const setNoteFavorite = useCallback(async (filePath: string, favorite: boolean) => {
+    if (await setNoteProperty(filePath, FAVORITE_PROPERTY, favorite, (value) => favoriteValue(value) === favorite)) {
       setFavoritesTick((t) => t + 1);
     }
+  }, [setNoteProperty]);
+
+  // Picking the icon of a note (issue 177) or of a vault (issue 184).
+  const [iconPicker, setIconPicker] = useState<
+    { at: { x: number; y: number }; title: string; current: string | null; removable: boolean } & ({ note: string } | { vault: Vault }) | null
+  >(null);
+  const pickNoteIcon = useCallback(async (filePath: string, at: { x: number; y: number }) => {
+    if (!window.electronAPI) return;
+    const name = noteTitleOf(filePath);
+    const open = tabsRef.current.find((t) => t.filePath === filePath && !t.kind);
+    const text = open ? open.content : await window.electronAPI.readFile(filePath);
+    if (!canHoldFavorite(filePath) || text === null || text === undefined || isBoardContent(text)) {
+      showStatusNote(`“${name}” cannot have an icon.`);
+      return;
+    }
+    const value = readProperties(text).find((p) => p.key === ICON_PROPERTY)?.value;
+    setIconPicker({ at, title: `Icon of “${name}”`, current: noteIcon(value), removable: value !== undefined, note: filePath });
   }, [showStatusNote]);
+  const pickVaultIcon = useCallback((vault: Vault, at: { x: number; y: number }) => {
+    setIconPicker({ at, title: `Icon of “${vault.name}”`, current: noteIcon(vault.icon), removable: !!vault.icon, vault });
+  }, []);
 
   const toggleBookmarkNow = useCallback((kind: BookmarkKind, target: string) => {
     if (!target) return;
@@ -2446,6 +2521,7 @@ function Home() {
     const gone = (path: string) =>
       path === filePath || path.startsWith(`${filePath}/`) || path.startsWith(`${filePath}\\`);
     setBookmarks((b) => removeBookmarkPaths(b, filePath));
+    if (activeVault) changePins((notes) => removePinned(notes, filePath, activeVault.path));
     setTabs((prev) => {
       const next = prev.filter((t) => !gone(t.filePath));
       if (activeTab && gone(activeTab)) {
@@ -2455,7 +2531,7 @@ function Home() {
       }
       return next;
     });
-  }, [activeTab]);
+  }, [activeTab, activeVault, changePins]);
 
   const handleFileRename = useCallback((oldPath: string, newPath: string) => {
     for (const places of Object.values(readingPlaces)) places.rename(oldPath, newPath);
@@ -2471,8 +2547,10 @@ function Home() {
     // renamed one after the other (issue 82).
     setActiveTab((current) => (current ? pathAfterRename(current, oldPath, newPath) : current));
     setBookmarks((b) => renameBookmarkPaths(b, oldPath, newPath));
-    if (activeVault) renameRecentFiles(localStorage, activeVault.path, oldPath, newPath);
-  }, [activeVault, readingPlaces]);
+    if (!activeVault) return;
+    renameRecentFiles(localStorage, activeVault.path, oldPath, newPath);
+    changePins((notes) => renamePinned(notes, oldPath, newPath, activeVault.path));
+  }, [activeVault, readingPlaces, changePins]);
 
   // A tab that was closed is forgotten: opened again, its note starts at the top.
   useEffect(() => {
@@ -2488,6 +2566,8 @@ function Home() {
   // Renames and moves run one at a time: each reads the open tabs and scans
   // the vault, and dragging several files to a folder starts one per file.
   const renameQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** What was said about links after the last rename, for a move to say with its own. */
+  const linksNoteRef = useRef("");
 
   // Rename or move a file or folder. With "Update links on rename" on, the
   // links to it are rewritten in every note, and the open tabs are brought
@@ -2497,7 +2577,9 @@ function Home() {
       if (!window.electronAPI) return false;
       const vaultPath = activeVault?.path;
       if (!settings.updateLinksOnRename || !vaultPath) {
-        return window.electronAPI.rename(oldPath, newPath);
+        const renamed = await window.electronAPI.rename(oldPath, newPath);
+        if (!renamed) showStatusNote("That could not be done. Something with that name may be there already.");
+        return renamed;
       }
 
       // The tabs as they are now, after any rename that ran before this one.
@@ -2535,6 +2617,7 @@ function Home() {
         );
       }
       const message = linkUpdateMessage(result);
+      linksNoteRef.current = message ?? "";
       if (message) showStatusNote(message);
       return true;
     };
@@ -2566,15 +2649,32 @@ function Home() {
   }, [currentTab, handleFileRename, renamePath]);
 
   const handleMoveFile = useCallback(async (sourcePath: string, destDir: string) => {
-    if (!window.electronAPI) return;
+    if (!window.electronAPI) return false;
     const name = fileNameOf(sourcePath);
     const newPath = childPath(destDir, name);
-    if (newPath === sourcePath) return;
+    if (newPath === sourcePath) return false;
     const success = await renamePath(sourcePath, newPath);
     if (success) {
       handleFileRename(sourcePath, newPath);
     }
+    return success;
   }, [handleFileRename, renamePath]);
+
+  /** Files and folders that wait for the folder they are to be moved to (issue 178). */
+  const [toMove, setToMove] = useState<string[] | null>(null);
+  const moveToFolder = useCallback(async (paths: string[], folder: string) => {
+    let moved = 0;
+    const failed: string[] = [];
+    linksNoteRef.current = "";
+    for (const path of movedInto(paths, folder)) {
+      if (await handleMoveFile(path, folder)) moved++;
+      else failed.push(fileNameOf(path));
+    }
+    setSidebarRefresh((k) => k + 1);
+    const name = folder === activeVault?.path ? activeVault.name : fileNameOf(folder);
+    showStatusNote(movedMessage(moved, failed, name, moved === 1 ? linksNoteRef.current : ""));
+    return moved;
+  }, [handleMoveFile, activeVault, showStatusNote]);
 
   const handleContentChange = useCallback((newContent: string) => {
     if (!activeTab) return;
@@ -4066,6 +4166,11 @@ function Home() {
     const view = editorViewRef.current;
     // Formatting goes to the note being typed in, which can be the one at the side.
     const typedIn = splitEditorViewRef.current?.hasFocus ? splitEditorViewRef.current : view;
+    // The panels about the open file are not on screen without one.
+    const fileIsOpen = () => {
+      if (!currentTab) showStatusNote("Open a note first.");
+      return currentTab !== null;
+    };
     // The editor on screen: the reading view has its own.
     const shownView = () => (shownMode === "view" ? readViewRef.current : editorViewRef.current);
     const actions: Record<Exclude<HotkeyAction, `goToTab${string}` | `switchToVault${string}`>, () => void> = {
@@ -4079,6 +4184,21 @@ function Home() {
       closeOtherTabs: handleCloseOtherTabs,
       reopenClosedTab: () => { void reopenClosedTab(); },
       deleteFile: handleDeleteFile,
+      changeNoteIcon: () => {
+        if (fileIsOpen() && currentTab) void pickNoteIcon(currentTab.filePath, { x: window.innerWidth / 2 - 168, y: 80 });
+      },
+      pinToHome: () => {
+        if (!fileIsOpen() || !currentTab) return;
+        // Pinned to be seen.
+        if (togglePinnedNote(currentTab.filePath) && !settingsRef.current.homeNotes) {
+          void handleSettingsChange({ ...settingsRef.current, homeNotes: true });
+        }
+      },
+      moveToFolder: () => {
+        if (!fileIsOpen() || !currentTab || !activeVault) return;
+        if (inVault(activeVault, currentTab.filePath)) setToMove([currentTab.filePath]);
+        else showStatusNote("Only a file in the vault can be moved to another folder.");
+      },
       nextTab: () => {
         const next = neighbourTab(tabsInShownOrder(tabs, pinnedTabs), activeTab, 1);
         if (next) setActiveTab(next.filePath);
@@ -4123,12 +4243,7 @@ function Home() {
       toggleItalic: () => { if (typedIn) wrapSelection(typedIn, "*", "*"); },
       toggleCode: () => { if (typedIn) wrapSelection(typedIn, "`", "`"); },
       toggleStrikethrough: () => { if (typedIn) wrapSelection(typedIn, "~~", "~~"); },
-      // `++` is only an underline while that is turned on. `<u>` always is.
-      toggleUnderline: () => {
-        if (!typedIn) return;
-        if (extraMarks().underline) wrapSelection(typedIn, "++", "++");
-        else wrapSelection(typedIn, "<u>", "</u>");
-      },
+      toggleUnderline: () => { if (typedIn) toggleUnderline(typedIn); },
       toggleSpoiler: () => {
         if (!extraMarks().spoilers) showStatusNote("Spoilers are off. Turn them on in Settings > Editor.");
         else if (typedIn) wrapSelection(typedIn, "||", "||");
@@ -4144,7 +4259,7 @@ function Home() {
       insertTable: () => { if (typedIn) editorInsertTable(typedIn); },
       gitSync: handleGitSync,
       dailyNote: handleDailyNote,
-      toggleOutline: () => setShowOutline((o) => !o),
+      toggleOutline: () => { if (fileIsOpen()) setShowOutline((o) => !o); },
       graphView: () => { setGraphStartsLocal(false); setShowGraphView(true); },
       localGraph: () => { setGraphStartsLocal(true); setShowGraphView(true); },
       toggleBacklinks: () => setShowBacklinks((b) => !b),
@@ -4194,7 +4309,7 @@ function Home() {
       exportPdfAnnotations: () => {
         if (pdfFile) { /* export handled inside PDFViewer */ }
       },
-      openTrash: () => setShowTrash(true),
+      openTrash: () => setShowTrash((shown) => !shown),
       togglePinTab: () => { if (activeTab) handleTogglePin(activeTab); },
       noteHistory: () => { if (currentTab) setShowNoteHistory(true); },
       timeScrubber: () => { if (currentTab) setShowTimeScrubber(true); },
@@ -4227,8 +4342,8 @@ function Home() {
         setAddPropertyIn(currentTab.filePath);
       },
       toggleAllProperties: () => setShowAllProperties((p) => !p),
-      toggleNoteProperties: () => showNotePropertiesPane(!showNoteProperties),
-      toggleVersionHistory: () => setShowVersionHistory((shown) => !shown),
+      toggleNoteProperties: () => { if (fileIsOpen()) showNotePropertiesPane(!showNoteProperties); },
+      toggleVersionHistory: () => { if (fileIsOpen()) setShowVersionHistory((shown) => !shown); },
       newBase: () => { void handleNewBase(); },
       importNotes: () => setShowImport(true),
       openWebReader: () => { if (webReaderUrl === null) setWebReaderUrl(""); },
@@ -4262,7 +4377,7 @@ function Home() {
       },
     };
     actions[action as keyof typeof actions]?.();
-  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane, settings.hideProperties, openLinkDialog, toggleTextDirection]);
+  }, [vaults, handleSwitchVault, pinnedTabs, handleSave, handleSaveAs, handleNewFile, handleNewFolder, handleOpenFile, activeTab, tabs, closeTab, handleCloseAllTabs, handleCloseOtherTabs, reopenClosedTab, handleDeleteFile, handleGitSync, handleToggleFullscreen, handleToggleSidebar, handleZenMode, handleDailyNote, activeVault, openFile, content, currentTab, handleNewBoard, handleNewDrawing, handleInsertToc, handleUpdateToc, handleInsertDataview, handleFocusMode, handlePublish, pdfFile, handleTogglePin, handleSplitRight, handleCloseSplit, exportZip, openKnowledgeIngest, viewMode, shownMode, htmlTab, layoutStore, saveLayoutAs, handleNewBase, handleUniqueNote, openPopout, webReaderUrl, setWebReaderUrl, showBookmarks, showBookmarksPane, toggleBookmark, showNoteProperties, showNotePropertiesPane, showCalendar, showCalendarPane, settings.hideProperties, openLinkDialog, toggleTextDirection, pickNoteIcon, togglePinnedNote]);
 
   // ============================================================
   // Recent commands handler
@@ -4315,6 +4430,26 @@ function Home() {
       await window.electronAPI.saveSettings(settingsToStore(stored, newSettings, syncVault, !activeVault));
     }
   }, [activeVault]);
+
+  const setIconOfNote = useCallback(async (filePath: string, icon: string | null) => {
+    const written = await setNoteProperty(filePath, ICON_PROPERTY, icon ?? undefined, (value) => value === (icon ?? undefined));
+    if (written) setSidebarRefresh((k) => k + 1);
+    if (icon && !settingsRef.current.noteIcons) {
+      // Picked to be seen.
+      void handleSettingsChange({ ...settingsRef.current, noteIcons: true });
+      showStatusNote("Note icons are shown now. You can hide them again in Settings > General.");
+    }
+  }, [setNoteProperty, handleSettingsChange, showStatusNote]);
+
+  const setVaultIcon = useCallback(async (vault: Vault, icon: string | null) => {
+    const updated = await window.electronAPI?.updateVault(vault.id, { icon });
+    if (!updated) {
+      showStatusNote(`The icon of “${vault.name}” could not be saved.`);
+      return;
+    }
+    setVaults((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+    setActiveVault((prev) => (prev?.id === updated.id ? updated : prev));
+  }, [showStatusNote]);
 
   // Ctrl+= / Ctrl+- / Ctrl+0: zoom the whole app (issue 78). Up to 3.4.0
   // Ctrl+= and Ctrl+- changed the editor's font size.
@@ -4422,6 +4557,13 @@ function Home() {
     return () => cleanups.forEach((fn) => fn());
   }, [appState, handleSave, handleSaveAs, handleNewFile, handleOpenFile, showKnowledgeIngest]);
 
+  // The icon in the system tray (issue 189).
+  useEffect(() => {
+    window.electronAPI?.showTrayIcon?.(settings.trayIcon).catch((e: unknown) => {
+      showStatusNote(e instanceof Error ? e.message : String(e));
+    });
+  }, [settings.trayIcon, showStatusNote]);
+
   // Folder opening must also work before the first vault has been configured.
   useEffect(() => {
     if (typeof window === "undefined" || !window.electronAPI) return;
@@ -4479,6 +4621,18 @@ function Home() {
       />
     );
 
+  /** What is shown while no file is open, or with `row`, what is below the pinned notes then. */
+  const homeScreen = (row: boolean) => (
+    <HomeScreen
+      hasVault={activeVault !== null}
+      platform={platform}
+      keysOf={getKeys}
+      onAction={handleCommandExecute}
+      onOpenFolder={() => { void handleOpenFolderAsVault(); }}
+      row={row}
+    />
+  );
+
   return (
     <div className={`flex flex-col h-screen${zenMode ? " zen-mode" : ""}`}>
       {!zenMode && (
@@ -4489,7 +4643,7 @@ function Home() {
           activeVault={activeVault}
           sidebarCollapsed={sidebarCollapsed}
           viewMode={shownMode}
-          showViewModes={hasTabs && !currentTab?.kind}
+          showViewModes={currentTab !== null && !currentTab.kind}
           showLiveMode={!htmlTab}
           showNoteModes={!htmlTab && !boardTab}
           pinnedTabs={pinnedTabs}
@@ -4504,6 +4658,8 @@ function Home() {
           onSwitchVault={handleSwitchVault}
           onCreateVault={() => { void openSetupWizard(); }}
           onDeleteVault={handleDeleteVault}
+          onChangeVaultIcon={pickVaultIcon}
+          homePins={homePins}
           onTogglePin={handleTogglePin}
           onCloseOtherTabs={handleCloseOtherTabs}
           onCloseAllTabs={handleCloseAllTabs}
@@ -4615,7 +4771,7 @@ function Home() {
                 </svg>
               </button>
               {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
-              {!settings.panelButtonsInTitleBar && (["version history", "outline", "note properties", "tags", "bookmarks"] as const).map((panel) => {
+              {!settings.panelButtonsInTitleBar && (["version history", "outline", "note properties", "tags", "bookmarks", "trash"] as const).map((panel) => {
                 const toggle = panelToggles[panel];
                 return toggle && <PanelButton key={panel} panel={panel} place="ribbon" {...toggle} />;
               })}
@@ -4653,6 +4809,10 @@ function Home() {
             onFileDelete={handleFileDelete}
             onFileRename={handleFileRename}
             onMoveFile={handleMoveFile}
+            onMoveTo={moveToFolder}
+            onChooseFolder={setToMove}
+            homePins={homePins}
+            onChangeIcon={(path, at) => { void pickNoteIcon(path, at); }}
             onNewFile={handleNewFile}
             onNewFolder={handleNewFolder}
             collapsed={sidebarCollapsed}
@@ -4710,11 +4870,13 @@ function Home() {
                       filePath={currentTab.filePath}
                       onRename={handleRenameCurrentFile}
                       icon={noteIcons?.get(titleKey(currentTab.filePath)) ?? null}
+                      onIconClick={(at) => { void pickNoteIcon(currentTab.filePath, at); }}
                       color={noteColors?.get(titleKey(currentTab.filePath)) ?? null}
                       dir={canHoldFavorite(currentTab.filePath) ? noteDirection(content, textDirectionOf(settings.textDirection)) : undefined}
                     />
                   )}
                   {!zenMode &&
+                    toolbarOnTop(settings.formattingToolbar) &&
                     !isBoardFile(currentTab.filePath) &&
                     !isBoardContent(content) &&
                     !htmlTab &&
@@ -4796,13 +4958,20 @@ function Home() {
               direction="horizontal"
             />
           ) : !currentTab ? (
-            <HomeScreen
-              hasVault={activeVault !== null}
-              platform={platform}
-              keysOf={getKeys}
-              onAction={handleCommandExecute}
-              onOpenFolder={() => { void handleOpenFolderAsVault(); }}
-            />
+            settings.homeNotes && activeVault && pinned.length > 0 ? (
+              <PinnedNotes
+                key={activeVault.id}
+                vaultPath={activeVault.path}
+                notes={pinned}
+                onChange={changePins}
+                onOpen={(path) => { void openFile(path); }}
+                iconOf={(path) => noteIcons?.get(titleKey(path)) ?? null}
+              >
+                {homeScreen(true)}
+              </PinnedNotes>
+            ) : (
+              homeScreen(false)
+            )
           ) : currentTab.kind === "canvas" && activeVault ? (
             <Canvas
               filePath={currentTab.filePath}
@@ -4847,30 +5016,22 @@ function Home() {
         )}
 
         {/* Right side panels */}
-        {showVersionHistory && (
+        {showVersionHistory && currentTab && (
           <VersionHistoryPanel
             note={
-              !currentTab
-                ? { notice: "Open a note to see its earlier versions here." }
-                : currentTab.kind
-                  ? { notice: "Only notes and HTML files have a version history." }
-                  : !activeVault || !inVault(activeVault, currentTab.filePath)
-                    ? { notice: "Versions are kept of the files in the vault only." }
-                    : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
+              currentTab.kind
+                ? { notice: "Only notes and HTML files have a version history." }
+                : !activeVault || !inVault(activeVault, currentTab.filePath)
+                  ? { notice: "Versions are kept of the files in the vault only." }
+                  : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
             }
             onRestore={restoreText}
             onClose={() => setShowVersionHistory(false)}
           />
         )}
-        {showOutline && (
+        {showOutline && currentTab && (
           <OutlinePanel
-            note={
-              !currentTab
-                ? { notice: "Open a note to see its headings here." }
-                : currentTab.kind || htmlTab
-                  ? { notice: "Only notes have an outline." }
-                  : { content }
-            }
+            note={currentTab.kind || htmlTab ? { notice: "Only notes have an outline." } : { content }}
             position={linePosition}
             onHeadingClick={handleHeadingClick}
             onClose={() => setShowOutline(false)}
@@ -4883,24 +5044,22 @@ function Home() {
             onClose={() => setShowFootnotes(false)}
           />
         )}
-        {showNoteProperties && (
+        {showNoteProperties && currentTab && (
           <NotePropertiesPanel
             note={
-              !currentTab
-                ? { notice: "Open a note to see its properties here." }
-                : currentTab.kind
-                  ? { notice: "Only notes and HTML files have properties." }
-                  : htmlTab
-                    ? { filePath: currentTab.filePath, html: content }
-                    : isBoardFile(currentTab.filePath) || isBoardContent(content)
-                      ? { notice: "A board's properties are not shown here." }
-                      : { filePath: currentTab.filePath, content }
+              currentTab.kind
+                ? { notice: "Only notes and HTML files have properties." }
+                : htmlTab
+                  ? { filePath: currentTab.filePath, html: content }
+                  : isBoardFile(currentTab.filePath) || isBoardContent(content)
+                    ? { notice: "A board's properties are not shown here." }
+                    : { filePath: currentTab.filePath, content }
             }
             onChange={applyTextEdit}
             types={propertyTypes}
             onTypeChange={changePropertyType}
             vaultPath={activeVault?.path ?? null}
-            addRequested={addPropertyIn !== null && addPropertyIn === currentTab?.filePath}
+            addRequested={addPropertyIn !== null && addPropertyIn === currentTab.filePath}
             onAddStarted={addPropertyStarted}
             onClose={() => showNotePropertiesPane(false)}
           />
@@ -4972,6 +5131,17 @@ function Home() {
             weekStart={weekStartDay(settings.weekStart)}
           />
         )}
+        {showTrash && activeVault && (
+          <TrashPanel
+            key={`trash:${activeVault.path}`}
+            vaultPath={activeVault.path}
+            changes={sidebarRefresh + vaultFilesTick}
+            toSystem={settings.deletedFiles === "system"}
+            onRestored={() => setSidebarRefresh((k) => k + 1)}
+            onNotice={showStatusNote}
+            onClose={() => setShowTrash(false)}
+          />
+        )}
         {showAiChat && (
           <AiChatPanel
             settings={settings}
@@ -4990,7 +5160,7 @@ function Home() {
       {!zenMode && (
         <div className="flex items-center justify-between h-6 px-3 bg-[var(--bg-secondary)] border-t border-[var(--border)] text-[10px] text-[var(--text-muted)] select-none shrink-0">
           <div className="flex items-center gap-3">
-            <span>{VIEW_MODE_NAMES[shownMode]}</span>
+            {currentTab && !currentTab.kind && <span>{VIEW_MODE_NAMES[shownMode]}</span>}
             {activeVault && <span>{activeVault.name}</span>}
             {activeTab && (
               <span className="truncate max-w-md">
@@ -5094,6 +5264,34 @@ function Home() {
           onClose={() => { setShowQuickOpen(false); setQuickOpenQuery(""); }}
           initialQuery={quickOpenQuery}
           onSearchText={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
+        />
+      )}
+
+      {/* The file the pointer rests on, in the file list or the tab bar (issue 179) */}
+      {settings.hoverPreviews && (
+        <HoverPreview vault={activeVault} openText={(path) => tabs.find((t) => t.filePath === path && !t.kind)?.content} />
+      )}
+
+      {/* The icon of a note or a vault (issues 177 and 184) */}
+      {iconPicker && (
+        <EmojiPicker
+          at={iconPicker.at}
+          title={iconPicker.title}
+          current={iconPicker.current}
+          removable={iconPicker.removable}
+          onPick={(emoji) => { void (("vault" in iconPicker) ? setVaultIcon(iconPicker.vault, emoji) : setIconOfNote(iconPicker.note, emoji)); }}
+          onClose={() => setIconPicker(null)}
+        />
+      )}
+
+      {/* The folder something is to be moved to (issue 178) */}
+      {toMove && activeVault && (
+        <FolderPicker
+          vault={activeVault}
+          paths={toMove}
+          prompt={toMove.length === 1 ? `Move “${noteTitleOf(toMove[0])}” to…` : `Move ${toMove.length} files to…`}
+          onPick={(folder) => { void moveToFolder(toMove, folder); }}
+          onClose={() => setToMove(null)}
         />
       )}
 
@@ -5332,15 +5530,6 @@ function Home() {
           content={content}
           onContentChange={handleContentChange}
           onClose={() => setShowCollab(false)}
-        />
-      )}
-
-      {/* Trash Panel */}
-      {showTrash && activeVault && (
-        <TrashPanel
-          vaultPath={activeVault.path}
-          onClose={() => setShowTrash(false)}
-          onRestored={() => setSidebarRefresh((k) => k + 1)}
         />
       )}
 

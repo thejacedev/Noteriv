@@ -184,20 +184,21 @@ const PRINT_STYLES = `
     print-color-adjust: exact;
   }
 
+  /* The highlight colors of the app on white paper. */
   mark {
-    background: #fde68a;
+    background: #f6e6b3;
     color: inherit;
     padding: 0.05em 0.15em;
     border-radius: 2px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  mark.md-highlight-red { background: #fecaca; }
-  mark.md-highlight-orange { background: #fed7aa; }
-  mark.md-highlight-green { background: #bbf7d0; }
-  mark.md-highlight-blue { background: #bfdbfe; }
-  mark.md-highlight-purple { background: #e9d5ff; }
-  mark.md-highlight-brown { background: #e3cdb9; }
+  mark.md-highlight-red { background: #f8c1c8; }
+  mark.md-highlight-orange { background: #f9d6b3; }
+  mark.md-highlight-green { background: #b5eaca; }
+  mark.md-highlight-blue { background: #b5d3f5; }
+  mark.md-highlight-purple { background: #d7cbfa; }
+  mark.md-highlight-brown { background: #e5d4c9; }
   mark.md-highlight-black { background: #c4c7cc; }
   /* White on white paper: the outline is what shows. */
   mark.md-highlight-white { background: #ffffff; border: 0.5pt solid #9ca3af; }

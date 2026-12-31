@@ -402,3 +402,25 @@ html[data-two-color] .sb-guide {
 /* Added and removed lines have + and - in front; the letters say it too. */
 html[data-two-color] .nh-diff-add .nh-diff-text { font-weight: 700; }
 html[data-two-color] .nh-diff-remove .nh-diff-text { text-decoration: line-through; }
+
+/* ── Notes pinned to the home screen ── */
+
+/* Their paper is dark on light in every other theme, whatever the theme is. */
+html[data-two-color] .pin {
+  --text-primary: var(--two-ink);
+  --text-secondary: var(--two-ink);
+  --text-muted: var(--two-ink);
+  --accent: var(--two-ink);
+  --border: var(--two-ink);
+  --bg-primary: var(--two-paper);
+  --bg-secondary: var(--two-paper);
+  --bg-tertiary: var(--two-paper);
+  --bg-surface: var(--two-paper);
+  --bg-hover: var(--two-paper);
+  border: 1px solid var(--two-ink);
+}
+
+/* There are no colors to pick here. */
+html[data-two-color] .pin-dot {
+  display: none;
+}

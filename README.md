@@ -88,7 +88,7 @@ Most note apps lock you into their cloud, their format, or their platform. Noter
 - **Text direction**: right to left or left to right, per note or for all notes (desktop)
 - **Focus mode**: dims every line except the active one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>
 - **Split editor**: two notes side by side. Right-click a note → "Open to the Side", a tab → "Open in Split", or <kbd>Ctrl</kbd>+<kbd>\\</kbd>
-- **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/View) per file, kept across restarts
+- **Per-file view mode**: right-click in the editor to set a default mode (Live/Source/Preview) per file, kept across restarts
 - **Multi-select sidebar**: <kbd>Ctrl</kbd>+click to toggle, <kbd>Shift</kbd>+click for a range. Merge, delete or move in bulk
 
 </details>
@@ -246,7 +246,7 @@ Plus community themes from [NoterivThemes](https://github.com/thejacedev/Noteriv
 | Font size | 12px – 24px |
 | Line height | 1.2 – 2.0 |
 | Tab size | 2, 4, 8 |
-| Text font | Inter, System, Serif, Monospace (note text in Live and View) |
+| Text font | Inter, System, Serif, Monospace (note text in Live and Preview) |
 | Code font | JetBrains Mono, System Mono, and Fira Code, Cascadia Code, Source Code Pro, SF Mono when installed |
 | Theme | 16 built-in + community + custom |
 | Accent color | 8 options |

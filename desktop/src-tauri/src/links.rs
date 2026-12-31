@@ -283,6 +283,30 @@ pub(crate) fn list_vault(vault: &Path) -> Vec<String> {
     out
 }
 
+/// Every folder in the vault, also the empty ones, the way `list_vault` lists
+/// its files.
+pub(crate) fn list_folders(vault: &Path) -> Vec<String> {
+    fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // Not the folder a link leads to: it may lead out of the vault, or back into it.
+            if name.starts_with('.') || name == "node_modules" || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let rel = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
+            walk(&entry.path(), &rel, out);
+            out.push(rel);
+        }
+    }
+    let mut out = Vec::new();
+    walk(vault, "", &mut out);
+    out.sort();
+    out
+}
+
 /// How a link's file part is compared: `\` read as `/`, lower case.
 fn key(text: &str) -> String {
     text.replace('\\', "/").to_lowercase()
@@ -1154,6 +1178,18 @@ fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     })
 }
 
+/// Whether something else is at the place a file or folder is to be renamed
+/// to: `fs::rename` replaces it without a word. The one case where something
+/// may already be there is a change of letter case on a system that ignores
+/// case, where the new name is the same file.
+pub(crate) fn is_taken(old_path: &Path, new_path: &Path) -> bool {
+    new_path.exists()
+        && !matches!(
+            (dunce::canonicalize(old_path), dunce::canonicalize(new_path)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 /// Rename or move a file or folder inside a vault and rewrite the links
 /// that the rename would break.
 ///
@@ -1171,17 +1207,8 @@ pub(crate) fn rename_and_update(
     if !old_path.exists() {
         return Err("The file to rename no longer exists.".into());
     }
-    // `rename` replaces whatever is at the new path without a word. The one
-    // case where something may already be there is a change of letter case on
-    // a system that ignores case, where the new name is the same file.
-    if new_path.exists() {
-        let same_file = matches!(
-            (dunce::canonicalize(old_path), dunce::canonicalize(new_path)),
-            (Ok(a), Ok(b)) if a == b
-        );
-        if !same_file {
-            return Err("Something with that name already exists there.".into());
-        }
+    if is_taken(old_path, new_path) {
+        return Err("Something with that name already exists there.".into());
     }
 
     let files = list_vault(vault);
@@ -2344,6 +2371,29 @@ Left alone: [site](https://example.com/attachments/photo.png) [mail](mailto:a@b.
         // The unsaved text is never written to disk by the rename.
         assert_eq!(read(&vault, "Draft.md"), "saved: [[Home]]\n");
         assert_eq!(read(&vault, "Home.md"), "inbox\n");
+    }
+
+    #[test]
+    fn every_folder_is_listed_also_an_empty_one() {
+        let vault = scratch("folders");
+        write(&vault, "Work/Plans/Year.md", "year\n");
+        write(&vault, ".noteriv/icons/x.txt", "x");
+        write(&vault, "node_modules/a/b.md", "b");
+        fs::create_dir_all(vault.join("Empty").join("Inside")).unwrap();
+        assert_eq!(list_folders(&vault), ["Empty", "Empty/Inside", "Work", "Work/Plans"]);
+        assert!(list_folders(&vault.join("Gone")).is_empty());
+    }
+
+    #[test]
+    fn a_name_is_taken_by_another_file_and_not_by_the_file_itself() {
+        let vault = scratch("taken");
+        write(&vault, "a.md", "a");
+        write(&vault, "b.md", "b");
+        fs::create_dir(vault.join("Folder")).unwrap();
+        assert!(is_taken(&to_abs(&vault, "a.md"), &to_abs(&vault, "b.md")));
+        assert!(is_taken(&to_abs(&vault, "a.md"), &to_abs(&vault, "Folder")));
+        assert!(!is_taken(&to_abs(&vault, "a.md"), &to_abs(&vault, "a.md")));
+        assert!(!is_taken(&to_abs(&vault, "a.md"), &to_abs(&vault, "c.md")));
     }
 
     #[test]

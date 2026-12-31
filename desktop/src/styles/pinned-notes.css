@@ -1,0 +1,197 @@
+/* ─── Notes pinned to the home screen (issue 181) ─── */
+
+.pins {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pins-desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+/* Paper keeps its color in every theme, so what is on it is dark in every theme. */
+.pin {
+  --text-primary: #1e1e2e;
+  --text-secondary: #34364a;
+  --text-muted: #55586e;
+  --accent: #1d4ed8;
+  --border: rgba(30, 30, 46, 0.25);
+  --bg-primary: rgba(255, 255, 255, 0.45);
+  --bg-secondary: rgba(255, 255, 255, 0.45);
+  --bg-tertiary: rgba(255, 255, 255, 0.45);
+  --bg-surface: rgba(255, 255, 255, 0.45);
+  --bg-hover: rgba(255, 255, 255, 0.45);
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 4px;
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 2px 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.pin-held {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16), 4px 10px 28px rgba(0, 0, 0, 0.3);
+}
+
+.pin-yellow { background-color: #f9e2af; }
+.pin-blue { background-color: #b4dcf5; }
+.pin-pink { background-color: #f7c6d9; }
+.pin-green { background-color: #bfe8b8; }
+.pin-peach { background-color: #fbcfb0; }
+.pin-purple { background-color: #d8c5f7; }
+
+.pin-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid rgba(30, 30, 46, 0.12);
+  background: rgba(30, 30, 46, 0.06);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.pin-held .pin-head {
+  cursor: grabbing;
+}
+
+.pin-icon {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.pin-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pin-button {
+  display: flex;
+  flex: none;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pin-button:hover {
+  background: rgba(30, 30, 46, 0.12);
+  color: var(--text-primary);
+}
+
+.pin-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pin-body .embed-content {
+  max-height: none;
+  overflow: visible;
+  padding: 10px 14px;
+  overflow-wrap: break-word;
+}
+
+.pin-body .embed-content :is(a, .md-wikilink) {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.pin-none {
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex: none;
+  height: 22px;
+  padding-right: 24px;
+}
+
+.pin-dot {
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border: 1px solid rgba(30, 30, 46, 0.3);
+  border-radius: 50%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pin:hover .pin-dot,
+.pin:focus-within .pin-dot {
+  opacity: 1;
+}
+
+.pin-dot-on {
+  border: 2px solid rgba(30, 30, 46, 0.7);
+}
+
+.pin-corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.pin-corner::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid rgba(30, 30, 46, 0.45);
+  border-bottom: 1.5px solid rgba(30, 30, 46, 0.45);
+}
+
+/* The home screen's own entries, in a row below the notes. */
+.home-screen-row {
+  flex: none;
+  flex-direction: row;
+  justify-content: center;
+  height: auto;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.home-screen-row .home-title,
+.home-screen-row .home-keys {
+  display: none;
+}
+
+.home-screen-row .home-entries {
+  flex-flow: row wrap;
+  justify-content: center;
+  width: auto;
+  max-width: none;
+}
+
+.home-screen-row .home-entry {
+  width: auto;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+}

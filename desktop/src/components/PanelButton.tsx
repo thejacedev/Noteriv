@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 /** The side panels that have a button: in the ribbon, or in the title bar (issue 115). */
-export type PanelWithButton = "version history" | "outline" | "calendar" | "tags" | "bookmarks" | "note properties" | "ai chat";
+export type PanelWithButton = "version history" | "outline" | "calendar" | "tags" | "bookmarks" | "note properties" | "trash" | "ai chat";
 
 export interface PanelToggle {
   shown: boolean;
@@ -11,7 +11,10 @@ export interface PanelToggle {
 }
 
 /** The order of the buttons in the title bar: that of the panels themselves, from left to right (issue 143). */
-export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["version history", "outline", "note properties", "tags", "bookmarks", "calendar", "ai chat"];
+export const PANELS_WITH_BUTTON: readonly PanelWithButton[] = ["version history", "outline", "note properties", "tags", "bookmarks", "calendar", "trash", "ai chat"];
+
+/** The ones about the file that is open: with none open they and their buttons are left out (issue 182). */
+export type PanelAboutFile = "version history" | "outline" | "note properties";
 
 const TITLES: Record<PanelWithButton, string> = {
   "version history": "Version history",
@@ -20,6 +23,7 @@ const TITLES: Record<PanelWithButton, string> = {
   tags: "Tags",
   bookmarks: "Bookmarks",
   "note properties": "Note properties",
+  trash: "Trash",
   "ai chat": "AI chat",
 };
 
@@ -58,6 +62,10 @@ const ICONS: Record<PanelWithButton, ReactNode> = {
       <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
       <path d="M4.5 6h2M4.5 8.5h2M4.5 11h2M8.5 6h3M8.5 8.5h3M8.5 11h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </>
+  ),
+  // A bin (issue 186).
+  trash: (
+    <path d="M2.5 4h11M5.5 4V2.8a.8.8 0 01.8-.8h3.4a.8.8 0 01.8.8V4M3.8 4l.6 9a1 1 0 001 1h5.2a1 1 0 001-1l.6-9M6.6 6.8v4.4M9.4 6.8v4.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
   ),
   // A speech bubble with a spark in it (issue 132).
   "ai chat": (

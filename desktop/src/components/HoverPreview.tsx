@@ -1,240 +1,138 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { extractEmbedSection } from "@/lib/embed-utils";
+import { noteTitleOf, parentFolderOf } from "@/lib/file-path";
+import { folderLine, previewKind, previewPosition, whenChanged } from "@/lib/hover-previews";
+import { defaultDirection, noteDirection } from "@/lib/text-direction";
+import { useObjectUrl } from "./canvas/media";
+import { useNoteHtml, useNoteText } from "./markdown/note-text";
+import "../styles/hover-preview.css";
+
+/** How long the pointer has to rest before the first preview shows, and before another one takes its place. */
+const FIRST_PAUSE = 550;
+const NEXT_PAUSE = 120;
+
+/** More than fits: the rest of a long note is not drawn for nothing. */
+const MOST_LINES = 40;
 
 interface HoverPreviewProps {
-  /** The target file path to preview content from. */
-  filePath: string | null;
-  /** The display name of the linked note. */
-  linkName: string;
-  /** Position to render the preview near (absolute, in pixels). */
-  position: { x: number; y: number };
-  /** Called when the preview should be dismissed. */
-  onDismiss: () => void;
+  vault: Vault | null;
+  /** The text of an open note, with what is not saved yet. */
+  openText: (path: string) => string | undefined;
 }
-
-export default function HoverPreview({
-  filePath,
-  linkName,
-  position,
-  onDismiss,
-}: HoverPreviewProps) {
-  const [content, setContent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [adjustedPosition, setAdjustedPosition] = useState(position);
-
-  // Load file content
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if (!filePath || !window.electronAPI) {
-        setContent(null);
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const fileContent = await window.electronAPI.readFile(filePath);
-        if (!cancelled) {
-          setContent(fileContent);
-        }
-      } catch {
-        if (!cancelled) {
-          setContent(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [filePath]);
-
-  // Adjust position to keep the preview in the viewport
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const rect = containerRef.current.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    let x = position.x;
-    let y = position.y;
-
-    // Ensure the preview doesn't go off the right edge
-    if (x + rect.width > vw - 16) {
-      x = vw - rect.width - 16;
-    }
-    // Ensure it doesn't go off the left edge
-    if (x < 16) {
-      x = 16;
-    }
-    // If it would go below the viewport, show it above the link
-    if (y + rect.height > vh - 16) {
-      y = position.y - rect.height - 24;
-    }
-    // Ensure it doesn't go above the viewport
-    if (y < 16) {
-      y = 16;
-    }
-
-    setAdjustedPosition({ x, y });
-  }, [position, content, loading]);
-
-  // Close on click outside
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        onDismiss();
-      }
-    }
-
-    // Close on scroll
-    function handleScroll() {
-      onDismiss();
-    }
-
-    // Close on escape
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onDismiss();
-      }
-    }
-
-    document.addEventListener("mousedown", handleClick, true);
-    document.addEventListener("scroll", handleScroll, true);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClick, true);
-      document.removeEventListener("scroll", handleScroll, true);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [onDismiss]);
-
-  // Get a truncated preview of the content (~200 chars)
-  const preview = content
-    ? content.slice(0, 200) + (content.length > 200 ? "..." : "")
-    : null;
-
-  return (
-    <div
-      ref={containerRef}
-      className="hp-container"
-      style={{
-        left: `${adjustedPosition.x}px`,
-        top: `${adjustedPosition.y}px`,
-      }}
-      onMouseLeave={onDismiss}
-    >
-      <div className="hp-header">
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          className="hp-icon"
-        >
-          <path
-            d="M4 1h5l4 4v9a1 1 0 01-1 1H4a1 1 0 01-1-1V2a1 1 0 011-1z"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            fill="none"
-          />
-          <path
-            d="M9 1v4h4"
-            stroke="currentColor"
-            strokeWidth="1.2"
-            fill="none"
-          />
-        </svg>
-        <span className="hp-title">{linkName}</span>
-      </div>
-
-      <div className="hp-body">
-        {loading ? (
-          <div className="hp-loading">Loading...</div>
-        ) : preview ? (
-          <pre className="hp-preview-text" dir="auto">{preview}</pre>
-        ) : (
-          <div className="hp-not-found">
-            {filePath ? "Could not load content" : "Note not found"}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Hook for managing hover preview state ──
-
-interface HoverState {
-  visible: boolean;
-  filePath: string | null;
-  linkName: string;
-  position: { x: number; y: number };
-}
-
-const INITIAL_STATE: HoverState = {
-  visible: false,
-  filePath: null,
-  linkName: "",
-  position: { x: 0, y: 0 },
-};
 
 /**
- * Hook to manage hover preview state with a delay.
- * Returns the state and handlers to attach to wiki link elements.
+ * Shows the note or picture the pointer rests on in the file list or the tab
+ * bar (issue 179). Rows and tabs say what they are with `data-preview`, the
+ * file's path. It only shows: a click goes to what is under it.
  */
-export function useHoverPreview(delay: number = 300) {
-  const [state, setState] = useState<HoverState>(INITIAL_STATE);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const show = useCallback(
-    (filePath: string | null, linkName: string, x: number, y: number) => {
-      // Clear any existing timer
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-
-      timerRef.current = setTimeout(() => {
-        setState({
-          visible: true,
-          filePath,
-          linkName,
-          position: { x, y: y + 20 },
-        });
-      }, delay);
-    },
-    [delay]
-  );
-
-  const dismiss = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    setState(INITIAL_STATE);
-  }, []);
-
-  // Cleanup on unmount
+export default function HoverPreview({ vault, openText }: HoverPreviewProps) {
+  const [target, setTarget] = useState<{ path: string; element: HTMLElement } | null>(null);
+  const shown = useRef(false);
   useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
+    shown.current = target !== null;
+  }, [target]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    /** What the pointer is on. Once it was clicked nothing shows for it until the pointer has left. */
+    let over: Element | null = null;
+    const stop = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const hide = () => {
+      stop();
+      setTarget(null);
+    };
+    const onOver = (event: PointerEvent) => {
+      const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-preview]") : null;
+      if (element === over) return;
+      over = element;
+      stop();
+      if (!element || event.buttons !== 0) {
+        setTarget(null);
+        return;
       }
+      timer = setTimeout(() => {
+        const path = element.dataset.preview;
+        // Not over a menu, and not over a name that is being typed.
+        if (!path || !element.isConnected || element.querySelector("input") || document.querySelector(".ctx-menu")) setTarget(null);
+        else setTarget({ path, element });
+      }, shown.current ? NEXT_PAUSE : FIRST_PAUSE);
+    };
+    const onLeave = () => {
+      over = null;
+      hide();
+    };
+    const away = ["pointerdown", "keydown", "wheel", "dragstart", "contextmenu"] as const;
+    document.addEventListener("pointerover", onOver);
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    window.addEventListener("blur", onLeave);
+    for (const name of away) document.addEventListener(name, hide, { capture: true, passive: true });
+    return () => {
+      stop();
+      document.removeEventListener("pointerover", onOver);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("blur", onLeave);
+      for (const name of away) document.removeEventListener(name, hide, { capture: true });
     };
   }, []);
 
-  return { state, show, dismiss };
+  if (!target) return null;
+  return <Preview key={target.path} path={target.path} element={target.element} vault={vault} openText={openText(target.path)} />;
+}
+
+function Preview({ path, element, vault, openText }: { path: string; element: HTMLElement; vault: Vault | null; openText: string | undefined }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const kind = previewKind(path);
+  const fromFile = useNoteText(path, kind === "note" && openText === undefined);
+  const text = openText ?? fromFile;
+  const image = useObjectUrl(path, kind === "image");
+  const body = useMemo(() => (typeof text === "string" ? extractEmbedSection(text, null) : null), [text]);
+  const html = useNoteHtml(body, vault?.path ?? "", path, MOST_LINES);
+
+  // The folder is read for the file's date: there is no asking for one file's.
+  const [changed, setChanged] = useState<number | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void window.electronAPI?.readDir(parentFolderOf(path)).then((entries) => {
+      if (!gone) setChanged(entries.find((entry) => entry.path === path)?.mtime ?? null);
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, [path]);
+
+  // Nothing is shown before there is something to show.
+  const ready = kind === "note" ? text !== undefined : image.url !== null || image.failed;
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const { left, top } = previewPosition(
+      element.getBoundingClientRect(),
+      element.dataset.previewSide === "below" ? "below" : "right",
+      { width: box.offsetWidth, height: box.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight }
+    );
+    box.style.left = `${left}px`;
+    box.style.top = `${top}px`;
+  }, [element, ready, html, changed]);
+
+  if (!ready) return null;
+  const date = changed ? `Modified ${whenChanged(changed)}` : "";
+  return (
+    <div ref={boxRef} className="hover-preview" aria-hidden="true">
+      <div className="hover-preview-page">
+        {kind === "image" ? (
+          image.url ? <img src={image.url} alt="" /> : <p className="hover-preview-none">This picture could not be read.</p>
+        ) : html ? (
+          <div className="embed-content" dir={noteDirection(text ?? "", defaultDirection())} dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <p className="hover-preview-none">{text === null ? "This note could not be read." : "Empty"}</p>
+        )}
+      </div>
+      <div className="hover-preview-name">{kind === "image" ? path.split(/[\\/]/).pop() : noteTitleOf(path)}</div>
+      <div className="hover-preview-about">{[folderLine(path, vault), date].filter(Boolean).join(" · ")}</div>
+    </div>
+  );
 }

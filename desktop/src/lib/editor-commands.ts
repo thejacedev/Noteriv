@@ -1,9 +1,18 @@
 import type { EditorView } from "@codemirror/view";
+import { extraMarks } from "./extra-marks";
 
-/** Toggle wrap around selection (e.g. **bold**, *italic*). Unwraps if already wrapped. */
+/**
+ * Toggle wrap around selection (e.g. **bold**, *italic*). Unwraps if already wrapped.
+ * Spaces at the ends of the selection stay outside: `**word **` is not bold.
+ */
 export function wrapSelection(view: EditorView, before: string, after: string) {
-  const { from, to } = view.state.selection.main;
-  const selected = view.state.sliceDoc(from, to);
+  let { from, to } = view.state.selection.main;
+  let selected = view.state.sliceDoc(from, to);
+  if (selected.trim()) {
+    from += selected.length - selected.trimStart().length;
+    to -= selected.length - selected.trimEnd().length;
+    selected = selected.trim();
+  }
 
   // Check if already wrapped — unwrap if so
   const bLen = before.length;
@@ -29,6 +38,12 @@ export function wrapSelection(view: EditorView, before: string, after: string) {
     selection: { anchor: from + bLen, head: to + bLen },
   });
   view.focus();
+}
+
+/** `++` is only an underline while that is turned on. `<u>` always is. */
+export function toggleUnderline(view: EditorView) {
+  if (extraMarks().underline) wrapSelection(view, "++", "++");
+  else wrapSelection(view, "<u>", "</u>");
 }
 
 /** Insert text at cursor position. */

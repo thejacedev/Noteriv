@@ -15,6 +15,8 @@ interface Vault {
   gitBranch: string;
   autoSync: boolean;
   lastOpened: number;
+  /** The emoji beside its name (issue 184). Not checked: `noteIcon` says whether it is one. */
+  icon?: string | null;
 }
 
 interface AppConfig {
@@ -185,6 +187,8 @@ interface ElectronAPI {
   trashSystem: (path: string) => Promise<void>;
   /** Every file in the vault, as paths inside it with "/" between folders. */
   listVaultFiles: (dir: string) => Promise<string[]>;
+  /** Every folder in the vault, also the empty ones, as paths inside it with `/` between folders. */
+  listVaultFolders: (dir: string) => Promise<string[]>;
   /** Search the vault. The query language is described in `src-tauri/src/search.rs`. */
   searchVault: (
     dir: string,
@@ -200,6 +204,7 @@ interface ElectronAPI {
   createFile: (filePath: string) => Promise<boolean>;
   deleteFile: (filePath: string) => Promise<boolean>;
   deleteDir: (dirPath: string) => Promise<boolean>;
+  /** False, with nothing changed, when something else has the new name already. */
   rename: (oldPath: string, newPath: string) => Promise<boolean>;
   createDir: (dirPath: string) => Promise<boolean>;
   copyFile: (src: string, dest: string) => Promise<boolean>;
@@ -242,6 +247,8 @@ interface ElectronAPI {
   vaultSavedName: (folder: string) => Promise<string | null>;
   /** Whether the app's menu entry can list the vaults (issue 174). Null where no app has such an entry: outside Linux, and in a Flatpak. */
   vaultMenuEntry: () => Promise<boolean | null>;
+  /** Shows the icon in the system tray, or takes it away. Fails with the reason when there can be none. */
+  showTrayIcon: (shown: boolean) => Promise<void>;
   /** Keeps a new vault's name in its folder, once the vault is set up. */
   keepVaultName: (id: string) => Promise<void>;
   updateVault: (id: string, updates: Partial<Vault>) => Promise<Vault | null>;

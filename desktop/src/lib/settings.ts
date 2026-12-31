@@ -4,6 +4,8 @@ import { setCheckboxSync } from "./checkbox-sync";
 import { setVimMode } from "./vim-store";
 import { setBlockHandles } from "./block-handles";
 import { setExtraMarks } from "./extra-marks";
+import { setHoverPreviews } from "./hover-previews";
+import { setToolbarPlace, toolbarPlaceOf, type ToolbarPlace } from "./toolbar-place";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
 import { modifiedPropertyOf, type ModifiedProperty } from "./date-properties";
@@ -26,6 +28,8 @@ export interface AppSettings {
   vimMode: boolean;
   /** Handles to drag the blocks of a note by, in Live (issue 156). */
   blockHandles: boolean;
+  /** Where the formatting toolbar is (issue 180). */
+  formattingToolbar: ToolbarPlace;
   /** `||text||` is a spoiler, covered until it is clicked (issue 158). Not Markdown, so off by default. */
   spoilers: boolean;
   /** `++text++` is underlined (issue 159). Not Markdown, so off by default. */
@@ -104,10 +108,16 @@ export interface AppSettings {
   excludedFiles: string;
   /** Where a deleted file goes: the app's own trash (restorable in the app) or the system's. */
   deletedFiles: "noteriv" | "system";
+  /** An icon in the system tray, to hide the window and bring it back (issue 189). */
+  trayIcon: boolean;
   /** How the file list is ordered. */
   fileSort: import("./file-list").FileSort;
   /** Open the file list at the note that is opened. */
   autoRevealFile: boolean;
+  /** A preview of the file the pointer rests on, in the file list and the tab bar (issue 179). */
+  hoverPreviews: boolean;
+  /** The notes pinned to the home screen, as sticky notes while no file is open (issue 181). */
+  homeNotes: boolean;
   /** Show a note's `title` property in the file list in place of its file name (issue 68). */
   titleFromProperty: boolean;
   /** Show an HTML file's `<title>` in the file list in place of its file name (issue 128). */
@@ -162,6 +172,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textDirection: "ltr",
   vimMode: false,
   blockHandles: true,
+  formattingToolbar: "top",
   spoilers: false,
   underlineMarks: false,
   gitSyncInterval: 5,
@@ -200,8 +211,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   attachmentFolder: "attachments",
   excludedFiles: "",
   deletedFiles: "noteriv",
+  trayIcon: false,
   fileSort: "manual",
   autoRevealFile: false,
+  hoverPreviews: false,
+  homeNotes: false,
   titleFromProperty: false,
   titleFromHtml: false,
   htmlMatchTheme: false,
@@ -310,6 +324,8 @@ export function applySettings(s: AppSettings) {
   setTabSize(s.tabSize);
   setVimMode(s.vimMode);
   setBlockHandles(s.blockHandles);
+  setToolbarPlace(s.formattingToolbar);
+  setHoverPreviews(s.hoverPreviews);
   setExtraMarks({ spoilers: s.spoilers, underline: s.underlineMarks });
   setDefaultDirection(s.textDirection);
   setCheckboxSync({ parents: s.checkParentTasks, children: s.checkChildTasks });
@@ -325,6 +341,7 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     textDirection: textDirectionOf(saved.textDirection),
     modifiedProperty: modifiedPropertyOf(saved),
     weekStart: weekStartOf(saved.weekStart),
+    formattingToolbar: toolbarPlaceOf(saved.formattingToolbar),
     // A value this version does not know is as good as none.
     hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",
   };

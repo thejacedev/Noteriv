@@ -1,3 +1,5 @@
+import { HIGHLIGHT_PALETTE, type HighlightColorId } from "./highlight-colors";
+
 export interface ThemeDefinition {
   id: string;
   name: string;
@@ -531,6 +533,11 @@ export function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** The colors of highlights on a page with this background and text. */
+export function highlightPalette(background: string, text: string): Record<HighlightColorId, string> {
+  return HIGHLIGHT_PALETTE[luminance(background) > luminance(text) ? "light" : "dark"];
+}
+
 /** The knob of a switch that is on: white, or the page's color where white would not show on the accent. */
 export function switchKnobColor({ accent, bgPrimary }: Pick<ThemeColors, "accent" | "bgPrimary">): string {
   return luminance(accent) > 0.6 ? bgPrimary : "#ffffff";
@@ -595,6 +602,12 @@ export function applyTheme(theme: ThemeDefinition): void {
   root.setProperty("--bg-hover", twoColor ? theme.colors.bgPrimary : mixHex(theme.colors.bgTertiary, theme.colors.textPrimary, 0.12));
   root.setProperty("--accent-hover", mixHex(theme.colors.accent, theme.colors.textPrimary, 0.15));
   root.setProperty("--switch-knob", switchKnobColor(theme.colors));
+
+  // Highlights have the same colors in every theme, for a light page or a dark
+  // one. A theme with two colors has none for them.
+  for (const [id, color] of Object.entries(highlightPalette(theme.colors.bgPrimary, theme.colors.textPrimary))) {
+    root.setProperty(`--hl-${id}`, twoColor ? theme.colors.textPrimary : color);
+  }
 
   // These two stay as they are inside filled areas, where the others change places.
   root.setProperty("--two-ink", theme.colors.textPrimary);

@@ -34,6 +34,7 @@ mod sync_guard;
 mod sync_s3;
 mod sync_webdav;
 mod system_theme;
+mod tray;
 mod updater_cmds;
 mod vault_index;
 mod vault_name;
@@ -133,6 +134,7 @@ pub fn run() {
             clipboard::clipboard_take_paste,
             clipboard::clipboard_take_menu_paste,
             commands_window::window_open_popout,
+            tray::tray_show,
             app_requests::app_take_requests,
             // workspace
             commands_workspace::workspace_load,
@@ -167,6 +169,7 @@ pub fn run() {
             commands_fs::fs_import_notes,
             commands_fs::fs_export_zip,
             commands_fs::fs_list_vault_files,
+            commands_fs::fs_list_vault_folders,
             commands_fs::fs_trash_system,
             commands_fs::fs_create_dir,
             commands_fs::fs_copy_file,
@@ -426,8 +429,15 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // A click on the Dock brings back a window hidden from the tray.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
+                app_requests::bring_forward(_app);
+            }
+        });
 }
 
 /// Helper used across modules to emit events to the main window.

@@ -16,6 +16,7 @@ import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
 import { textDirection } from "@/lib/direction-setting";
 import { appShortcuts, vimSetting } from "@/lib/vim-mode";
+import { selectionToolbar } from "./markdown/selection-toolbar";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { folding, multipleCursors } from "@/lib/editor-extensions";
 import { imagePaste, listenForImageDrops, type ImageTarget } from "@/lib/editor-images";
@@ -125,6 +126,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         isHtml ? [] : [
           checkboxSync(),
           textDirection(),
+          selectionToolbar(),
           ...(vaultPath ? [wikilinkAutocompletion(vaultPath)] : []),
         ],
         languageConfig.of(isHtml ? [] : markdown({ base: markdownLanguage, codeLanguages: languages })),

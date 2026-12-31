@@ -22,7 +22,23 @@ pub async fn vault_get_all() -> Vec<Vault> {
 
 #[tauri::command]
 pub async fn vault_get_active() -> Option<Vault> {
-    store::get_active_vault()
+    store::get_active_vault().map(with_own_icon)
+}
+
+/// A vault that is being opened, with the icon its own file says it has
+/// (issue 184): that may have been written there by hand, or have come with
+/// the folder. A vault with no such file, or one that cannot be read, keeps
+/// the icon it has in the list.
+fn with_own_icon(vault: Vault) -> Vault {
+    let folder = std::path::Path::new(&vault.path);
+    if crate::vault_name::saved(folder).is_none() {
+        return vault;
+    }
+    let icon = crate::vault_name::saved_icon(folder);
+    if icon == vault.icon {
+        return vault;
+    }
+    store::set_icon(&vault.id, icon).unwrap_or(vault)
 }
 
 #[tauri::command]
@@ -85,6 +101,12 @@ pub async fn vault_update(args: UpdateVaultInput) -> Option<Vault> {
         crate::vault_name::save(std::path::Path::new(&vault.path), &vault.name);
         vaults_changed();
     }
+    if let Some(icon) = args.updates.get("icon") {
+        let icon = icon.as_str().and_then(crate::vault_name::icon_of);
+        crate::vault_name::remember(std::path::Path::new(&vault.path), &vault.name);
+        crate::vault_name::save_icon(std::path::Path::new(&vault.path), icon.as_deref());
+        return store::set_icon(&args.id, icon);
+    }
     Some(vault)
 }
 
@@ -127,6 +149,7 @@ pub async fn vault_delete(app: AppHandle, id: String, force: Option<bool>) -> Re
 pub async fn vault_set_active(app: AppHandle, id: String) -> Option<Vault> {
     let v = store::set_active_vault(&id)?;
     crate::vault_name::remember(std::path::Path::new(&v.path), &v.name);
+    let v = with_own_icon(v);
     let state: State<AppState> = app.state();
     let lock_result = state.watcher.lock();
     if let Ok(mut w) = lock_result {

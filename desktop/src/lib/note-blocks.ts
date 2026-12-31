@@ -352,6 +352,25 @@ export function withFolded(note: NoteBlocks, run: readonly NoteBlock[], hidden: 
   }
 }
 
+/**
+ * Where a line added below `line` goes (issue 187): behind the block the line
+ * is in, with what is nested in it or folded into it, so that nothing is taken
+ * apart. `gap` is for what goes on until a blank line: the text typed there
+ * would otherwise be part of it. Null in the properties.
+ */
+export function placeBelow(note: NoteBlocks, line: number, hidden: readonly HiddenLines[] = []): { after: number; gap: boolean } | null {
+  if (line < note.body) return null;
+  const block = blocksTouched(note, line, line)[0];
+  let after = block ? block.last : line;
+  for (;;) {
+    const fold = hidden.find((lines) => lines.first - 1 <= after && lines.last > after);
+    if (!fold) break;
+    after = fold.last;
+  }
+  const gap = block !== undefined && after === block.last && (block.kind === "table" || block.kind === "quote" || block.kind === "html");
+  return { after, gap };
+}
+
 /** A place blocks can be moved to. */
 export interface DropSpot {
   /** The line of text above, or the line before the note's own text. */

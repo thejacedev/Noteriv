@@ -86,10 +86,10 @@ export function openNoteTags(state: EditorState, typedFrom: number, typedTo: num
 }
 
 /** Whether a position is in code or in the properties, where a # is not a tag (nor a `==` a highlight). */
-export function inCodeOrProperties(state: EditorState, pos: number): boolean {
+export function inCodeOrProperties(state: EditorState, pos: number, code = /Code|Comment/): boolean {
   const start = syntaxTree(state).resolveInner(pos, -1);
   for (let node: typeof start | null = start; node; node = node.parent) {
-    if (/Code|Comment/.test(node.name)) return true;
+    if (code.test(node.name)) return true;
   }
   const doc = state.doc;
   if (doc.lines > 1 && doc.line(1).text.trim() === "---") {

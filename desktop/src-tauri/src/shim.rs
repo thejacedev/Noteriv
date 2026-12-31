@@ -144,6 +144,7 @@ pub const SHIM_JS: &str = r#"
       homeFolder: function () { return invoke("vault_home_folder"); },
       vaultSavedName: function (folder) { return invoke("vault_saved_name", { folder: folder }); },
       vaultMenuEntry: function () { return invoke("vault_menu_entry"); },
+      showTrayIcon: function (shown) { return invoke("tray_show", { shown: shown }); },
       keepVaultName: function (id) { return invoke("vault_keep_name", { id: id }); },
       updateVault: function (id, updates) { return invoke("vault_update", { args: { id: id, updates: updates } }); },
       deleteVault: function (id, force) { return invoke("vault_delete", { id: id, force: force === true }); },
@@ -275,6 +276,7 @@ pub const SHIM_JS: &str = r#"
       vaultIndex: function (dir) { return invoke("fs_vault_index", { dir: dir }); },
       htmlHeads: function (dir) { return invoke("fs_html_heads", { dir: dir }); },
       listVaultFiles: function (dir) { return invoke("fs_list_vault_files", { dir: dir }); },
+      listVaultFolders: function (dir) { return invoke("fs_list_vault_folders", { dir: dir }); },
       trashSystem: function (path) { return invoke("fs_trash_system", { path: path }); },
       importNotes: function (args) { return invoke("fs_import_notes", { args: args }); },
       searchVault: function (dir, query, options) {

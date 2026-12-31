@@ -8,13 +8,15 @@ interface DocumentTitleProps {
   onRename: (newName: string) => void;
   /** The emoji in the note's `icon` property (issue 111). Beside the name, never part of it. */
   icon?: string | null;
+  /** Asks for another icon, at a point on screen (issue 177). */
+  onIconClick?: (at: { x: number; y: number }) => void;
   /** The colour in the note's `color` property, which its name has (issue 116). */
   color?: string | null;
   /** The direction the note's text runs in: its name starts on the same side. */
   dir?: "ltr" | "rtl";
 }
 
-export default function DocumentTitle({ filePath, onRename, icon = null, color = null, dir }: DocumentTitleProps) {
+export default function DocumentTitle({ filePath, onRename, icon = null, onIconClick, color = null, dir }: DocumentTitleProps) {
   const displayName = noteTitleOf(filePath);
 
   const [editing, setEditing] = useState(false);
@@ -68,7 +70,20 @@ export default function DocumentTitle({ filePath, onRename, icon = null, color =
 
   return (
     <div className="doc-title-bar" dir={dir}>
-      {icon && <span className="doc-title-icon" aria-hidden="true">{icon}</span>}
+      {icon && (
+        <button
+          type="button"
+          className="doc-title-icon doc-title-icon-button"
+          title="Change icon"
+          aria-label="Change icon"
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            onIconClick?.({ x: box.left, y: box.bottom + 6 });
+          }}
+        >
+          {icon}
+        </button>
+      )}
       <span
         onClick={() => setEditing(true)}
         className="doc-title-text"

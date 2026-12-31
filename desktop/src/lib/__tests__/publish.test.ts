@@ -30,7 +30,8 @@ describe("the published page", () => {
   it("keeps its tints in every other theme", () => {
     use("GitHub Light");
     const css = styles(generatePublishHTML("==🔴red==", "Note"));
-    expect(css).toContain("mark.md-highlight-red { background: color-mix(in srgb, var(--red) 34%, transparent); }");
+    expect(css).toContain("mark.md-highlight-red { background: color-mix(in srgb, var(--hl-red) 30%, transparent); }");
+    expect(css).toContain("--hl-red: #e93147;");
     expect(css).not.toContain("a { text-decoration: underline; }");
   });
 });

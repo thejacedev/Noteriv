@@ -557,6 +557,7 @@ mod tests {
             git_branch: "main".into(),
             auto_sync: false,
             last_opened: 0,
+            icon: None,
         }
     }
 

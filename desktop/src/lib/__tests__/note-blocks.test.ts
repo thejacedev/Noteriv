@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ChangeSet, Text } from "@codemirror/state";
-import { blocksTouched, dropSpots, isSamePlace, moveBlocks, readBlocks, withFolded, type NoteBlock, type NoteBlocks } from "../note-blocks";
+import { blocksTouched, dropSpots, isSamePlace, moveBlocks, placeBelow, readBlocks, withFolded, type NoteBlock, type NoteBlocks } from "../note-blocks";
 
 const all = (blocks: readonly NoteBlock[]): NoteBlock[] => blocks.flatMap((block) => [block, ...all(block.children)]);
 const shape = (note: NoteBlocks) => note.roots.map((b) => `${b.kind} ${b.first}-${b.last}`);
@@ -363,5 +363,41 @@ describe("any note, any move", () => {
       }
     }
     expect(moves).toBeGreaterThan(3000);
+  });
+});
+
+describe("placeBelow", () => {
+  const text = [
+    "---", "title: A", "---", // 0-2
+    "# Head", "", "One line", "and its second", "", // 3-7
+    "- Fruit", "    - Apple", "    - Pear", "- Bread", "", // 8-12
+    "| a | b |", "| - | - |", "| 1 | 2 |", "", // 13-16
+    "> quoted", "", "```js", "code", "```", // 17-21
+  ].join("\n");
+  const note = readBlocks(text);
+
+  it("is behind the block the line is in, with what is nested in it", () => {
+    expect(placeBelow(note, 3)).toEqual({ after: 3, gap: false });
+    expect(placeBelow(note, 5)).toEqual({ after: 6, gap: false });
+    expect(placeBelow(note, 8)).toEqual({ after: 10, gap: false });
+    expect(placeBelow(note, 9)).toEqual({ after: 9, gap: false });
+    expect(placeBelow(note, 11)).toEqual({ after: 11, gap: false });
+    expect(placeBelow(note, 20)).toEqual({ after: 21, gap: false });
+  });
+
+  it("is behind an empty line, and nowhere in the properties", () => {
+    expect(placeBelow(note, 4)).toEqual({ after: 4, gap: false });
+    expect(placeBelow(note, 1)).toBeNull();
+  });
+
+  it("leaves a blank line behind what would go on without one", () => {
+    expect(placeBelow(note, 14)).toEqual({ after: 15, gap: true });
+    expect(placeBelow(note, 17)).toEqual({ after: 17, gap: true });
+  });
+
+  it("is behind what is folded away under the line", () => {
+    expect(placeBelow(note, 3, [{ first: 4, last: 21 }])).toEqual({ after: 21, gap: false });
+    expect(placeBelow(note, 8, [{ first: 9, last: 10 }])).toEqual({ after: 10, gap: false });
+    expect(placeBelow(note, 5, [{ first: 9, last: 10 }])).toEqual({ after: 6, gap: false });
   });
 });

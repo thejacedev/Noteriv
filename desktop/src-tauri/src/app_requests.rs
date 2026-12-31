@@ -127,9 +127,9 @@ pub fn resolve(invocation: Invocation, grant: &dyn Fn(&str)) -> Option<Value> {
 }
 
 /// Queue a request for the window and tell it something is waiting.
-/// `bring_forward` raises the window as well: for a request that arrives
+/// `raise` brings the window to the front as well: for a request that arrives
 /// while the app is running, not for the one it was started with.
-pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, bring_forward: bool) {
+pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, raise: bool) {
     let grant = |path: &str| {
         if let Some(state) = app.try_state::<crate::AppState>() {
             state.scope.grant_loose_note(path);
@@ -143,21 +143,23 @@ pub fn deliver(app: &tauri::AppHandle, invocation: Invocation, bring_forward: bo
             pending.push(request);
         }
     }
-    if bring_forward {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            // Showing a window that is already shown also brings back the
-            // menu bar the app keeps hidden, so it is only shown when hidden,
-            // and the menu bar is put away again afterwards.
-            if !window.is_visible().unwrap_or(true) {
-                let _ = window.show();
-                #[cfg(not(target_os = "windows"))]
-                let _ = window.hide_menu();
-            }
-            let _ = window.set_focus();
-        }
+    if raise {
+        bring_forward(app);
     }
     crate::emit_to_main(app, "app:request", ());
+}
+
+/// Put the main window in front, also when it is minimized or hidden in the tray.
+pub fn bring_forward(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.unminimize();
+    if !window.is_visible().unwrap_or(true) {
+        crate::window_state::bring_back(&window);
+        crate::tray::update(app, false);
+    }
+    let _ = window.set_focus();
 }
 
 /// The requests waiting for the window, oldest first. Taking them empties the queue.

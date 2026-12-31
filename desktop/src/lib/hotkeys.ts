@@ -11,6 +11,9 @@ export type HotkeyAction =
   | "closeOtherTabs"
   | "reopenClosedTab"
   | "deleteFile"
+  | "changeNoteIcon"
+  | "pinToHome"
+  | "moveToFolder"
   // Navigation
   | "nextTab"
   | "prevTab"
@@ -158,6 +161,9 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   // Ctrl+Shift+T as in browsers (issue 107); Pin/Unpin Tab had it up to 4.3.0.
   { action: "reopenClosedTab", label: "Undo Close Tab", keys: "Ctrl+Shift+T", category: "File" },
   { action: "deleteFile", label: "Delete File", keys: "", category: "File" },
+  { action: "changeNoteIcon", label: "Change Note Icon", keys: "", category: "File" },
+  { action: "pinToHome", label: "Pin or Unpin Note on Home Screen", keys: "", category: "File" },
+  { action: "moveToFolder", label: "Move File to Another Folder", keys: "", category: "File" },
 
   // Navigation
   { action: "nextTab", label: "Next Tab", keys: "Ctrl+Tab", category: "Navigation" },
@@ -244,7 +250,7 @@ export const DEFAULT_HOTKEYS: HotkeyBinding[] = [
   { action: "openPdfViewer", label: "Open PDF", keys: "", category: "File" },
   { action: "exportPdfAnnotations", label: "Export PDF Annotations", keys: "", category: "File" },
   // Trash
-  { action: "openTrash", label: "Open Trash", keys: "", category: "File" },
+  { action: "openTrash", label: "Toggle Trash", keys: "", category: "View" },
   // Tab pinning
   { action: "togglePinTab", label: "Pin/Unpin Tab", keys: "Ctrl+Shift+A", category: "File" },
   // Note history & lint

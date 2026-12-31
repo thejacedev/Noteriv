@@ -240,6 +240,43 @@ fn show(window: &WebviewWindow, wanted: Option<Kept>) {
     let _ = window.set_focus();
 }
 
+/// Where the window was when it was hidden. A desktop may place it anew when it is back.
+#[cfg(target_os = "linux")]
+static HIDDEN_AT: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+
+/// Take the window off the screen, for the tray (issue 189).
+pub fn put_away(window: &WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    if let (Ok(gtk_window), Ok(mut place)) = (window.gtk_window(), HIDDEN_AT.lock()) {
+        use gtk::prelude::*;
+        *place = (!gtk_window.is_maximized()).then(|| gtk_window.position());
+    }
+    let _ = window.hide();
+}
+
+/// Show a window that is hidden. Tauri's own `show` also shows the menu bar
+/// the app keeps hidden on Linux, and only once the event loop comes to it.
+#[cfg(target_os = "linux")]
+pub fn bring_back(window: &WebviewWindow) {
+    use gtk::prelude::*;
+    let on_main = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(gtk_window) = on_main.gtk_window() else {
+            let _ = on_main.show();
+            return;
+        };
+        gtk_window.show();
+        if let Some((x, y)) = HIDDEN_AT.lock().ok().and_then(|mut place| place.take()) {
+            gtk_window.move_(x, y);
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn bring_back(window: &WebviewWindow) {
+    let _ = window.show();
+}
+
 fn now(window: &Window) -> Option<Now> {
     let scale = window.scale_factor().ok().filter(|scale| *scale > 0.0)?;
     let size: LogicalSize<f64> = window.inner_size().ok()?.to_logical(scale);

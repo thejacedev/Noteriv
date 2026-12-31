@@ -5,6 +5,9 @@
  * takes the block with it, or every block the selection touches; a line shows
  * where they will go. What the note becomes is worked out in `note-blocks.ts`.
  *
+ * Beside the handle is a + that adds an empty line below the block (issue
+ * 187). An empty line has the + alone.
+ *
  * This follows the pointer itself. The page's own drag and drop does not reach
  * a WebView2 window that takes files from outside, and carries text that other
  * places would take for a drop of theirs.
@@ -21,6 +24,7 @@ import {
   dropSpots,
   isSamePlace,
   moveBlocks,
+  placeBelow,
   readBlocks,
   withFolded,
   type DropSpot,
@@ -38,6 +42,7 @@ const SCROLL_ZONE = 48;
 const SCROLL_SPEED = 1400;
 // Between the edge of the note and the fold arrow.
 const HANDLE = { width: 12, height: 22, fromText: 32 };
+const ADD = { width: 16, fromText: 49 };
 /** How far outside the note the pointer can be: an item that goes a level out is dragged towards the edge. */
 const OUTSIDE = 120;
 
@@ -84,6 +89,9 @@ interface Drag {
 
 class BlockDrag {
   private readonly handle = document.createElement("div");
+  private readonly add = document.createElement("div");
+  /** The line the + is beside. */
+  private addAt: number | null = null;
   private readonly line = document.createElement("div");
   private readonly shade = document.createElement("div");
   private readonly label = document.createElement("div");
@@ -101,19 +109,26 @@ class BlockDrag {
     // Two columns of dots.
     this.handle.innerHTML =
       '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.3"/><circle cx="7.5" cy="3" r="1.3"/><circle cx="2.5" cy="8" r="1.3"/><circle cx="7.5" cy="8" r="1.3"/><circle cx="2.5" cy="13" r="1.3"/><circle cx="7.5" cy="13" r="1.3"/></svg>';
+    this.add.className = "cm-block-add";
+    this.add.title = "Add a line below";
+    this.add.innerHTML =
+      '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>';
     this.line.className = "cm-block-drop";
     this.shade.className = "cm-block-shade";
     this.label.className = "cm-block-label";
-    for (const part of [this.handle, this.line, this.shade, this.label]) {
+    for (const part of [this.handle, this.add, this.line, this.shade, this.label]) {
       part.setAttribute("aria-hidden", "true");
       part.style.display = "none";
     }
     // In the part that scrolls, so that they stay beside their text.
-    view.scrollDOM.append(this.shade, this.line, this.handle);
+    view.scrollDOM.append(this.shade, this.line, this.handle, this.add);
     view.dom.append(this.label);
     view.scrollDOM.addEventListener("mousemove", this.onMove);
     view.scrollDOM.addEventListener("mouseleave", this.onLeave);
     this.handle.addEventListener("pointerdown", this.onPress);
+    // The editor keeps the focus, and the selection until the line is there.
+    this.add.addEventListener("mousedown", (event) => event.preventDefault());
+    this.add.addEventListener("click", this.onAdd);
     this.stopFollowing = onBlockHandlesChange(() => {
       if (!blockHandlesShown()) this.reset();
     });
@@ -122,7 +137,7 @@ class BlockDrag {
   update(update: ViewUpdate) {
     // Text that changes under a drag, by a sync say, leaves nothing to go by.
     if (update.docChanged) this.reset();
-    else if (this.block && !this.drag && update.geometryChanged) this.schedule();
+    else if (this.addAt !== null && !this.drag && update.geometryChanged) this.schedule();
   }
 
   destroy() {
@@ -130,15 +145,17 @@ class BlockDrag {
     this.stopFollowing();
     this.view.scrollDOM.removeEventListener("mousemove", this.onMove);
     this.view.scrollDOM.removeEventListener("mouseleave", this.onLeave);
-    for (const part of [this.handle, this.line, this.shade, this.label]) part.remove();
+    for (const part of [this.handle, this.add, this.line, this.shade, this.label]) part.remove();
   }
 
   private reset() {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.block = null;
+    this.addAt = null;
     this.pointer = null;
     this.handle.style.display = "none";
+    this.add.style.display = "none";
     this.release();
   }
 
@@ -166,24 +183,53 @@ class BlockDrag {
     });
   }
 
-  /** Puts the handle beside the block the pointer is at. */
+  /** Puts the handle beside the block the pointer is at, and the + beside it or beside an empty line. */
   private place() {
     const { view } = this;
     this.block = null;
+    this.addAt = null;
     if (this.pointer && blockHandlesShown() && !view.state.readOnly) {
       const height = this.pointer.y - view.documentTop;
       if (height >= 0 && height <= view.contentHeight) {
         const line = view.state.doc.lineAt(view.lineBlockAtHeight(height).from).number - 1;
-        this.block = blocksTouched(blocksOf(view.state.doc), line, line)[0] ?? null;
+        const note = blocksOf(view.state.doc);
+        this.block = blocksTouched(note, line, line)[0] ?? null;
+        this.addAt = this.block ? this.block.first : line >= note.body ? line : null;
       }
     }
     this.handle.style.display = this.block ? "" : "none";
-    if (!this.block) return;
-    const row = this.rowOf(this.block.first);
-    const { left, top } = this.inScroller(this.margin(), (row.top + row.bottom) / 2 - HANDLE.height / 2);
-    this.handle.style.left = `${left}px`;
-    this.handle.style.top = `${top}px`;
+    this.add.style.display = this.addAt !== null ? "" : "none";
+    if (this.addAt === null) return;
+    const row = this.rowOf(this.addAt);
+    const middle = (row.top + row.bottom) / 2 - HANDLE.height / 2;
+    for (const [part, place] of [[this.handle, HANDLE], [this.add, ADD]] as const) {
+      const { left, top } = this.inScroller(this.margin(place), middle);
+      part.style.left = `${left}px`;
+      part.style.top = `${top}px`;
+    }
   }
+
+  private readonly onAdd = (event: MouseEvent) => {
+    const { view } = this;
+    const { doc } = view.state;
+    if (this.addAt === null || view.state.readOnly) return;
+    const note = blocksOf(doc);
+    const place = placeBelow(note, this.addAt, hiddenLines(view.state, note.body));
+    if (!place) return;
+    const { to } = doc.line(place.after + 1);
+    const insert = place.gap ? "\n\n" : "\n";
+    view.dispatch({
+      changes: { from: to, insert },
+      selection: EditorSelection.cursor(to + insert.length),
+      annotations: isolateHistory.of("full"),
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+    view.focus();
+    // It stays under the pointer, for one more.
+    this.pointer = { x: event.clientX, y: event.clientY };
+    this.schedule();
+  };
 
   /** The first row of a line on the screen. */
   private rowOf(line: number): { top: number; bottom: number } {
@@ -205,9 +251,9 @@ class BlockDrag {
     return runsRightToLeft(this.view.state);
   }
 
-  private margin(): number {
+  private margin({ width, fromText }: { width: number; fromText: number }): number {
     const text = this.view.contentDOM.getBoundingClientRect();
-    return this.toLeft ? text.right + HANDLE.fromText - HANDLE.width : text.left - HANDLE.fromText;
+    return this.toLeft ? text.right + fromText - width : text.left - fromText;
   }
 
   private inScroller(x: number, y: number): { left: number; top: number } {
@@ -456,22 +502,22 @@ class BlockDrag {
 }
 
 const theme = EditorView.baseTheme({
-  ".cm-block-handle": {
+  ".cm-block-handle, .cm-block-add": {
     position: "absolute",
     zIndex: "5",
-    width: `${HANDLE.width}px`,
     height: `${HANDLE.height}px`,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: "4px",
     color: "var(--text-muted)",
     opacity: "0.55",
-    cursor: "grab",
     userSelect: "none",
     touchAction: "none",
     "&:not([style*='display: none'])": { display: "flex" },
   },
-  ".cm-block-handle:hover": { opacity: "1", background: "var(--bg-hover)", color: "var(--text-primary)" },
+  ".cm-block-handle": { width: `${HANDLE.width}px`, cursor: "grab" },
+  ".cm-block-add": { width: `${ADD.width}px`, cursor: "pointer" },
+  ".cm-block-handle:hover, .cm-block-add:hover": { opacity: "1", background: "var(--bg-hover)", color: "var(--text-primary)" },
   ".cm-block-shade": {
     position: "absolute",
     borderRadius: "4px",
@@ -526,11 +572,11 @@ class HandleRoom {
 
 /**
  * In a narrow window the text goes to the edge but for a margin: this makes it
- * wide enough for a handle and a fold arrow, while the setting is on. View
+ * wide enough for the +, a handle and a fold arrow, while the setting is on. View
  * takes it as well, so that a note's text stays where it is between the two.
  */
 export function handleRoom(): Extension {
-  return [ViewPlugin.fromClass(HandleRoom), EditorView.baseTheme({ ".cm-scroller.cm-with-handles": { paddingInline: "2rem" } })];
+  return [ViewPlugin.fromClass(HandleRoom), EditorView.baseTheme({ ".cm-scroller.cm-with-handles": { paddingInline: "3.1rem" } })];
 }
 
 /** Goes into an editor's setup: its blocks can be dragged, while the setting is on. */

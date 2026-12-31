@@ -37,6 +37,7 @@ import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
 import { weekStartChoices, weekStartOf } from "@/lib/week-start";
+import { toolbarPlaceOf } from "@/lib/toolbar-place";
 import { MODIFIED_PROPERTIES } from "@/lib/date-properties";
 
 export type Section = "general" | "appearance" | "editor" | "shortcuts" | "sync" | "ai" | "ecosystem";
@@ -359,7 +360,7 @@ export default function SettingsModal({
           onChange={(e) => update({ attachmentFolder: e.target.value })}
         />
       </Row>
-      <Row label="Deleted files" desc="The app's trash is the vault's .trash folder, the one Obsidian uses, and the Trash view restores a note from it. The system trash is your computer's own.">
+      <Row label="Deleted files" desc="The app's trash is the vault's .trash folder, the one Obsidian uses, and the Trash panel restores a note from it. The system trash is your computer's own.">
         <select
           className="st-select"
           value={settings.deletedFiles}
@@ -368,6 +369,9 @@ export default function SettingsModal({
           <option value="noteriv">Move to Noteriv's trash</option>
           <option value="system">Move to the system trash</option>
         </select>
+      </Row>
+      <Row label="Tray icon" desc="An icon in the system tray, with a menu to hide the window and open it again, make a note, or quit. GNOME shows tray icons only with an extension.">
+        <Toggle checked={settings.trayIcon} onChange={(v) => update({ trayIcon: v })} />
       </Row>
       <Row label="Excluded files" desc="Left out of search, the graph, Quick Open and link suggestions. One per line: a folder or file path such as Archive, or *.tmp for an ending.">
         <textarea
@@ -380,6 +384,18 @@ export default function SettingsModal({
       </Row>
       <Row label="Reveal the open note" desc="Open the file list at the note you open.">
         <Toggle checked={settings.autoRevealFile} onChange={(v) => update({ autoRevealFile: v })} />
+      </Row>
+      <Row
+        label="Preview on hover"
+        desc="Rest the pointer on a note or picture in the file list, or on a tab, to see what is in it."
+      >
+        <Toggle checked={settings.hoverPreviews} onChange={(v) => update({ hoverPreviews: v })} />
+      </Row>
+      <Row
+        label="Pinned notes on the home screen"
+        desc="Notes you pin are shown as sticky notes while no file is open. Right-click a note in the file list or its tab to pin it."
+      >
+        <Toggle checked={settings.homeNotes} onChange={(v) => update({ homeNotes: v })} />
       </Row>
       <Row
         label="Show titles in the file list"
@@ -615,7 +631,7 @@ export default function SettingsModal({
       </Row>
       <Row
         label="Panel buttons in the title bar"
-        desc="The buttons for Version history, Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, View and Source to its middle."
+        desc="The buttons for Version history, Outline, Note properties, Tags, Bookmarks and Calendar move from the ribbon to the right of the title bar, and Live, Preview and Source to its middle."
       >
         <Toggle checked={settings.panelButtonsInTitleBar} onChange={(v) => update({ panelButtonsInTitleBar: v })} />
       </Row>
@@ -689,7 +705,7 @@ export default function SettingsModal({
           onChange={(v) => update({ lineHeight: v })}
         />
       </Row>
-      <Row label="Text font" desc="Font for note text in Live and View.">
+      <Row label="Text font" desc="Font for note text in Live and Preview.">
         <select
           className="st-select"
           value={TEXT_FONTS.some((f) => f.value === settings.textFont) ? settings.textFont : "Inter"}
@@ -736,8 +752,23 @@ export default function SettingsModal({
         </select>
       </Row>
       <Row
+        label="Formatting toolbar"
+        desc="The buttons for bold, italic and the like, in Live and Source. Beside selected text they show once you have selected some."
+      >
+        <select
+          className="st-select"
+          value={settings.formattingToolbar}
+          onChange={(e) => update({ formattingToolbar: toolbarPlaceOf(e.target.value) })}
+        >
+          <option value="top">Above the note (default)</option>
+          <option value="selection">Beside selected text</option>
+          <option value="both">Both</option>
+          <option value="off">Off</option>
+        </select>
+      </Row>
+      <Row
         label="Drag handles beside blocks"
-        desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected."
+        desc="In Live, a handle beside the paragraph, list item or other block under the pointer. Drag it to move the block, or everything selected. The + beside it adds a line below."
       >
         <Toggle checked={settings.blockHandles} onChange={(v) => update({ blockHandles: v })} />
       </Row>

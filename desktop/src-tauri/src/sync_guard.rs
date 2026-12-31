@@ -373,6 +373,7 @@ mod tests {
             git_branch: "main".into(),
             auto_sync: false,
             last_opened: 0,
+            icon: None,
         };
         let set = Destination::Folder(base.join("cloud"));
         let at = |vault, destination: Option<&Destination>| ListedVault {

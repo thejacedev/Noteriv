@@ -7,6 +7,7 @@ import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
 import { spoilersForPage } from "./extra-marks";
 import { withoutProperties } from "./properties";
 import { noteDirection } from "./text-direction";
+import { highlightPalette } from "./theme-utils";
 
 /** Read the current theme's CSS variables from the document */
 function getCurrentThemeColors(): Record<string, string> {
@@ -92,6 +93,7 @@ export function generatePublishHTML(markdown: string, title: string): string {
     --yellow: ${yellow};
     --mauve: ${mauve};
     --peach: ${peach};
+    ${Object.entries(highlightPalette(bg, text)).map(([id, color]) => `--hl-${id}: ${color};`).join(" ")}
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -114,13 +116,13 @@ export function generatePublishHTML(markdown: string, title: string): string {
   strong { color: var(--text); font-weight: 600; }
   em { font-style: italic; }
   del { color: var(--muted); }
-  mark { background: color-mix(in srgb, var(--yellow) 34%, transparent); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
-  mark.md-highlight-red { background: color-mix(in srgb, var(--red) 34%, transparent); }
-  mark.md-highlight-orange { background: color-mix(in srgb, var(--peach) 34%, transparent); }
-  mark.md-highlight-green { background: color-mix(in srgb, var(--green) 34%, transparent); }
-  mark.md-highlight-blue { background: color-mix(in srgb, var(--blue) 34%, transparent); }
-  mark.md-highlight-purple { background: color-mix(in srgb, var(--mauve) 34%, transparent); }
-  mark.md-highlight-brown { background: color-mix(in srgb, #a9704a 34%, transparent); }
+  mark { background: color-mix(in srgb, var(--hl-yellow) 30%, transparent); color: inherit; padding: 0.05em 0.15em; border-radius: 3px; }
+  mark.md-highlight-red { background: color-mix(in srgb, var(--hl-red) 30%, transparent); }
+  mark.md-highlight-orange { background: color-mix(in srgb, var(--hl-orange) 30%, transparent); }
+  mark.md-highlight-green { background: color-mix(in srgb, var(--hl-green) 30%, transparent); }
+  mark.md-highlight-blue { background: color-mix(in srgb, var(--hl-blue) 30%, transparent); }
+  mark.md-highlight-purple { background: color-mix(in srgb, var(--hl-purple) 30%, transparent); }
+  mark.md-highlight-brown { background: color-mix(in srgb, var(--hl-brown) 30%, transparent); }
   mark.md-highlight-black { background: color-mix(in srgb, #000 22%, transparent); }
   mark.md-highlight-white { background: color-mix(in srgb, #fff 22%, transparent); }
   mark.md-highlight-black, mark.md-highlight-white { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent); }

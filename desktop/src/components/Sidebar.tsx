@@ -1,15 +1,19 @@
 "use client";
 
 import { nameKey } from "@/lib/name-key";
-import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext, useSyncExternalStore } from "react";
 import { FILE_SORTS, sortFileEntries, type FileSort } from "@/lib/file-list";
 import { childPath, copyNameOf, fileNameOf, noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { FILE_LIST_DRAG } from "@/lib/drag-kinds";
+import { hoverPreviewsShown, onHoverPreviewsChange, previewKind } from "@/lib/hover-previews";
 import { noteTitleMap, titleKey } from "@/lib/note-titles";
 import { loadHtmlTitles } from "@/lib/html-head";
 import { loadVaultIndex } from "@/lib/vault-index";
 import { existingFolderNote, folderNoteKey, folderNoteKeys, folderNoteRename } from "@/lib/folder-notes";
 import { tabKindOf } from "@/lib/tab-kind";
+import { canHoldFavorite } from "@/lib/bookmarks-in-notes";
+import type { HomePins } from "@/lib/pinned-notes";
+import { canMoveInto, folderTargets, moveMenu } from "@/lib/move-to-folder";
 import ContextMenu, { ContextMenuItem } from "./ContextMenu";
 import { confirmDialog } from "./ConfirmDialog";
 
@@ -35,6 +39,15 @@ interface SidebarProps {
   onFileDelete: (filePath: string) => void;
   onFileRename: (oldPath: string, newPath: string) => void;
   onMoveFile: (sourcePath: string, destDir: string) => void;
+  /** Moves files and folders into a folder, one after the other, and says how it went (issue 178). */
+  /** Moves files and folders into a folder, and says so. Gives how many were moved. */
+  onMoveTo?: (paths: string[], folder: string) => Promise<number>;
+  /** The notes on the home screen, where they are shown (issue 181). */
+  homePins?: HomePins;
+  /** Asks for a note's icon, at a point on screen (issue 177). */
+  onChangeIcon?: (notePath: string, at: { x: number; y: number }) => void;
+  /** Asks which folder to move them to, from the list of all of them. */
+  onChooseFolder?: (paths: string[]) => void;
   /** Renames a file or folder, updating links to it. Falls back to a plain rename when absent. */
   renamePath?: (oldPath: string, newPath: string) => Promise<boolean>;
   onNewFile: () => void;
@@ -243,6 +256,10 @@ function FolderItem({
   const showDropLineBefore = dropIndicator?.type === "between" && dropIndicator.dirPath === parentDir && dropIndicator.index === index;
 
   const indent = depth * 12 + 12;
+  // The preview takes the place of the tooltip. A folder's is that of its note.
+  const previews = useSyncExternalStore(onHoverPreviewsChange, hoverPreviewsShown, () => false);
+  const previewed = entry.isDirectory ? folderNote : entry.path;
+  const preview = previews && previewed && previewKind(previewed) ? previewed : undefined;
 
   // Build class for the row
   let rowClass = "sb-row";
@@ -310,7 +327,8 @@ function FolderItem({
           className={`${rowClass}${isSelected ? " sb-selected" : ""}`}
           style={{ paddingLeft: `${indent}px` }}
           data-filepath={entry.isDirectory ? undefined : entry.path}
-          title={folderNote ? `${entry.path}\nClick the name to open the folder's note, or middle-click to open it in a new tab` : entry.path}
+          data-preview={preview}
+          title={preview ? undefined : folderNote ? `${entry.path}\nClick the name to open the folder's note, or middle-click to open it in a new tab` : entry.path}
         >
           {/* Indent guides */}
           {Array.from({ length: depth }, (_, i) => (
@@ -419,6 +437,10 @@ export default function Sidebar({
   onFileDelete,
   onFileRename,
   onMoveFile,
+  onMoveTo,
+  onChooseFolder,
+  onChangeIcon,
+  homePins,
   renamePath,
   onNewFile,
   onNewFolder,
@@ -451,6 +473,8 @@ export default function Sidebar({
 }: SidebarProps) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  /** Every folder of the vault as it was when the menu was last opened, for "Move to Folder". */
+  const [vaultFolders, setVaultFolders] = useState<string[]>([]);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
@@ -604,8 +628,7 @@ export default function Sidebar({
     filesToMove.add(source.entry.path);
 
     for (const filePath of filesToMove) {
-      const parent = parentFolderOf(filePath);
-      if (parent === folderPath) continue;
+      if (!canMoveInto(filePath, folderPath)) continue;
       onMoveFile(filePath, folderPath);
     }
 
@@ -637,8 +660,7 @@ export default function Sidebar({
     if (sourceParent !== dirPath) {
       // Moving to a different directory — move all selected
       for (const filePath of filesToMove) {
-        const parent = parentFolderOf(filePath);
-        if (parent === dirPath) continue;
+        if (!canMoveInto(filePath, dirPath)) continue;
         onMoveFile(filePath, dirPath);
       }
       setSelectedFiles(new Set());
@@ -759,7 +781,8 @@ export default function Sidebar({
       });
     }
     setContextMenu({ x: e.clientX, y: e.clientY, entry, parentDir });
-  }, []);
+    if (vault) void window.electronAPI?.listVaultFolders(vault.path).then(setVaultFolders);
+  }, [vault]);
 
   const handleEmptyContextMenu = useCallback((e: React.MouseEvent) => {
     if (!vault) return;
@@ -940,7 +963,8 @@ export default function Sidebar({
     setRenameValue(name.replace(/\.(md|markdown)$/i, ""));
   }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, onFileSelect, newNoteText]);
 
-  const handleNewFolderIn = useCallback(async (dirPath: string) => {
+  // `files` are moved into the new folder before it is named (issue 188).
+  const handleNewFolderIn = useCallback(async (dirPath: string, files: string[] = []) => {
     if (!window.electronAPI) return;
     let name = "New Folder";
     let counter = 1;
@@ -954,10 +978,14 @@ export default function Sidebar({
     if (vault && dirPath !== vault.path && !expandedFolders.includes(dirPath)) {
       onExpandedFoldersChange([...expandedFolders, dirPath]);
     }
+    if (files.length > 0) {
+      setSelectedFiles(new Set());
+      await onMoveTo?.(files, folderPath);
+    }
     await refreshEntries();
     setRenamingPath(folderPath);
     setRenameValue(name);
-  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, folderNotes, folderNoteAutoCreate, onCreateFolderNote]);
+  }, [vault, expandedFolders, onExpandedFoldersChange, refreshEntries, folderNotes, folderNoteAutoCreate, onCreateFolderNote, onMoveTo]);
 
   // A copy of a file beside it, then opened, as Obsidian's "Make a copy"
   // (issue 106). The copy never takes the place of a file already there.
@@ -991,6 +1019,8 @@ export default function Sidebar({
     const selectionIncludesEntry = selectedFiles.has(entry.path);
     const totalSelected = selectedFiles.size + (!entry.isDirectory && !selectionIncludesEntry ? 1 : 0);
     const hasMultiSelect = totalSelected >= 2;
+    // The files that are picked. A folder that was clicked is not one of them.
+    const picked = [...new Set([...selectedFiles, ...(entry.isDirectory ? [] : [entry.path])])];
 
     // Ensure right-clicked file is in selection for multi-ops
     if (!entry.isDirectory && !selectionIncludesEntry && selectedFiles.size > 0) {
@@ -1031,11 +1061,17 @@ export default function Sidebar({
       items.push({ label: /\.(md|markdown)$/i.test(toOpen) ? "Open Note" : "Open File", items: open, onClick: () => {} });
       items.push({ label: "", separator: true, onClick: () => {} });
     }
-    items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
-    items.push({ label: "New Folder", onClick: () => handleNewFolderIn(targetDir) });
-
-    if (hasMultiSelect) {
-      items.push({ label: "", separator: true, onClick: () => {} });
+    if (!hasMultiSelect) {
+      items.push({ label: "New File", onClick: () => handleNewFileIn(targetDir) });
+      items.push({ label: "New Folder", onClick: () => handleNewFolderIn(targetDir) });
+    } else {
+      if (onMoveTo) {
+        // Beside what was clicked.
+        items.push({
+          label: `New Folder with ${totalSelected} Items`,
+          onClick: () => { void handleNewFolderIn(isVaultRoot ? entry.path : contextMenu.parentDir, picked); },
+        });
+      }
       items.push({
         label: `Merge ${totalSelected} Notes`,
         onClick: handleMergeNotes,
@@ -1051,6 +1087,25 @@ export default function Sidebar({
       items.push({ label: "", separator: true, onClick: () => {} });
       if (!hasMultiSelect) {
         items.push({ label: "Rename", onClick: () => startRename(entry) });
+        // A folder shows the icon of its note.
+        const withIcon = entry.isDirectory ? folderNote : entry.path;
+        if (onChangeIcon && withIcon && canHoldFavorite(withIcon)) {
+          items.push({ label: "Change Icon…", onClick: () => onChangeIcon(withIcon, { x: contextMenu.x, y: contextMenu.y }) });
+        }
+        if (homePins && withIcon && canHoldFavorite(withIcon)) {
+          items.push({ label: homePins.has(withIcon) ? "Unpin from Home Screen" : "Pin to Home Screen", onClick: () => homePins.toggle(withIcon) });
+        }
+      }
+      if (vault && onMoveTo && onChooseFolder) {
+        const paths = hasMultiSelect ? picked : [entry.path];
+        const moved = () => setSelectedFiles(new Set());
+        items.push(moveMenu({
+          paths,
+          targets: folderTargets(vault.path, vaultFolders),
+          vaultName: vault.name,
+          onMove: (folder) => { void onMoveTo(paths, folder); moved(); },
+          onMore: () => { onChooseFolder(paths); moved(); },
+        }));
       }
       if (!hasMultiSelect && !entry.isDirectory) {
         items.push({ label: "Duplicate", onClick: () => { void handleDuplicate(entry); } });
@@ -1114,7 +1169,7 @@ export default function Sidebar({
       onClick: () => navigator.clipboard.writeText(entry.path),
     });
     return items;
-  }, [contextMenu, vault, onFileSelect, onOpenToSide, handleDuplicate, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onExportZip, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote]);
+  }, [contextMenu, vault, onFileSelect, onOpenToSide, handleDuplicate, handleNewFileIn, handleNewFolderIn, startRename, handleDelete, selectedFiles, handleMergeNotes, handleDeleteSelected, onAnalyzeNote, onExportZip, onToggleBookmark, folderNotes, folderNoteSet, openFolderNote, onCreateFolderNote, expandedFolders, onExpandedFoldersChange, refreshEntries, onStatusNote, vaultFolders, onMoveTo, onChooseFolder, onChangeIcon, homePins]);
 
   if (collapsed) return null;
 
