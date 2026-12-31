@@ -30,7 +30,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | Notes and folders | Shown as they are |
 | `[[Note]]` and `[[Note\|alias]]` links | Work, including links by name to notes in other folders |
 | `[[Note#Heading]]` and `[[Note#^block]]` links | Open the note at that heading or block (from 2.4.9) |
-| Foldable callouts (`> [!tip]-` and `> [!tip]+`) | Fold and open with the arrow in the callout's header, in Live and View mode (after 3.0.0). Folding does not change the note. See [Collapsible Callouts](/reference/callouts#collapsible-callouts) |
+| Foldable callouts (`> [!tip]-` and `> [!tip]+`) | Fold and open with the arrow in the callout's header, in Live and Preview mode (after 3.0.0). Folding does not change the note. See [Collapsible Callouts](/reference/callouts#collapsible-callouts) |
 | `aliases` in frontmatter | A link or an embed written with an alias finds the note, and link suggestions and Quick Open find the note by its aliases (after 2.4.13). See [Note Aliases](/features/wiki-links#note-aliases) |
 | Markdown links to notes, such as `[text](Folder/Note.md)`, `[text](../Note.md)` and `[text](Note.md#Heading)` | Open the note or file on a click, at the heading, block or PDF page (after 2.4.13). They count as links in the links panel, the graph and bases, and are updated when a file is renamed or moved. A path is looked for from the top of the vault, then from the note's folder; `./` and `../` start at the note's folder and `/` at the top of the vault. See [Markdown Links](/features/wiki-links#markdown-links) |
 | Link format settings: "New link format" and "Use \[\[Wikilinks\]\]" | Both are in Settings > General, with the same three path choices and a switch for wiki-links (after 2.4.13). They apply to links Noteriv adds from now on: link suggestions, the Link buttons in the links panel, the Attachment Manager and the Audio Recorder. Links already in your notes are not converted. See [Link Format](/features/wiki-links#link-format) |
@@ -40,7 +40,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | `![[paper.pdf]]` and `![[paper.pdf#page=3]]` embeds | A card that opens the PDF, at that page when one is given (after 2.4.13). The pages are not drawn inside the note |
 | Links to files, such as `[[paper.pdf#page=3]]` | Open the file in Noteriv (after 2.4.13). See [Links to Other Files](/features/wiki-links#links-to-other-files) |
 | `#tags` and nested `#parent/child` tags | Work |
-| YAML frontmatter (properties) | Kept. Shown above the note as typed values you can edit: text, list, number, checkbox, date, date and time (after 2.4.13). The YAML is hidden in live mode (since 4.6.0; folded before) and in view mode. See [Properties](/features/properties) |
+| YAML frontmatter (properties) | Kept. Shown above the note as typed values you can edit: text, list, number, checkbox, date, date and time (after 2.4.13). The YAML is hidden in live mode (since 4.6.0; folded before) and in preview mode. See [Properties](/features/properties) |
 | Property types | Kept per vault in `.noteriv/types.json` (after 2.4.13). `.obsidian/types.json` is not read, so choose the types again. `tags`, `aliases` and `cssclasses` are always lists |
 | All properties view | The **Toggle All Properties** command lists every property with its type and the number of notes that have it (after 2.4.13). See [All Properties Panel](/features/properties#all-properties-panel) |
 | File properties view | The **Toggle Note Properties** command or the ribbon button shows the open note's properties in a side panel (since 3.3.0). See [Note Properties Panel](/features/properties#note-properties-panel) |
@@ -48,7 +48,7 @@ Tested by opening an Obsidian-style vault in Noteriv 2.4.8 on desktop; heading a
 | Callouts (`> [!note]`) | Work |
 | `==Highlights==`, colored highlights (`==🔴text==`), task lists, tables, footnotes | Work |
 | Inline footnotes (`^[text]`) | Shown in place, small and raised (after 2.4.13) |
-| `%%comments%%`, inline and as a block | Dimmed in live mode, hidden in view mode, and left out of published pages and PDFs (after 2.4.13). See [Comments](/editor/comments) |
+| `%%comments%%`, inline and as a block | Dimmed in live mode, hidden in preview mode, and left out of published pages and PDFs (after 2.4.13). See [Comments](/editor/comments) |
 | LaTeX math and Mermaid diagrams | Work |
 | `.canvas` files | Open in the canvas view. Noteriv reads and writes JSON Canvas (after 2.4.13): text, file, web page and group cards are shown, with connections and their labels, arrows and colours. File cards show the note, image, PDF page or player. Fields Noteriv does not use are written back as they were. See [Canvas](/views/canvas#opening-a-canvas-from-another-app) |
 | Links updated when a note is renamed or moved | Done for notes, attachments and folders renamed in the desktop app (after 2.4.13). Wiki-links, embeds and markdown links are all followed, and each keeps the form it was written in. See [Renaming and Moving Notes](/features/wiki-links#renaming-and-moving-notes) |

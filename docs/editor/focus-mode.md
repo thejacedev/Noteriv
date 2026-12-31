@@ -76,9 +76,9 @@ This is the most common combination. You write in live mode with inline renderin
 
 In source mode, focus mode dims the syntax-highlighted lines around the cursor. This can be particularly effective when working on a long document, as the raw Markdown for surrounding lines blends into the background and the active line stands out clearly.
 
-### View Mode + Focus
+### Preview Mode + Focus
 
-Focus mode has limited utility in view mode since the document is read-only. However, it can be useful for focused reading -- only the paragraph or heading at your scroll position is highlighted, creating a reading guide effect. In view mode, "active line" is determined by the element nearest to the viewport center.
+Focus mode has limited utility in preview mode since the document is read-only. However, it can be useful for focused reading -- only the paragraph or heading at your scroll position is highlighted, creating a reading guide effect. In preview mode, "active line" is determined by the element nearest to the viewport center.
 
 ## Multi-Cursor Behavior
 

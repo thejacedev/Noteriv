@@ -37,7 +37,7 @@ A few rules:
 |---|---|
 | Live mode | Shown as written, dimmed and in italics |
 | Source mode | Shown as plain text, like the rest of the note |
-| View mode | Hidden |
+| Preview mode | Hidden |
 | Publish Note as HTML | Left out |
 | Export as PDF | Left out |
 | A note shown inside another with `![[note]]` | Left out |

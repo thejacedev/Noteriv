@@ -107,7 +107,7 @@ This is the default. As you type markdown, it renders inline. Headings appear as
 
 Shows raw markdown text with syntax highlighting. Markdown syntax characters (like `**`, `#`, and `[[`) are visible and editable directly. This is useful when you need precise control over formatting, or when editing complex structures like tables or frontmatter.
 
-### View mode
+### Preview mode
 
 A clean, read-only rendered view. No editing cursor, no markdown syntax -- just the fully rendered content. Use this mode when you want to read or review a note without accidentally changing it.
 

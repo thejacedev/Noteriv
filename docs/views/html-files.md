@@ -7,18 +7,18 @@ order: 11
 
 Click an `.html` or `.htm` file in the file list to see it as a page (in the desktop app, since 4.6.0). Up to 4.5.0 it opened as plain text.
 
-## View and Source
+## Preview and Source
 
 An HTML file has two modes, in the title bar where a note has three:
 
-- **View** shows the page.
+- **Preview** shows the page.
 - **Source** shows the HTML with its tags, attributes and values in color, and is where you edit it. Save with `Ctrl+S`, as for a note.
 
-`Ctrl+E` switches between them. HTML files open in View. The mode you pick counts for every HTML file until Noteriv closes, and does not change the mode of your notes. To give one file a mode of its own, right-click in its source and pick a **Default Mode**.
+`Ctrl+E` switches between them. HTML files open in Preview. The mode you pick counts for every HTML file until Noteriv closes, and does not change the mode of your notes. To give one file a mode of its own, right-click in its source and pick a **Default Mode**.
 
-## What View Shows
+## What Preview Shows
 
-View is for reading a page, not for running one:
+Preview is for reading a page, not for running one:
 
 - **Scripts do not run.** A page that builds itself with JavaScript stays empty or incomplete. Forms cannot be sent, and pages inside the page (`<iframe>`) are left out.
 - **Pictures and style sheets from the vault are shown** when the page names them by a path from its own folder (`page_files/logo.png`), or from the top of the vault (`/images/logo.png`). Fonts, and pictures named inside a style sheet, are not.
@@ -37,7 +37,7 @@ Switch on **Match HTML files to the theme** in Settings > Appearance to see ever
 - The background and the text take the theme's colors. Boxes, tables, lines and code blocks keep their contrast to the page in the theme's shades, and links without a color of their own take the accent color.
 - Colors that stand out, such as a blue button or red words, stay that color. They are made lighter or darker where the text would be hard to read.
 - Pictures stay as they are.
-- Only what View shows is changed. The file keeps its own colors, for your browser and for anyone you send it to.
+- Only what Preview shows is changed. The file keeps its own colors, for your browser and for anyone you send it to.
 
 ## Title and Meta Tags
 

@@ -25,11 +25,11 @@ Source mode displays the raw Markdown with syntax highlighting and line numbers.
 
 See [Source Mode](./source-mode.md) for details.
 
-### View Mode
+### Preview Mode
 
-View mode renders the entire document as read-only HTML. All Markdown is fully rendered, including headings, lists, tables, code blocks, math, and embedded images. Even though the document is read-only, interactive elements like task list checkboxes and table checkboxes can still be toggled by clicking them, and the underlying file is updated automatically.
+Preview mode renders the entire document as read-only HTML. All Markdown is fully rendered, including headings, lists, tables, code blocks, math, and embedded images. Even though the document is read-only, interactive elements like task list checkboxes and table checkboxes can still be toggled by clicking them, and the underlying file is updated automatically.
 
-See [View Mode](./view-mode.md) for details.
+See [Preview Mode](./view-mode.md) for details.
 
 ### Split View
 
@@ -47,10 +47,10 @@ See [Mindmap View](./mindmap-view.md) for details.
 
 There are several ways to change the active view mode:
 
-- **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and View.
+- **Status bar**: Click the mode indicator in the bottom status bar to cycle through Live, Source, and Preview.
 - **Command palette**: Open the command palette (`Ctrl+P`) and search for "Toggle Live Mode", "Toggle Source Mode", or "Toggle View Mode".
 - **Context menu**: Right-click inside the editor and select the desired mode from the context menu. You can also set a per-file default mode that persists across restarts.
-- **Keyboard shortcut**: Use `Ctrl+E` to cycle between Live, View and Source.
+- **Keyboard shortcut**: Use `Ctrl+E` to cycle between Live, Preview and Source.
 
 ## Split Editor
 
@@ -98,7 +98,7 @@ See [Multiple Cursors](./multiple-cursors.md) for details.
 
 ## Comments
 
-Text between `%%` marks is a comment. It is dimmed in live mode, hidden in view mode, and left out of published pages and PDFs.
+Text between `%%` marks is a comment. It is dimmed in live mode, hidden in preview mode, and left out of published pages and PDFs.
 
 See [Comments](./comments.md) for details.
 
@@ -129,7 +129,7 @@ The editor communicates with the rest of the application through a thin adapter 
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+E` | Cycle view mode (Live / View / Source) |
+| `Ctrl+E` | Cycle view mode (Live / Preview / Source) |
 | `Ctrl+\` | Open current note in split editor |
 | `Ctrl+Shift+\` | Close split editor |
 | `Ctrl+Shift+D` | Toggle focus mode |

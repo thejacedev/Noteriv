@@ -5,7 +5,7 @@ order: 18
 
 # File List
 
-The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, with icons or in colors, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
+The file list is the tree of folders and notes in the sidebar. This page covers changing its order, showing notes under their titles, with icons or in colors, looking into a note without opening it, moving files to another folder, finding the open note in it, and closing all its folders at once. For opening, moving and renaming files, see [Interface](../getting-started/interface.md#file-tree). The features on this page are in the desktop app, and were added after 2.4.13.
 
 ## Sort Order
 
@@ -59,7 +59,9 @@ An HTML file has a title of its own, in its `<title>` tag. To list HTML files un
 
 ## Note Icons
 
-A note can have an emoji as its icon. Go to Settings > General and switch on **Show note icons**, and put the emoji in the note's `icon` property:
+A note can have an emoji as its icon. Right-click the note in the file list, pick **Change Icon…** and click an emoji (since 4.13.0). You can type an English word to find one, such as `plan` or `book`, or paste an emoji of your own. **Remove** takes the icon away again. A click on the icon above the note and the command **Change Note Icon** open the same window.
+
+The emoji is kept in the note, in its `icon` property, so it goes where the note goes. You can also write it there yourself:
 
 ```markdown
 ---
@@ -67,14 +69,15 @@ icon: 🐥
 ---
 ```
 
-The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note, unless you hide that title with [**Show inline title**](../getting-started/interface.md#inline-title). The setting is off by default and was added in 4.5.0.
+Icons are shown while **Show note icons** is on in Settings > General. It is off by default, and is switched on when you pick an icon. The icon is then shown beside the note's name in three places: the file list, the note's tab, and the title above the note, unless you hide that title with [**Show inline title**](../getting-started/interface.md#inline-title). The setting was added in 4.5.0.
 
 How it works:
 
 - **One emoji is shown.** If the property holds several, or text after the emoji, the first emoji counts.
 - **Only an emoji is shown.** Icon plugins for Obsidian can also keep the name of a drawn icon (`LiHome`) or a picture's address there. Noteriv leaves those notes without an icon, and leaves the property as it is.
 - **The icon is not part of the name.** The file keeps its name, and renaming starts from the name alone.
-- **With [folder notes](#folder-notes) on**, a folder shows the icon of its note.
+- **With [folder notes](#folder-notes) on**, a folder shows the icon of its note, and **Change Icon…** in the folder's menu changes it there.
+- **A vault can have an icon too**: see [A Vault's Icon](../getting-started/vaults.md#a-vault-s-icon).
 - **It changes as you type** in an open note. For other notes, the list follows a save or a sync.
 
 ## Note Colors
@@ -114,6 +117,26 @@ Two more settings appear once it is on:
 
 - **Make a note with each new folder.** A folder made in the file list gets its note as soon as you have named it.
 - **Template for folder notes.** A note inside the vault, such as `Templates/Folder`, whose text a new folder note starts with. `{{title}}` in it becomes the folder's name.
+
+## Preview on Hover
+
+To see what is in a note without opening it, go to Settings > General and switch on **Preview on hover** (off by default, since 4.13.0). Rest the pointer on a note or a picture in the file list, or on a tab, and a small window shows:
+
+- the start of the note as it looks when it is finished, or the picture. In an open note that is what you typed, saved or not;
+- its name, the folder it is in, and when it was last changed.
+
+The preview goes away when you move on, click, scroll or press a key. With [folder notes](#folder-notes) on, a folder shows its note. Other files, such as PDFs and canvases, have no preview: they keep the small label with their path.
+
+## Move to Another Folder
+
+Drag a file onto a folder, or right-click it and pick **Move to Folder** (since 4.13.0). The menu lists the folders of the vault, with the top of the vault first. In a vault with more than 20 folders it lists the ones at the top, and **Find Another Folder…** opens a list of all of them to type in.
+
+- **Folders move the same way**, with everything in them. A folder cannot be moved into itself.
+- **With several files selected**, all of them move. See [Multi-Select](./multi-select.md#moving-to-a-folder).
+- **Links are kept.** With **Update links on rename** on, links to a moved note are changed to its new place, and the status bar says how many.
+- **Nothing is replaced.** If the folder has a file with the same name already, the file stays where it is and the status bar says so.
+
+The command **Move File to Another Folder** does it for the open file.
 
 ## Reveal the Open Note
 
@@ -158,6 +181,9 @@ When at least one folder is open, the sidebar header has a **Collapse all folder
 |---|---|
 | Reveal the Open Note in the File List | None |
 | Collapse All Folders | None |
+| Change Note Icon | None |
+| Move File to Another Folder | None |
+| Pin or Unpin Note on Home Screen | None |
 
 To give a command a shortcut, open Settings (`Ctrl+,`) and go to Shortcuts.
 

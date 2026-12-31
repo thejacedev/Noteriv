@@ -51,7 +51,7 @@ The window uses the theme, the accent colour, the interface zoom and the editor 
 |---|---|
 | Tabs, the sidebar and the file list | One note for each window |
 | Side panels, such as the outline and the links panel | Use them in the main window |
-| Source mode and view mode | The window is always in live mode |
+| Source mode and preview mode | The window is always in live mode |
 | The formatting toolbar and the editor's right-click menu | Type the markdown |
 | The [properties editor](./properties.md) | The YAML block at the top of the note is folded. Unfold it and edit it as text |
 | The command palette and the app's keyboard shortcuts | Only the keys of the editor itself work, such as `Ctrl+F` and `Ctrl+Z` |

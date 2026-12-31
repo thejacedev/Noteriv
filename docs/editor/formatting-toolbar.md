@@ -7,7 +7,17 @@ order: 8
 
 The formatting toolbar provides one-click access to common Markdown actions. It appears below the document title and above the editor for Markdown notes in Live and Source modes.
 
-The toolbar is hidden in View mode, Zen mode, and board notes.
+The toolbar is hidden in Preview mode, Zen mode, and board notes.
+
+## Where It Is
+
+**Formatting toolbar** in Settings > Editor sets where the buttons are (since 4.13.0):
+
+- **Above the note** (the default) is the toolbar described here.
+- **Beside selected text** shows a small toolbar next to the text you select, and nothing while nothing is selected.
+- **Both** and **Off** are what they say. The shortcuts and commands work with every choice.
+
+The toolbar beside the text has the buttons that act on selected text: bold, italic, underline, strikethrough, highlight, inline code and link, and spoiler when [spoilers](./live-mode.md#spoilers) are on. It shows when you let go of the mouse, or a moment after you select with the keys. It goes when you click elsewhere or press `Esc`. It works in Live and Source mode, in both notes of a [split editor](./split-editor.md) and in [pop-out windows](../features/pop-out-windows.md), where it has no link button. In code blocks and in the properties at the top of a note it does not show.
 
 ## Actions
 
@@ -16,7 +26,7 @@ The toolbar is hidden in View mode, Zen mode, and board notes.
 | Bold | Wraps the selection in `**...**`, or inserts an empty bold pair. |
 | Italic | Wraps the selection in `*...*`, or inserts an empty italic pair. |
 | Strikethrough | Wraps the selection in `~~...~~`, or inserts an empty strikethrough pair. |
-| Highlight | Opens the highlight colors: Default (the theme's color), Red, Orange, Yellow, Green, Blue and Purple. A color highlights the selection, or changes the color of the highlight the cursor is in. Inside a highlight, **Remove Highlight** takes it away. See [Live Mode](./live-mode#highlights). |
+| Highlight | Opens the highlight colors: Default (yellow), Red, Orange, Yellow, Green, Blue and Purple. A color highlights the selection, or changes the color of the highlight the cursor is in. Inside a highlight, **Remove Highlight** takes it away. See [Live Mode](./live-mode#highlights). |
 | Inline code | Wraps the selection in backticks, or inserts an empty backtick pair. |
 | Link | Opens the [link dialog](#adding-a-link), which asks for the link's text and its address. |
 | Image | Opens the [image dialog](#adding-an-image), which asks for an address or a file. |
@@ -26,7 +36,7 @@ The toolbar is hidden in View mode, Zen mode, and board notes.
 | Table | Inserts a three-column Markdown table. |
 | Rule | Inserts a horizontal rule on its own line. |
 
-Bold, italic, strikethrough, and inline code toggle off when the selection is already wrapped in the same delimiters.
+Bold, italic, strikethrough, and inline code toggle off when the selection is already wrapped in the same delimiters. Spaces at the ends of the selection stay outside them (since 4.13.0), because `**word **` is not bold in Markdown.
 
 ## Adding a Link
 

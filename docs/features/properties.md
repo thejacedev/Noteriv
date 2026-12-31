@@ -13,12 +13,12 @@ For the YAML itself and the properties Noteriv reads, see [Frontmatter](../refer
 
 ## Properties Editor
 
-The properties editor is shown above the text of a note that has a properties block. You do not open it: it is there in live mode and in view mode.
+The properties editor is shown above the text of a note that has a properties block. You do not open it: it is there in live mode and in preview mode.
 
 | Where | Properties editor |
 |---|---|
 | Live mode | Shown |
-| View mode | Shown |
+| Preview mode | Shown |
 | Source mode | Not shown. You edit the YAML as text |
 | Board notes | Not shown |
 | The right pane of a [split](../editor/split-editor.md) | Not shown. The editor belongs to the note in the left pane |
@@ -106,7 +106,7 @@ To remove a property, click the X at the end of its row. When you remove the las
 
 In live mode, a change made in the properties editor is an edit to the note like any other, and the cursor and the folds in the note stay where they are. To undo it, click in the text of the note and press `Ctrl+Z`. While the cursor is still in a box of the properties editor, `Ctrl+Z` does not reach the note.
 
-In view mode the change is made to the note in the same way, but view mode has no undo.
+In preview mode the change is made to the note in the same way, but preview mode has no undo.
 
 ## Property Types
 
@@ -203,11 +203,11 @@ A note whose first line is `---` but which has no closing line has no properties
 |---|---|
 | Live | Not shown (since 4.6.0). The properties editor above the note, or the Note properties panel, shows the values |
 | Source | Shown as text with the rest of the note. It is not folded when the note opens. You can fold it with the arrow in the margin beside the first line |
-| View | Hidden. The properties editor above the note shows the values |
+| Preview | Hidden. The properties editor above the note shows the values |
 
 To edit the YAML as text, switch to source mode.
 
-While live mode leaves the block out, typing cannot change it. The cursor stays below it, `Ctrl+A` selects the text of the note without it, and **Replace all** passes over it. To copy a note with its properties, copy it in source mode or in view mode.
+While live mode leaves the block out, typing cannot change it. The cursor stays below it, `Ctrl+A` selects the text of the note without it, and **Replace all** passes over it. To copy a note with its properties, copy it in source mode or in preview mode.
 
 Live mode still shows the block as text, folded to its first `---` and a `…` marker, in these cases. Click the marker, or the arrow beside the first line, to unfold it:
 

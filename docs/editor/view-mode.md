@@ -1,22 +1,24 @@
 ---
-title: View Mode
+title: Preview Mode
 order: 4
 ---
 
-# View Mode
+# Preview Mode
 
-View mode renders your note as a fully formatted, read-only document. All Markdown is converted to styled HTML, providing a clean reading experience that closely matches how the note would appear if exported or published. The editor itself is not editable in this mode -- it acts as a previewer -- but certain interactive elements remain functional.
+Preview mode renders your note as a fully formatted, read-only document. All Markdown is converted to styled HTML, providing a clean reading experience that closely matches how the note would appear if exported or published. The editor itself is not editable in this mode -- it acts as a previewer -- but certain interactive elements remain functional.
+
+Up to 4.12.0 this mode was called View.
 
 ## Rendered Output
 
-In view mode, every Markdown construct is rendered to its final visual form:
+In preview mode, every Markdown construct is rendered to its final visual form:
 
 ### Text Formatting
 
 - **Bold** (`**text**`): Rendered with bold weight.
 - *Italic* (`*text*`): Rendered with italic style.
 - ~~Strikethrough~~ (`~~text~~`): Rendered with a line through the text.
-- ==Highlight== (`==text==`): Rendered with a background color matching your theme's highlight color. `==🔴text==` and the other color emoji give it a color of its own ([Live Mode](./live-mode#highlights) lists them).
+- ==Highlight== (`==text==`): Rendered with a yellow background. `==🔴text==` and the other color emoji give it a color of its own ([Live Mode](./live-mode#highlights) lists them).
 - Spoiler (`||text||`) and underline (`++text++`): Covered until you click it, and underlined. Both are off until you switch them on in Settings > Editor (since 4.8.0). See [Live Mode](./live-mode#spoilers).
 - `Inline code` (`` `text` ``): Rendered in a monospaced font with a background tint.
 
@@ -77,7 +79,7 @@ Sound and video files embedded with `![[file.mp3]]` or `![[clip.mp4]]` get a pla
 
 ### Comments
 
-Comments, written as `%%text%%` or as a block between two `%%` lines, are hidden in view mode. See [Comments](./comments.md).
+Comments, written as `%%text%%` or as a block between two `%%` lines, are hidden in preview mode. See [Comments](./comments.md).
 
 ### Search Results
 
@@ -89,11 +91,11 @@ A heading or a list item with something under it shows an arrow to its left whil
 
 ### Frontmatter
 
-The YAML frontmatter block is hidden in view mode. The properties it holds are shown above the note in the [properties editor](../features/properties.md), where you can read and change them. To see the YAML itself, switch to source mode.
+The YAML frontmatter block is hidden in preview mode. The properties it holds are shown above the note in the [properties editor](../features/properties.md), where you can read and change them. To see the YAML itself, switch to source mode.
 
 ## Interactive Elements
 
-Although view mode is read-only, certain elements remain interactive:
+Although preview mode is read-only, certain elements remain interactive:
 
 ### Task List Checkboxes
 
@@ -101,11 +103,11 @@ Checkboxes in task lists (`- [ ]` and `- [x]`) are rendered as clickable checkbo
 
 ### Table Checkboxes
 
-If you use checkboxes inside table cells (`| [ ] Task |`), they are also interactive in view mode. Clicking toggles the state and updates the file, just like standalone task list checkboxes.
+If you use checkboxes inside table cells (`| [ ] Task |`), they are also interactive in preview mode. Clicking toggles the state and updates the file, just like standalone task list checkboxes.
 
 ### Links
 
-All links -- standard Markdown links, wiki-links, and autolinks -- are clickable in view mode. Internal links navigate within Noteriv; external links open in your default browser.
+All links -- standard Markdown links, wiki-links, and autolinks -- are clickable in preview mode. Internal links navigate within Noteriv; external links open in your default browser.
 
 ### Code Block Copy Button
 
@@ -117,42 +119,42 @@ Select text with the mouse, or press `Ctrl+A` for the whole note, and copy it wi
 
 ## Scroll Position
 
-View mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position. (Since 4.10.0; before that a note went back to its top when you changed the mode.)
+Preview mode preserves your scroll position when you switch to it from live or source mode. If you were looking at a specific section, you will still be looking at that section after the mode switch. Similarly, switching away from view mode and back restores the position. (Since 4.10.0; before that a note went back to its top when you changed the mode.)
 
 Each open tab keeps its own position too, in every mode: come back to a tab and you are at the line you left. Closing the tab forgets it.
 
 ## New Notes Open in Live Mode
 
-Since 4.3.0 a note you make while in view mode opens in [live mode](./live-mode.md), ready to type in: a note from **New File** in the file list or the app menu, the **New note** and **Unique note** ribbon buttons, **Create Folder Note**, and a daily note that did not exist yet. Opening a daily note that already exists does not change the mode. Source mode is a way of editing too, so a note made in source mode stays in source mode.
+Since 4.3.0 a note you make while in preview mode opens in [live mode](./live-mode.md), ready to type in: a note from **New File** in the file list or the app menu, the **New note** and **Unique note** ribbon buttons, **Create Folder Note**, and a daily note that did not exist yet. Opening a daily note that already exists does not change the mode. Source mode is a way of editing too, so a note made in source mode stays in source mode.
 
-## Search in View Mode
+## Search in Preview Mode
 
 You can use `Ctrl+F` to search within the rendered content. The search highlights matches in the rendered output and supports case-insensitive matching and regular expressions.
 
 ## Printing and Export
 
-View mode's rendered output is the basis for Noteriv's print and PDF export features. When you print a note (`Ctrl+Shift+P` or File > Print), the view mode rendering is used, ensuring the printed output matches what you see on screen. Export to PDF uses the same rendering pipeline.
+Preview mode's rendered output is the basis for Noteriv's print and PDF export features. When you print a note (`Ctrl+Shift+P` or File > Print), the Preview rendering is used, ensuring the printed output matches what you see on screen. Export to PDF uses the same rendering pipeline.
 
-## When to Use View Mode
+## When to Use Preview Mode
 
-View mode is ideal for:
+Preview mode is ideal for:
 
 - **Reviewing completed notes**: Read through a finished note with all formatting rendered, without the distraction of Markdown syntax.
 - **Checking off tasks**: Use interactive checkboxes to mark tasks complete without entering edit mode.
 - **Presenting notes**: Share your screen or present a note that looks clean and formatted.
 - **Verifying formatting**: Confirm that complex Markdown (tables, math, nested lists) renders as expected before sharing or exporting.
-- **Reading reference material**: Open reference notes in view mode while editing a different note in a split pane.
+- **Reading reference material**: Open reference notes in preview mode while editing a different note in a split pane.
 
-## Switching to View Mode
+## Switching to Preview Mode
 
-- **Status bar**: Click the mode indicator and select View.
+- **Status bar**: Click the mode indicator and select Preview.
 - **Command palette**: Search for "Toggle View Mode".
-- **Context menu**: Right-click in the editor and select View mode.
-- **Per-file default**: Right-click and set View as the default mode for this file. This is especially useful for reference notes that you read often but rarely edit.
+- **Context menu**: Right-click in the editor and select Preview mode.
+- **Per-file default**: Right-click and set Preview as the default mode for this file. This is especially useful for reference notes that you read often but rarely edit.
 
 ## Comparison with Live Mode
 
-| Feature | View Mode | Live Mode |
+| Feature | Preview Mode | Live Mode |
 |---|---|---|
 | Editing | Not available | Full editing |
 | Rendering | Entire document | Non-cursor lines only |

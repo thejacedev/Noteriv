@@ -56,6 +56,12 @@ A vault's name is also saved in the vault, in `.noteriv/vault.json` (since 4.10.
 
 A vault from before 4.10.0 gets this file the next time you open it. Noteriv's own sync leaves the file out, so the same vault can have another name on each of your computers.
 
+### A vault's icon
+
+A vault can have an emoji as its icon, to tell it from the others at a glance (since 4.13.0). Click the vault name to open the vault switcher, point at a vault and click the smiley, then pick an emoji. **Remove** takes it away again. The icon is shown before the vault's name in the title bar and in the vault switcher.
+
+It is saved beside the name in `.noteriv/vault.json`, so the vault has it again when you open the folder anew. Like the name, it is not synced: each of your computers can have its own.
+
 ## Switching between vaults
 
 Click the vault name in the sidebar to open the vault switcher. It shows all your vaults with their names and file paths. Click any vault to switch to it. Noteriv saves the state of your current vault (the open tabs, the file list and, since the version after 3.4.0, the side panels) and restores the state of the vault you switch to. See [Each Vault Opens the Way You Left It](../features/workspaces.md#each-vault-opens-the-way-you-left-it).
@@ -101,8 +107,9 @@ My Notes/
 │   ├── snippets/          CSS snippets
 │   ├── trash/             Soft-deleted notes (restorable)
 │   ├── bookmarks.json     Bookmarks and bookmark groups
+│   ├── pinned-notes.json  The notes pinned to the home screen
 │   ├── types.json         The types chosen for properties
-│   ├── vault.json         The vault's name
+│   ├── vault.json         The vault's name and icon
 │   └── workspaces.json    Saved workspace layouts
 ├── Daily/                 Daily notes folder
 │   ├── 2026-03-18.md

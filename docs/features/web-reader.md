@@ -23,7 +23,7 @@ If the reader is already in front, the command does nothing.
 
 ### Web Links in Notes
 
-A web link is a link in a note to an `http://` or `https://` address, written as a markdown link or as a bare address. Live mode and view mode draw it as a link you can click. What the click does depends on the setting **Open web links in the reader**, in Settings > General (`Ctrl+,`):
+A web link is a link in a note to an `http://` or `https://` address, written as a markdown link or as a bare address. Live mode and preview mode draw it as a link you can click. What the click does depends on the setting **Open web links in the reader**, in Settings > General (`Ctrl+,`):
 
 | Open web links in the reader | A click on a web link in a note |
 |---|---|

@@ -89,7 +89,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+E` | Toggle view mode (cycles: live, source, view) |
+| `Ctrl+E` | Toggle view mode (cycles: live, preview, source) |
 | `Ctrl+B` | Toggle the sidebar |
 | `Ctrl+G` | Open the graph view |
 | `Ctrl+Shift+O` | Toggle the outline panel |
@@ -109,7 +109,7 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 
 1. **Live** -- Markdown is rendered inline as you type. This is the default mode and gives you a WYSIWYG-like experience while still editing markdown.
 2. **Source** -- Raw markdown with syntax highlighting. All markdown syntax characters are visible. Best for precise formatting control.
-3. **View** -- Read-only rendered output. The editor cursor is hidden and the content cannot be edited. Best for reading and reviewing.
+3. **Preview** -- Read-only rendered output. The editor cursor is hidden and the content cannot be edited. Best for reading and reviewing.
 
 **Focus mode** dims all lines in the editor except the one containing your cursor. This creates a spotlight effect that helps you concentrate on the sentence you are currently writing. The surrounding context is still visible but at reduced opacity.
 
@@ -218,6 +218,9 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 |---|---|
 | Close Other Tabs | Close all tabs except the active one |
 | Delete File | Delete the current file |
+| Change Note Icon | Pick an emoji as the [icon](../features/file-list.md#note-icons) of the open note (since 4.13.0) |
+| Move File to Another Folder | Pick the [folder](../features/file-list.md#move-to-another-folder) the open file goes to (since 4.13.0) |
+| Pin or Unpin Note on Home Screen | Show the open note on the [home screen](./interface.md#pinned-notes), or take it off (since 4.13.0) |
 | Bold | Toggle bold formatting |
 | Strikethrough | Toggle strikethrough formatting |
 | Underline | Toggle underline: `++text++`, or `<u>text</u>` while the Underline setting is off (since 4.8.0) |
@@ -253,7 +256,7 @@ Many commands do not have a default keyboard shortcut but can be accessed throug
 | New Canvas | Create a new canvas/whiteboard |
 | Open PDF | Open a PDF file with annotation tools |
 | Export PDF Annotations | Export annotations to markdown |
-| Open Trash | Browse and restore deleted notes |
+| Toggle Trash | Show or hide the [Trash panel](./interface.md#sidebar-panels), to restore deleted notes (called **Open Trash** before 4.13.0) |
 | Note History | View the change history for the current note |
 | Open Local Graph | Open the graph on the current note and the notes around it |
 | Bookmark the Heading Under the Cursor | Add or remove a bookmark for the heading the cursor is under |

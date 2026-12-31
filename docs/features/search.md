@@ -238,7 +238,7 @@ tag:#work task-todo:call
 ```
 ````
 
-The block uses the same query language as Vault Search. It is drawn in live mode and view mode. To change the query in live mode, put the cursor inside the block.
+The block uses the same query language as Vault Search. It is drawn in live mode and preview mode. To change the query in live mode, put the cursor inside the block.
 
 What the block shows:
 

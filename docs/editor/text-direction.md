@@ -32,7 +32,7 @@ Both write the property into the note, and `Ctrl+Z` takes it back. If the note a
 
 ## What Turns Around
 
-In a note that runs right to left, the text starts at the right in Live, Source and View mode, and so do its lists, checkboxes, quotes, callouts, tables, the fold arrows and the note's name above the text. The same goes for the note where it is embedded in another one or on a canvas, in a slide show, in a PDF and as a published page.
+In a note that runs right to left, the text starts at the right in Live, Source and Preview mode, and so do its lists, checkboxes, quotes, callouts, tables, the fold arrows and the note's name above the text. The same goes for the note where it is embedded in another one or on a canvas, in a slide show, in a PDF and as a published page.
 
 These stay left to right in every note:
 

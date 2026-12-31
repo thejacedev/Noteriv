@@ -123,7 +123,7 @@ Here is the system architecture:
 As you can see, the three services communicate through the message bus.
 ```
 
-When the note is rendered in live mode or view mode, the drawing file is loaded, converted to an SVG representation, and displayed inline. The SVG conversion handles all element types:
+When the note is rendered in live mode or preview mode, the drawing file is loaded, converted to an SVG representation, and displayed inline. The SVG conversion handles all element types:
 
 - **Rectangles** become `<rect>` elements with rounded corners.
 - **Ellipses** become `<ellipse>` elements.

@@ -89,7 +89,7 @@ Covered until you click it. Off until you switch on **Spoilers** in Settings > E
 
 Off until you switch on **Underline** in Settings > Editor (desktop, since 4.8.0). See [Underline](/editor/live-mode#underline).
 
-The emoji is not shown where the highlight is drawn: in the editor, View mode, published pages, PDF exports, embedded notes, canvas cards and slides.
+The emoji is not shown where the highlight is drawn: in the editor, Preview mode, published pages, PDF exports, embedded notes, canvas cards and slides.
 
 Links, bold text and other formatting work inside a highlight, as in `==🟠[[2026-12-20]]==`, and links work inside bold, italic and struck text (since 4.7.0). Up to 4.6.0 the brackets of such a link were shown as text in the desktop app.
 
@@ -277,7 +277,7 @@ You can also use `*` or `+` as list markers.
 - [ ] Another task
 ```
 
-In view mode and preview, checkboxes are interactive. Clicking them toggles the `[ ]`/`[x]` state in the underlying markdown file automatically.
+In preview mode, checkboxes are interactive. Clicking them toggles the `[ ]`/`[x]` state in the underlying markdown file automatically.
 
 ---
 
@@ -372,7 +372,7 @@ Tables support alignment with colons in the separator row:
 
 ### Formatting in Cells
 
-In Live and View mode, a cell can hold what a line of text can: bold and italic text, highlights, code, links, [footnotes](#footnotes) and pictures (in the desktop app, since 4.7.0). Up to 4.6.0 a cell showed them as they are written.
+In Live and Preview mode, a cell can hold what a line of text can: bold and italic text, highlights, code, links, [footnotes](#footnotes) and pictures (in the desktop app, since 4.7.0). Up to 4.6.0 a cell showed them as they are written.
 
 A `|` starts the next cell. To write one inside a cell, put a backslash in front of it, as in `[[Trip plan\|the plan]]`.
 
@@ -564,7 +564,7 @@ of several lines.
 %%
 ```
 
-Text between `%%` marks is a comment. In the desktop app it is dimmed in live mode, hidden in view mode, and left out of published pages and PDFs. A block comment starts and ends with a line that holds only `%%`. See [Comments](/editor/comments).
+Text between `%%` marks is a comment. In the desktop app it is dimmed in live mode, hidden in preview mode, and left out of published pages and PDFs. A block comment starts and ends with a line that holds only `%%`. See [Comments](/editor/comments).
 
 ---
 

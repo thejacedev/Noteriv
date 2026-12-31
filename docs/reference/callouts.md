@@ -221,7 +221,7 @@ Without `-` or `+`, the callout is always expanded, has no arrow and cannot be c
 | Where | What folds and opens the callout |
 |---|---|
 | Live mode | A click on the arrow at the right end of the header. A click anywhere else on the header puts the cursor on that line, which shows it as written so you can edit it |
-| View mode | A click anywhere on the header |
+| Preview mode | A click anywhere on the header |
 
 How folding behaves:
 

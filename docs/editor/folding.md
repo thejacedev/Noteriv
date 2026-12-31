@@ -5,7 +5,7 @@ order: 10
 
 # Folding
 
-Folding hides the text under a heading or a list item, so you can see the outline of a long note and open only the part you are working on. It works in live mode, source mode and view mode. Versions up to 2.4.13 do not have it.
+Folding hides the text under a heading or a list item, so you can see the outline of a long note and open only the part you are working on. It works in live mode, source mode and preview mode. Versions up to 2.4.13 do not have it.
 
 Folding changes what is shown, not the note. Nothing is written to the file, and folds are not remembered: a note opens with its headings and lists unfolded.
 
@@ -44,14 +44,14 @@ A line that can be folded has an arrow to its left. Click the arrow to fold the 
 | Mode | Where the arrow is | When it shows |
 |---|---|---|
 | Live | Just left of the text | While the pointer is on the line |
-| View | Just left of the text | While the pointer is on the line |
+| Preview | Just left of the text | While the pointer is on the line |
 | Source | In the margin, beside the line numbers | While the pointer is over the margin |
 
 The arrow of a folded line stays visible all the time, so you can see what is folded.
 
 Folded text is replaced by a small `…` marker at the end of the line. Clicking the marker unfolds it.
 
-In source mode the margin also has arrows for other blocks that are written over several lines, such as a fenced code block or a table. Live mode and view mode only offer arrows for headings and list items.
+In source mode the margin also has arrows for other blocks that are written over several lines, such as a fenced code block or a table. Live mode and preview mode only offer arrows for headings and list items.
 
 ## Fold All and Unfold All
 

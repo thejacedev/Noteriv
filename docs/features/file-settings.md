@@ -149,7 +149,7 @@ They are still shown in the file list, and you can open them and link to them as
 
 | Choice | What happens |
 |---|---|
-| Move to Noteriv's trash | The file is moved to the vault's `.trash/` folder, the one Obsidian uses for its trash. You can restore it in Noteriv with the **Open Trash** command |
+| Move to Noteriv's trash | The file is moved to the vault's `.trash/` folder, the one Obsidian uses for its trash. You can restore it in Noteriv from the [Trash panel](../getting-started/interface.md#sidebar-panels) |
 | Move to the system trash | The file is moved to your computer's own trash: the Recycle Bin on Windows, the Trash on macOS, the desktop's trash on Linux. You restore it from there, not from Noteriv |
 
 If a file cannot be moved to the system trash, the status bar says so and the file stays where it is.

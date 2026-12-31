@@ -83,13 +83,16 @@ The palette includes every action registered in Noteriv. Here is a representativ
 | Close Tab | `Ctrl+W` |
 | Close All Tabs | `Ctrl+Shift+W` |
 | Delete File | -- |
+| Change Note Icon | -- |
+| Move File to Another Folder | -- |
+| Pin or Unpin Note on Home Screen | -- |
 | Toggle Bookmark | `Ctrl+Shift+B` |
 | File Recovery | -- |
 | Export as PDF | -- |
 | Export Vault as .zip | -- |
 | Undo Close Tab | `Ctrl+Shift+T` |
 | Pin/Unpin Tab | `Ctrl+Shift+A` |
-| Open Trash | -- |
+| Toggle Trash | -- |
 | New Canvas / Whiteboard | -- |
 | Create New Unique Note | -- |
 | Create New Base | -- |

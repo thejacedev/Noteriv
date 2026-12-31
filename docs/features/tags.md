@@ -96,7 +96,7 @@ The pane has three sections:
 
 ### Clicking a Tag in a Note
 
-In Live and View mode a click on a tag in a note opens the tag pane at that tag (since 3.2.0). The tag is selected, the tags above a nested tag are opened, and the notes that carry it are listed under it.
+In Live and Preview mode a click on a tag in a note opens the tag pane at that tag (since 3.2.0). The tag is selected, the tags above a nested tag are opened, and the notes that carry it are listed under it.
 
 - In Live mode the click does not put the cursor in the tag. To edit a tag, click beside it or move into it with the arrow keys.
 - A tag you typed a moment ago may not be saved yet. The pane then says that no saved note has it. Click the tag again once the note is saved.

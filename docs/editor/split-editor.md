@@ -35,7 +35,7 @@ While such a file is in front, the split is hidden. It is back when you go to a 
 - **Saving**: `Ctrl+S` saves the note in the pane you are typing in. Up to 4.4.0 it always saved the left one. Auto-save saves both.
 - **The right-click menu** acts on the note you right-clicked.
 - **Scrolling** is separate in each pane.
-- **The view mode** is one for both panes. Live, Source and View switch them together. In the [Split view](./split-view.md) the left note is shown as text and the right one finished (since 4.10.0).
+- **The view mode** is one for both panes. Live, Source and Preview switch them together. In the [Split view](./split-view.md) the left note is shown as text and the right one finished (since 4.10.0).
 - **Opening a note**, from the file list, a link or a search, opens it on the left, also when you click a link on the right.
 - **The side panels and the status bar**, such as the outline, the links panel and the word count, go by the note on the left. The properties editor is shown only there too.
 

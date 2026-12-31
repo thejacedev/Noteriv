@@ -27,13 +27,13 @@ An inline footnote is written in place, with no separate line and no label:
 The meeting moved to Friday.^[Sam asked for the extra day.]
 ```
 
-In live mode and view mode the text is shown where it is written, small and raised, in square brackets. A published page and a PDF also show it raised, in square brackets.
+In live mode and preview mode the text is shown where it is written, small and raised, in square brackets. A published page and a PDF also show it raised, in square brackets.
 
 An inline footnote has to start and end on one line, and its text cannot contain `]`. Inline footnotes are read by the desktop app. Versions up to 2.4.13 show `^[...]` as ordinary text.
 
 ## Footnote Popovers
 
-Rest the pointer on a reference such as `[^1]` and the text of its footnote appears beside it, so you can read it without going to the end of the note and back. It works in live mode and in view mode, for a reference in a paragraph, a heading, a list item, a quote or a table (in a table since 4.7.0). A reference inside an embedded note has no popover.
+Rest the pointer on a reference such as `[^1]` and the text of its footnote appears beside it, so you can read it without going to the end of the note and back. It works in live mode and in preview mode, for a reference in a paragraph, a heading, a list item, a quote or a table (in a table since 4.7.0). A reference inside an embedded note has no popover.
 
 - The text is formatted the way the note is: bold, italics, code and links. A link in the popover opens when you click it.
 - A footnote written in a right-to-left script, such as Persian, Arabic or Hebrew, reads from the right, whichever way the text around the reference runs.

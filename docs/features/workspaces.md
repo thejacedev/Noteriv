@@ -15,7 +15,7 @@ Layouts are in the desktop app and were added after 2.4.13. Versions up to 2.4.1
 |---|---|
 | Tabs | The open tabs in their order, the tab in front, and which tabs are pinned |
 | Split | The note in the right pane of a [split](../editor/split-editor.md) |
-| View mode | Live, source or view, and the view mode set for a single note |
+| View mode | Live, source or preview, and the view mode set for a single note |
 | File list | The folders that are open, whether the sidebar is collapsed, and its width |
 | Side panels | Which of these are open: the outline, the links panel, the footnotes panel, the tag pane, the All properties panel and the lint panel |
 
@@ -144,9 +144,9 @@ Each vault keeps its own window. When you switch to another vault, or start Note
 | Part of the window | What comes back |
 |---|---|
 | Tabs | The open tabs in their order, the tab in front, and which tabs are pinned |
-| View mode | Live, source or view, and the view mode set for a single note |
+| View mode | Live, source or preview, and the view mode set for a single note |
 | File list | The folders that are open, the order you dragged files into, whether the sidebar is collapsed, and its width |
-| Side panels | Which side panels are open: the outline, the links panel, the footnotes panel, the tag pane, the bookmarks pane, the All properties panel, the lint panel, the Note properties panel and the calendar |
+| Side panels | Which side panels are open: the outline, the links panel, the footnotes panel, the tag pane, the bookmarks pane, the All properties panel, the lint panel, the Note properties panel, the calendar and the trash |
 
 The side panels were added to this after 3.4.0. So you can keep the calendar open in a vault of daily notes and the Note properties panel in a vault of documentation, and each comes back when you switch to its vault. Up to 3.4.0 the side panels belonged to the app, not to a vault: switching vault left them as they were, the Note properties panel, the calendar and the bookmarks pane came back at the next start, and the other panels were closed at every start.
 

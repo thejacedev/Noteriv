@@ -250,7 +250,7 @@ Back to [the top](#Overview).
 | `[text](files/paper.pdf#page=3)` | Opens the PDF at page 3. Other files open in their own views |
 | `[text](#Overview)` | Goes to the heading `Overview` in the note you are in |
 
-This works in live mode and in view mode. A link that leads to no file does nothing when clicked. Versions up to 2.4.13 do not open a markdown link to a note.
+This works in live mode and in preview mode. A link that leads to no file does nothing when clicked. Versions up to 2.4.13 do not open a markdown link to a note.
 
 ### Links to a Heading
 
@@ -533,7 +533,7 @@ Following a markdown link to a note or a file, and opening a web link with a sin
 
 To edit a link, move the cursor onto its line with the keyboard, or click another part of the line. The line then shows the link as written.
 
-The same clicks work in view mode, where every line is rendered. A pop-out window follows only wiki-links to notes, written by name or by path from the top of the vault.
+The same clicks work in preview mode, where every line is rendered. A pop-out window follows only wiki-links to notes, written by name or by path from the top of the vault.
 
 ## Tips
 

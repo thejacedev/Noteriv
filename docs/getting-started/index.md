@@ -48,7 +48,7 @@ The editor supports three viewing modes that you can switch between at any time:
 
 - **Live mode** -- See rendered output as you type. Headings, links, images, code blocks, and math all render inline while you edit.
 - **Source mode** -- Raw markdown with syntax highlighting. Useful when you need precise control over formatting.
-- **View mode** -- A clean, read-only rendered view for reading and reviewing.
+- **Preview mode** -- A clean, read-only rendered view for reading and reviewing.
 
 ### Sync
 

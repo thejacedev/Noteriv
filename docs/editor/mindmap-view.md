@@ -11,11 +11,11 @@ The Mindmap view draws a note's headings as a map (since 4.11.0). The note is in
 
 | How | |
 |---|---|
-| **Mindmap** in the title bar | Beside Live, View, Source and Split |
+| **Mindmap** in the title bar | Beside Live, Preview, Source and Split |
 | **Toggle Mindmap** in the command palette | Runs again to go back to Live. It has no default shortcut. You can give it one in Settings > Shortcuts |
 | **Default Mode: Mindmap** in the note's right-click menu | This note always opens as a map |
 
-`Ctrl+E` goes through Live, View and Source and leaves the Mindmap view out. From the map it goes to Live.
+`Ctrl+E` goes through Live, Preview and Source and leaves the Mindmap view out. From the map it goes to Live.
 
 ## Reading a Section
 
@@ -40,5 +40,5 @@ To see the map while you write, open the same note [to the side](./split-editor.
 
 - The map shows headings only. Lists and other text are in the pop-up.
 - A note without headings has no map to show. Add a heading with `#` first.
-- A [board](../views/board-view.md) stays a board, and an [HTML file](../views/html-files.md) has only View and Source.
+- A [board](../views/board-view.md) stays a board, and an [HTML file](../views/html-files.md) has only Preview and Source.
 - The map is not an editor: headings cannot be moved or renamed in it.

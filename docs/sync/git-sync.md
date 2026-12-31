@@ -220,7 +220,7 @@ Two files in a vault describe the device, not the notes:
 |---|---|
 | `.noteriv/workspace.json` | The tabs, side panels and file list open on this device, with this device's paths |
 | `.noteriv/debug.log` | The app's debug log |
-| `.noteriv/vault.json` | The vault's name on this device (since 4.10.0) |
+| `.noteriv/vault.json` | The vault's name on this device (since 4.10.0), and its icon (since 4.13.0) |
 
 From the version after 3.4.0 Git sync never commits them, so each device keeps its own tabs. Noteriv lists them in the repository's `.git/info/exclude`, which git reads on this device only and never commits. A clone leaves out the copies that came from another device.
 
