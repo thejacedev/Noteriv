@@ -19,6 +19,7 @@ mod commands_workspace;
 #[cfg(target_os = "linux")]
 mod desktop_actions;
 mod export_zip;
+mod fonts;
 mod importers;
 mod links;
 mod menu;
@@ -155,6 +156,9 @@ pub fn run() {
             commands_fs::fs_read_text_file,
             commands_fs::fs_read_binary_file,
             commands_fs::fs_read_binary_chunk,
+            fonts::fonts_list,
+            fonts::fonts_read,
+            fonts::fonts_open_folder,
             commands_fs::fs_write_file,
             commands_fs::fs_write_file_guarded,
             commands_fs::fs_read_dir,

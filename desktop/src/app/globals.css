@@ -15,10 +15,12 @@
   --red: #f38ba8;
   --yellow: #f9e2af;
   --mauve: #cba6f7;
-  /* Inter and JetBrains Mono ship with the app (fonts.css). Settings sets --editor-font and --text-font. */
+  /* Inter and JetBrains Mono ship with the app (fonts.css). Settings sets --font-sans, --editor-font
+     and --base-text-font. A note with a font of its own sets --text-font around its text. */
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --editor-font: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-  --text-font: var(--font-sans);
+  --base-text-font: var(--font-sans);
+  --text-font: var(--base-text-font);
   --font-mono: var(--editor-font);
   /* What lies over the page behind a dialog. */
   --overlay: rgba(0, 0, 0, 0.6);
@@ -43,7 +45,7 @@
 body {
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   overflow: hidden;
   height: 100vh;
 }
@@ -149,6 +151,7 @@ body {
 
 /* Markdown preview styling */
 .markdown-preview {
+  font-family: var(--text-font);
   color: var(--text-primary);
   line-height: 1.8;
   font-size: 15px;
@@ -203,7 +206,7 @@ body {
   background: var(--bg-surface);
   padding: 0.2em 0.4em;
   border-radius: 4px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   font-size: 0.9em;
   color: var(--mauve);
 }
@@ -1616,10 +1619,90 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   color: var(--text-primary);
 }
 
+/* Fonts: a choice with its fallbacks under it */
+.st-font-row {
+  align-items: flex-start;
+}
+.st-font-control {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 210px;
+}
+.st-font-select {
+  max-width: 210px;
+  text-overflow: ellipsis;
+}
+.st-font-control .st-text-input {
+  width: 100%;
+}
+.st-font-fallbacks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-font-fallback {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.st-font-fallback-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-font-fallback button {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.st-font-fallback button:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.st-font-fallback button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.st-font-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+.st-font-list-name {
+  color: var(--text-secondary);
+}
+.st-font-problem {
+  font-size: 11px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.st-font-buttons {
+  display: flex;
+  gap: 8px;
+}
+
 /* Text input */
 .st-text-input {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   padding: 5px 10px;
   border: 1px solid rgba(205, 214, 244, 0.1);
   border-radius: 6px;
@@ -1823,7 +1906,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   min-width: 48px;
   text-align: center;
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-primary);
   padding: 0 4px;
 }
@@ -1956,7 +2039,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .settings-key-btn {
   font-size: 11px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   padding: 3px 10px;
   border: 1px solid rgba(205, 214, 244, 0.1);
   border-radius: 5px;
@@ -2346,6 +2429,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 }
 
 .doc-title-text {
+  font-family: var(--text-font);
   font-size: 17px;
   font-weight: 600;
   color: var(--text-primary);
@@ -2364,6 +2448,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 }
 
 .doc-title-input {
+  font-family: var(--text-font);
   flex: 1;
   min-width: 0;
   font-size: 17px;
@@ -2416,7 +2501,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .cmd-keys {
   font-size: 11px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   opacity: 0.6;
   flex-shrink: 0;
@@ -2628,7 +2713,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 .outline-level {
   font-size: 9px;
   font-weight: 600;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   opacity: 0.5;
   flex-shrink: 0;
@@ -3161,7 +3246,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   height: 16px;
   padding: 0 4px;
   font-size: 9px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   background: var(--bg-surface);
   border-radius: 3px;
   color: var(--text-secondary);
@@ -3266,7 +3351,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   letter-spacing: 0.04em;
 }
 
@@ -3404,7 +3489,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .ar-playback-time {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   min-width: 38px;
   text-align: right;
@@ -3769,7 +3854,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .bl-line-num {
   font-size: 10px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   opacity: 0.5;
   flex-shrink: 0;
@@ -4670,6 +4755,7 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 
 .embed-content {
   padding: 12px 16px;
+  font-family: var(--text-font);
   max-height: 400px;
   overflow-y: auto;
   font-size: 13px;
@@ -5489,7 +5575,7 @@ button.model-contents-row:hover {
 
 .fr-preview-text {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   line-height: 1.6;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -6013,7 +6099,7 @@ button.model-contents-row:hover {
 /* Error state for invalid LaTeX */
 .math-error {
   display: inline-block;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--editor-font);
   font-size: 0.85em;
   color: var(--red, #f38ba8);
   background: color-mix(in srgb, var(--red, #f38ba8) 8%, transparent);
@@ -6142,7 +6228,7 @@ button.model-contents-row:hover {
 }
 
 .mermaid-error-message {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--editor-font);
   font-size: 11px;
   color: var(--text-muted);
   background: color-mix(in srgb, var(--red, #f38ba8) 6%, transparent);
@@ -6567,7 +6653,7 @@ button.model-contents-row:hover {
 .nc-split-section-preview {
   padding: 8px 12px;
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -6734,7 +6820,7 @@ button.model-contents-row:hover {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6771,7 +6857,7 @@ button.model-contents-row:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color: var(--text-primary);
 }
 
@@ -6922,6 +7008,7 @@ button.model-contents-row:hover {
 
 .slide-content-wrapper {
   width: 100%;
+  font-family: var(--text-font);
   animation: slideFadeIn 0.35s ease-out;
 }
 
@@ -7068,7 +7155,7 @@ button.model-contents-row:hover {
 }
 
 .slide-content-wrapper .slide-code-block code {
-  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
+  font-family: var(--editor-font);
   font-size: 0.95em;
   line-height: 1.6;
   color: var(--text-primary);
@@ -7078,7 +7165,7 @@ button.model-contents-row:hover {
 }
 
 .slide-content-wrapper .slide-inline-code {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   background: var(--bg-surface);
   padding: 0.15em 0.4em;
   border-radius: 4px;
@@ -7305,6 +7392,7 @@ button.model-contents-row:hover {
 }
 
 .slide-overview-card-content {
+  font-family: var(--text-font);
   font-size: 11px;
   line-height: 1.4;
   color: var(--text-secondary);
@@ -7966,7 +8054,7 @@ button.model-contents-row:hover {
 
 .tpl-preview-content {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   line-height: 1.6;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -8010,7 +8098,7 @@ button.model-contents-row:hover {
 
 .tpl-empty-path {
   display: inline-block;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   font-size: 11px;
   background: var(--bg-surface);
   color: var(--accent);
@@ -8047,7 +8135,7 @@ button.model-contents-row:hover {
   height: 16px;
   padding: 0 4px;
   font-size: 9px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   background: var(--bg-surface);
   border-radius: 3px;
   color: var(--text-secondary);
@@ -8281,7 +8369,7 @@ button.model-contents-row:hover {
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 11px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   color: var(--text-primary, #cdd6f4);
   overflow-x: auto;
   margin: 0;
@@ -8335,7 +8423,7 @@ button.model-contents-row:hover {
 }
 .pm-plugin-id {
   opacity: 0.7;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   font-size: 10px;
 }
 .pm-plugin-error {
@@ -8581,7 +8669,7 @@ button.model-contents-row:hover {
   border-radius: 6px;
   padding: 10px;
   color: var(--text-primary, #cdd6f4);
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   font-size: 11px;
   line-height: 1.4;
   resize: vertical;
@@ -8865,7 +8953,7 @@ button.model-contents-row:hover {
   border-radius: 8px;
   padding: 12px;
   color: var(--text-primary, #cdd6f4);
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   font-size: 12px;
   line-height: 1.5;
   resize: vertical;
@@ -8940,7 +9028,7 @@ button.model-contents-row:hover {
   border-radius: 6px;
   padding: 6px 12px;
   font-size: 11px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   color: var(--text-primary, #cdd6f4);
   margin-top: 4px;
 }
@@ -9860,7 +9948,7 @@ button.model-contents-row:hover {
 }
 
 .nh-commit-hash {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
 }
 
 .nh-diff {
@@ -9890,7 +9978,7 @@ button.model-contents-row:hover {
   color: var(--text-secondary);
 }
 .nh-diff-title strong {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--accent);
 }
 
@@ -9898,7 +9986,7 @@ button.model-contents-row:hover {
   display: flex;
   gap: 6px;
   font-size: 11px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
 }
 
 .nh-stat-add {
@@ -9932,7 +10020,7 @@ button.model-contents-row:hover {
 .nh-diff-content {
   flex: 1;
   overflow-y: auto;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -10195,7 +10283,7 @@ html.dragging-block * {
 
 .lint-line {
   font-size: 10px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   opacity: 0.5;
   flex-shrink: 0;

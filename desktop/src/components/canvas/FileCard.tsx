@@ -13,6 +13,7 @@ import {
 } from "@/lib/canvas-utils";
 import { extractEmbedSection } from "@/lib/embed-utils";
 import { defaultDirection, noteDirection, onDefaultDirectionChange } from "@/lib/text-direction";
+import { useNoteFont } from "@/lib/use-fonts";
 import { sizeInWords } from "@/lib/media-files";
 import { NOTE_PATH_ATTRIBUTE } from "@/lib/note-path";
 import { extractHeadings } from "@/lib/toc-utils";
@@ -47,6 +48,7 @@ function NoteBody({
   const html = useNoteHtml(section, vaultPath, path);
   const body = useRef<HTMLDivElement | null>(null);
   const fallback = useSyncExternalStore(onDefaultDirectionChange, defaultDirection, () => "ltr" as const);
+  const font = useNoteFont(text);
 
   // The card goes away: a player in its note lets go of its file first.
   useEffect(() => {
@@ -67,6 +69,7 @@ function NoteBody({
       className="canvas-card-note embed-content"
       {...{ [NOTE_PATH_ATTRIBUTE]: path }}
       dir={noteDirection(text, fallback)}
+      style={font}
       // A press on a player in the note is for the player: its start button,
       // its line, its volume. It does not drag the card or open the note.
       onPointerDown={(e) => { if (onPlayer(e.target)) stopPointer(e); }}

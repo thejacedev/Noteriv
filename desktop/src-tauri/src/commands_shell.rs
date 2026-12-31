@@ -89,10 +89,33 @@ pub async fn shell_reveal_path(app: tauri::AppHandle, path: String) -> Result<()
 /// name and never works.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn reveal_fallback(item: &Path) -> Result<(), String> {
+    open_with_xdg(item.parent().unwrap_or(item))
+}
+
+/// Opens a folder of the app's own making, such as the vault's fonts folder,
+/// in the system's file manager. The caller sees to it that it is a real
+/// folder: a link can lead to a program.
+pub(crate) fn open_own_folder(app: &tauri::AppHandle, folder: &Path) -> Result<(), String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = app;
+        open_with_xdg(folder)
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        // Put together anew: on Windows a vault's path can have both kinds of slash in it.
+        let folder: std::path::PathBuf = folder.components().collect();
+        app.opener()
+            .open_path(folder.to_string_lossy(), None::<&str>)
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_with_xdg(folder: &Path) -> Result<(), String> {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
-    let folder = item.parent().unwrap_or(item);
     let mut cmd = Command::new("xdg-open");
     cmd.arg(folder)
         .stdin(Stdio::null())

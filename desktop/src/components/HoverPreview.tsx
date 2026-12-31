@@ -5,6 +5,7 @@ import { extractEmbedSection } from "@/lib/embed-utils";
 import { noteTitleOf, parentFolderOf } from "@/lib/file-path";
 import { folderLine, previewKind, previewPosition, whenChanged } from "@/lib/hover-previews";
 import { defaultDirection, noteDirection } from "@/lib/text-direction";
+import { useNoteFont } from "@/lib/use-fonts";
 import { useObjectUrl } from "./canvas/media";
 import { useNoteHtml, useNoteText } from "./markdown/note-text";
 import "../styles/hover-preview.css";
@@ -89,6 +90,7 @@ function Preview({ path, element, vault, openText }: { path: string; element: HT
   const kind = previewKind(path);
   const fromFile = useNoteText(path, kind === "note" && openText === undefined);
   const text = openText ?? fromFile;
+  const font = useNoteFont(text);
   const image = useObjectUrl(path, kind === "image");
   const body = useMemo(() => (typeof text === "string" ? extractEmbedSection(text, null) : null), [text]);
   const html = useNoteHtml(body, vault?.path ?? "", path, MOST_LINES);
@@ -126,7 +128,7 @@ function Preview({ path, element, vault, openText }: { path: string; element: HT
         {kind === "image" ? (
           image.url ? <img src={image.url} alt="" /> : <p className="hover-preview-none">This picture could not be read.</p>
         ) : html ? (
-          <div className="embed-content" dir={noteDirection(text ?? "", defaultDirection())} dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="embed-content" dir={noteDirection(text ?? "", defaultDirection())} style={font} dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <p className="hover-preview-none">{text === null ? "This note could not be read." : "Empty"}</p>
         )}

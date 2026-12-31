@@ -301,7 +301,7 @@
 
 .fr-preview-text {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   line-height: 1.6;
   color: var(--text-secondary);
   white-space: pre-wrap;

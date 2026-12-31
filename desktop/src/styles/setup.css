@@ -32,7 +32,7 @@
 .setup-input { width: 100%; padding: 12px 16px; background: var(--bg-primary, #1e1e2e); border: 1px solid var(--border, #45475a); border-radius: 10px; color: var(--text-primary, #cdd6f4); font-size: 14px; outline: none; transition: border-color 0.15s; }
 .setup-input:focus { border-color: var(--accent, #89b4fa); }
 .setup-input::placeholder { color: var(--text-muted, #6c7086); }
-.setup-input-mono { font-family: "JetBrains Mono", "Fira Code", monospace; font-size: 13px; }
+.setup-input-mono { font-family: var(--editor-font); font-size: 13px; }
 .setup-folder-pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; background: transparent; border: 1px dashed var(--border, #45475a); border-radius: 10px; color: var(--text-muted, #6c7086); font-size: 13px; cursor: pointer; transition: all 0.15s; text-align: left; }
 .setup-folder-pick:hover { border-color: var(--accent, #89b4fa); color: var(--text-secondary, #bac2de); }
 .setup-folder-pick span.has-path { color: var(--text-primary, #cdd6f4); }

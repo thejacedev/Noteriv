@@ -7,6 +7,7 @@ import { markdownToHTML, wikiLinksForExport } from "./markdown-to-html";
 import { spoilersForPage } from "./extra-marks";
 import { withoutProperties } from "./properties";
 import { noteDirection } from "./text-direction";
+import { noteFontList } from "./note-font";
 import { highlightPalette } from "./theme-utils";
 
 /** Read the current theme's CSS variables from the document */
@@ -56,6 +57,8 @@ const TWO_COLOR_STYLES = `
 export function generatePublishHTML(markdown: string, title: string): string {
   const body = spoilersForPage(wikiLinksForExport(markdownToHTML(withoutProperties(markdown))));
   const dir = noteDirection(markdown);
+  // By name only: the page is one file, and whether a font may be passed on is up to its license.
+  const font = noteFontList(markdown, "'JetBrains Mono', 'Fira Code', monospace");
   const c = getCurrentThemeColors();
 
   const bg = c["bg-primary"] || "#1e1e2e";
@@ -97,7 +100,7 @@ export function generatePublishHTML(markdown: string, title: string): string {
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-family: ${font ? `${font}, ` : ""}'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.7;

@@ -10,6 +10,7 @@ import { propertiesAdded } from "@/lib/editor-extensions";
 import { hasProperties } from "@/lib/frontmatter-block";
 import { changeBetween } from "@/lib/replace-document";
 import { applySettings, mergeSettings } from "@/lib/settings";
+import { useFontsOf, useNoteFont } from "@/lib/use-fonts";
 import { applyThemeById } from "@/lib/theme-utils";
 import { vaultThemeFrom, withVaultTheme } from "@/lib/vault-theme-settings";
 import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
@@ -128,6 +129,9 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
       stopFollowing?.();
     };
   }, []);
+
+  useFontsOf(vaultPath);
+  const noteFont = useNoteFont(content);
 
   // Read the note, and again whenever the window moves to another one.
   useEffect(() => {
@@ -413,7 +417,7 @@ export default function PopoutNote({ initialPath }: { initialPath: string }) {
           </span>
         )}
       </div>
-      <div className="popout-editor">
+      <div className="popout-editor" style={noteFont}>
         {content !== null && (
           <Editor
             // The editor takes the choice up when it is made.

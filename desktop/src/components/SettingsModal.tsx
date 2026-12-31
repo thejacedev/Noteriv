@@ -13,8 +13,6 @@ import {
   AppSettings,
   DEFAULT_SETTINGS,
   ACCENT_COLORS,
-  EDITOR_FONTS,
-  TEXT_FONTS,
   AUTO_SAVE_OPTIONS,
   SYNC_OPTIONS,
 } from "@/lib/settings";
@@ -27,6 +25,7 @@ import {
 } from "@/lib/sync-providers";
 import ThemePicker from "@/components/ThemePicker";
 import AiSettings from "@/components/AiSettings";
+import FontSettings from "@/components/FontSettings";
 import S3SyncSettings from "@/components/S3SyncSettings";
 import SelfHostSettings, { type SelfHostControls } from "@/components/SelfHostSettings";
 import { BUILT_IN_THEMES, type ThemeDefinition } from "@/lib/theme-utils";
@@ -184,6 +183,8 @@ export default function SettingsModal({
         );
         setRecording(null);
       } else if (e.key === "Escape") {
+        // A box that is only open for a moment gives up what was typed in it, and the settings stay.
+        if (e.target instanceof Element && e.target.closest("[data-own-escape]")) return;
         onClose();
       }
     };
@@ -705,28 +706,7 @@ export default function SettingsModal({
           onChange={(v) => update({ lineHeight: v })}
         />
       </Row>
-      <Row label="Text font" desc="Font for note text in Live and Preview.">
-        <select
-          className="st-select"
-          value={TEXT_FONTS.some((f) => f.value === settings.textFont) ? settings.textFont : "Inter"}
-          onChange={(e) => update({ textFont: e.target.value })}
-        >
-          {TEXT_FONTS.map((f) => (
-            <option key={f.value} value={f.value}>{f.name}</option>
-          ))}
-        </select>
-      </Row>
-      <Row label="Code font" desc="Monospace font for Source mode and for code in notes.">
-        <select
-          className="st-select"
-          value={settings.editorFont}
-          onChange={(e) => update({ editorFont: e.target.value })}
-        >
-          {EDITOR_FONTS.map((f) => (
-            <option key={f.value} value={f.value}>{f.name}</option>
-          ))}
-        </select>
-      </Row>
+      <FontSettings settings={settings} vaultPath={vaultPath} update={update} />
       <Row label="Tab size" desc="Number of spaces per tab indentation.">
         <select
           className="st-select"

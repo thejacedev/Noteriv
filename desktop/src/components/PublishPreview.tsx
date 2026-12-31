@@ -254,7 +254,7 @@ export default function PublishPreview({ content, title, vaultPath, onClose }: P
                 style={{
                   width: "100%", height: "100%", resize: "none",
                   background: "var(--bg-primary)", color: "var(--text-secondary)", border: "none",
-                  padding: 16, fontSize: 12, fontFamily: "'JetBrains Mono', monospace",
+                  padding: 16, fontSize: 12, fontFamily: "var(--editor-font)",
                   outline: "none", lineHeight: 1.6,
                 }}
               />

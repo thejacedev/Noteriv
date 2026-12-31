@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   color: var(--text-primary);
 }
 
@@ -159,6 +159,7 @@
 
 .slide-content-wrapper {
   width: 100%;
+  font-family: var(--text-font);
   animation: slideFadeIn 0.35s ease-out;
 }
 
@@ -305,7 +306,7 @@
 }
 
 .slide-content-wrapper .slide-code-block code {
-  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
+  font-family: var(--editor-font);
   font-size: 0.95em;
   line-height: 1.6;
   color: var(--text-primary);
@@ -315,7 +316,7 @@
 }
 
 .slide-content-wrapper .slide-inline-code {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   background: var(--bg-surface);
   padding: 0.15em 0.4em;
   border-radius: 4px;
@@ -542,6 +543,7 @@
 }
 
 .slide-overview-card-content {
+  font-family: var(--text-font);
   font-size: 11px;
   line-height: 1.4;
   color: var(--text-secondary);

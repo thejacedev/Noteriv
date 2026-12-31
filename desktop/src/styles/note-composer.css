@@ -383,7 +383,7 @@
 .nc-split-section-preview {
   padding: 8px 12px;
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   line-height: 1.5;
   white-space: pre-wrap;

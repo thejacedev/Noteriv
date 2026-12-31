@@ -82,6 +82,8 @@ quick-xml = { version = "0.36", features = ["serialize"] }
 zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 html5ever = "0.29"
+# Fonts of a vault (src/fonts.rs): what is packed in a WOFF2 file. The version Tauri itself uses.
+brotli = "8"
 
 # Sync encryption
 ring = "0.17"

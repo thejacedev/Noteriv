@@ -93,7 +93,7 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

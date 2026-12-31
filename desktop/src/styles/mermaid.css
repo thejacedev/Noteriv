@@ -96,7 +96,7 @@
 }
 
 .mermaid-error-message {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--editor-font);
   font-size: 11px;
   color: var(--text-muted);
   background: color-mix(in srgb, var(--red, #f38ba8) 6%, transparent);

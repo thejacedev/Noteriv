@@ -181,7 +181,7 @@
 
 .bl-line-num {
   font-size: 10px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   opacity: 0.5;
   flex-shrink: 0;

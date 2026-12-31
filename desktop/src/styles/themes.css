@@ -333,7 +333,7 @@
   border-radius: 8px;
   padding: 10px;
   color: var(--text-primary, #cdd6f4);
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   font-size: 11px;
   line-height: 1.4;
   resize: vertical;

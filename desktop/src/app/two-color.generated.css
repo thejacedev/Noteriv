@@ -225,6 +225,13 @@ html[data-two-color] .st-select { border: 1px solid var(--text-primary); backgro
 html[data-two-color] .st-select:hover { border-color: var(--text-primary); color: var(--text-primary); }
 html[data-two-color] .st-select:focus { border-color: var(--text-primary); }
 html[data-two-color] .st-select option { background-color: var(--bg-primary); color: var(--text-primary); }
+html[data-two-color] .st-font-fallback { color: var(--text-primary); }
+html[data-two-color] .st-font-fallback button { border: 0; background-color: transparent; color: var(--text-primary); }
+html[data-two-color] .st-font-fallback button:hover:not(:disabled) { background-color: var(--bg-primary); color: var(--text-primary); outline: 1px solid var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .st-font-fallback button:disabled { opacity: 1; color: var(--text-primary); background-color: var(--bg-primary); outline: 1px dashed var(--text-primary); outline-offset: -1px; }
+html[data-two-color] .st-font-list,
+html[data-two-color] .st-font-list-name,
+html[data-two-color] .st-font-problem { color: var(--text-primary); }
 html[data-two-color] .st-text-input { border: 1px solid var(--text-primary); background-color: transparent; color: var(--text-primary); outline: none; }
 html[data-two-color] .st-text-input:hover,
 html[data-two-color] .st-text-input:focus { border-color: var(--text-primary); color: var(--text-primary); }

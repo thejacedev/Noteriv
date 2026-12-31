@@ -85,7 +85,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   letter-spacing: 0.04em;
 }
 
@@ -223,7 +223,7 @@
 
 .ar-playback-time {
   font-size: 12px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   color: var(--text-muted);
   min-width: 38px;
   text-align: right;

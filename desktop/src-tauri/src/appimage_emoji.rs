@@ -57,6 +57,12 @@ pub fn is_own_config(value: &OsStr) -> bool {
     folder().is_some_and(|folder| folder.join(CONFIG_NAME) == Path::new(value))
 }
 
+/// Whether a font from elsewhere (a vault's, see `fonts.rs`) has to be made
+/// flat before the web view gets it. The configuration above is not asked for those.
+pub fn needs_flat_colors() -> bool {
+    runs_with_bundled_webkit()
+}
+
 fn runs_with_bundled_webkit() -> bool {
     let Some(appdir) = env::var_os("APPDIR").map(PathBuf::from) else { return false };
     appdir.is_absolute()
@@ -176,11 +182,15 @@ fn config(folder: &Path, swaps: &[(&Path, String)]) -> String {
 ///
 /// A glyph is a tree of "paint" records. A gradient's record is longer than
 /// that of a flat color, so it is rewritten where it stands and nothing moves.
-fn flatten_gradients(font: &mut [u8]) -> Option<usize> {
+pub fn flatten_gradients(font: &mut [u8]) -> Option<usize> {
     let tables = u16_at(font, 4)? as usize;
     let record = (0..tables).map(|i| 12 + 16 * i).find(|at| font.get(*at..at + 4) == Some(b"COLR"))?;
     let start = u32_at(font, record + 8)?;
-    let colr = font.get_mut(start..start.checked_add(u32_at(font, record + 12)?)?)?;
+    flatten_colr(font.get_mut(start..start.checked_add(u32_at(font, record + 12)?)?)?)
+}
+
+/// The same for the `COLR` table alone.
+pub fn flatten_colr(colr: &mut [u8]) -> Option<usize> {
     if u16_at(colr, 0)? != 1 {
         return None;
     }

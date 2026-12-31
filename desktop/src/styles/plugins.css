@@ -190,7 +190,7 @@
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 11px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   color: var(--text-primary, #cdd6f4);
   overflow-x: auto;
   margin: 0;
@@ -244,7 +244,7 @@
 }
 .pm-plugin-id {
   opacity: 0.7;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--editor-font);
   font-size: 10px;
 }
 .pm-plugin-error {

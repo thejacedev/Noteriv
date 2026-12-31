@@ -1,6 +1,8 @@
 import type { InlineContext, InlineRenderer, InlineReplacement } from "../types";
 import { MEDIA_ELEMENT, markdownToHTML } from "@/lib/markdown-to-html";
 import { noteDirection, type TextDirection } from "@/lib/text-direction";
+import { noteFontValue, noteFonts } from "@/lib/note-font";
+import { wantFonts } from "@/lib/vault-fonts";
 import {
   drawTaskBoxes,
   embedTitle,
@@ -316,11 +318,13 @@ function renderEmbeddedMarkdown(markdown: string, vaultPath: string, notePath: s
  * `notePath` is the embedded note, when it was found. Its text is marked as
  * belonging to it, so that a click on a link in it is read from its folder.
  * The title above is a link in the note that holds the embed, and is not.
- * `dir` is the direction that note runs in, which can be another one.
+ * `dir` is the direction that note runs in and `font` what it is written in,
+ * which can both be others than here.
  */
-function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string, dir?: TextDirection): string {
+function noteEmbedHtml(embed: ParsedEmbed, body: string, notePath?: string, dir?: TextDirection, font?: string | null): string {
   const note =
-    (notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "") + (dir ? ` dir="${dir}"` : "");
+    (notePath ? ` ${NOTE_PATH_ATTRIBUTE}="${escapeHtml(notePath)}"` : "") + (dir ? ` dir="${dir}"` : "") +
+    (font ? ` style="--text-font: ${escapeHtml(font)}"` : "");
   return (
     `<div class="embed-container">` +
     `<div class="embed-header embed-header-clickable">` +
@@ -463,10 +467,11 @@ export const embedRenderer: InlineRenderer = {
                 ? `<div class="embed-not-found">Nothing in this note matches “${escapeHtml(embed.target)}”</div>`
                 : renderEmbeddedMarkdown(section, vaultPath, note.filePath);
           }
+          wantFonts(noteFonts(content ?? ""));
           results.push({
             from,
             to,
-            html: noteEmbedHtml(embed, body, note.filePath, noteDirection(content ?? "")),
+            html: noteEmbedHtml(embed, body, note.filePath, noteDirection(content ?? ""), noteFontValue(content ?? "")),
             className: "md-embed-wrapper md-embed-block",
             // A note with a recording or a video in it: see `media` in types.ts.
             ...(/ data-local-media="|<(video|audio) /.test(body) ? { media: "inside" as const } : {}),

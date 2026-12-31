@@ -50,7 +50,7 @@
 /* Error state for invalid LaTeX */
 .math-error {
   display: inline-block;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--editor-font);
   font-size: 0.85em;
   color: var(--red, #f38ba8);
   background: color-mix(in srgb, var(--red, #f38ba8) 8%, transparent);

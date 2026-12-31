@@ -14,6 +14,7 @@ import { tags } from "@lezer/highlight";
 import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { measureWithFonts } from "@/lib/use-fonts";
 import { textDirection } from "@/lib/direction-setting";
 import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { selectionToolbar } from "./markdown/selection-toolbar";
@@ -122,6 +123,7 @@ export default function SourceEditor({ content, onChange, onViewReady, vaultPath
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        measureWithFonts(),
         vimSetting(),
         isHtml ? [] : [
           checkboxSync(),

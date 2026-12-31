@@ -21,6 +21,7 @@ import { wikilinkAutocompletion } from "@/lib/wikilink-completion";
 import { highlightSwatch } from "./markdown/highlight-swatch";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { measureWithFonts } from "@/lib/use-fonts";
 import { textDirection } from "@/lib/direction-setting";
 import { appShortcuts, vimSetting } from "@/lib/vim-mode";
 import { checkboxSync } from "@/lib/checkbox-sync";
@@ -86,6 +87,7 @@ export default function Editor({ content, onChange, onViewReady, vaultPath, note
         historyConfig.current.of(history()),
         noteSetting.extension,
         tabSizeSetting(),
+        measureWithFonts(),
         vimSetting(),
         checkboxSync(),
         blockDragging(),

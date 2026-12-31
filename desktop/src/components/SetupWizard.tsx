@@ -334,7 +334,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                         </div>
                         <p style={{ fontSize: 11, color: "var(--text-muted)", margin: 0, lineHeight: 1.6 }}>Select the <strong style={{ color: "var(--text-secondary)" }}>repo</strong> scope. Your token is encrypted locally.</p>
                         <div style={{ display: "flex", gap: 8 }}>
-                          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ghp_xxxx..." style={{ ...S.input, fontFamily: "'JetBrains Mono', monospace", fontSize: 13, flex: 1 }}
+                          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="ghp_xxxx..." style={{ ...S.input, fontFamily: "var(--editor-font)", fontSize: 13, flex: 1 }}
                             onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; }} onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
                             onKeyDown={(e) => { if (e.key === "Enter" && token.trim()) handleValidateToken(); }} />
                           <button style={{ ...S.next, padding: "12px 20px", flexShrink: 0, ...((!token.trim() || validating) ? S.nextDisabled : {}) }} onClick={handleValidateToken} disabled={!token.trim() || validating}>
@@ -386,7 +386,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                 {createNewRepo && (
                   <div style={{ paddingLeft: 20, display: "flex", flexDirection: "column", gap: 8 }}>
                     <input type="text" value={newRepoName} onChange={(e) => setNewRepoName(e.target.value.replace(/[^a-zA-Z0-9-_.]/g, "-"))} placeholder="my-notes"
-                      style={{ ...S.input, fontFamily: "'JetBrains Mono', monospace", fontSize: 13, padding: "10px 14px" }}
+                      style={{ ...S.input, fontFamily: "var(--editor-font)", fontSize: 13, padding: "10px 14px" }}
                       onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; }} onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }} />
                     <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                       <Checkbox checked={newRepoPrivate} onChange={setNewRepoPrivate} />

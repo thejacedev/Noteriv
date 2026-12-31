@@ -47,6 +47,7 @@
 
 .embed-content {
   padding: 12px 16px;
+  font-family: var(--text-font);
   max-height: 400px;
   overflow-y: auto;
   font-size: 13px;

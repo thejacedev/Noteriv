@@ -737,7 +737,7 @@ export default function PDFViewer({ filePath, vaultPath, onExportedNote, onClose
         flexDirection: "column",
         background: C.base,
         color: C.text,
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+        fontFamily: "var(--font-sans)",
       }}
     >
       {/* Toolbar */}

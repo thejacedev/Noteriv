@@ -6,6 +6,7 @@ import { noteTitleOf } from "@/lib/file-path";
 import { NOTE_PATH_ATTRIBUTE } from "@/lib/note-path";
 import { changePinned, fullPath, PIN_COLORS, placePinned, shownAt, SMALLEST, togglePinned, type PinnedNote } from "@/lib/pinned-notes";
 import { defaultDirection, noteDirection, onDefaultDirectionChange } from "@/lib/text-direction";
+import { useNoteFont } from "@/lib/use-fonts";
 import { unloadPlayers } from "./markdown/renderers/media-player";
 import { useNoteHtml, useNoteText } from "./markdown/note-text";
 import "../styles/pinned-notes.css";
@@ -100,6 +101,7 @@ function Sticky({ note, layer, room, path, vaultPath, icon, onChange, onUnpin, o
     return () => unloadPlayers(body);
   }, [html]);
 
+  const font = useNoteFont(text);
   const at = shownAt(note, room);
   let { x, y, width } = at;
   let height = note.height;
@@ -178,6 +180,7 @@ function Sticky({ note, layer, room, path, vaultPath, icon, onChange, onUnpin, o
             className="embed-content"
             {...{ [NOTE_PATH_ATTRIBUTE]: path }}
             dir={noteDirection(text, fallback)}
+            style={font}
             // The app opens the links it knows before the click gets here. No
             // other link in a note may take the app's own window to its page.
             onClick={(e) => { if ((e.target as HTMLElement).closest("a")) e.preventDefault(); }}

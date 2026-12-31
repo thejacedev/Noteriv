@@ -167,6 +167,12 @@ interface ElectronAPI {
    * the end. Large files (a video, a recording) are read through this.
    */
   readBinaryChunk?: (filePath: string, offset: number, length: number) => Promise<{ base64: string; size: number } | null>;
+  /** The font files in the vault's `.noteriv/fonts`, and what each one is. */
+  listVaultFonts?: (vaultPath: string) => Promise<import("@/lib/vault-fonts").FontFile[]>;
+  /** One of them as base64, by its path inside the folder. */
+  readVaultFont?: (vaultPath: string, file: string) => Promise<string>;
+  /** Shows the folder in the file manager, and makes it first when it is not there. */
+  openVaultFonts?: (vaultPath: string) => Promise<void>;
   writeFile: (filePath: string, content: string) => Promise<boolean>;
   writeFileGuarded: (filePath: string, content: string, baseHash: string) => Promise<{
     status: "written" | "conflict" | "error";

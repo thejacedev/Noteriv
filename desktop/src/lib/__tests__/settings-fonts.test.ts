@@ -9,6 +9,7 @@ import {
   mergeSettings,
   textFontStack,
 } from "../settings";
+import { printFonts } from "../font-stacks";
 
 const fontsCss = readFileSync(path.resolve(__dirname, "../../app/fonts.css"), "utf8");
 /** The families the app ships with, read from the rules it loads. */
@@ -60,14 +61,15 @@ describe("codeFontStack", () => {
 
   it("reads a missing choice as the default and keeps a name from breaking out of its quotes", () => {
     expect(codeFontStack("")).toBe(codeFontStack("JetBrains Mono"));
-    expect(codeFontStack("x'; color: red; '")).toMatch(/^'x color: red ', 'JetBrains Mono'/);
+    expect(codeFontStack("x'; color: red; '")).toMatch(/^'x color: red', 'JetBrains Mono'/);
   });
 });
 
 describe("textFontStack", () => {
   it("sets note text in Inter unless another choice was made", () => {
     expect(textFontStack("Inter", "JetBrains Mono")).toMatch(/^'Inter', system-ui/);
-    expect(textFontStack("something old", "JetBrains Mono")).toBe(textFontStack("Inter", "JetBrains Mono"));
+    // A font the vault or the computer may have, with Inter for when it has not (issue 191).
+    expect(textFontStack("Vazirmatn", "JetBrains Mono")).toBe(`'Vazirmatn', ${textFontStack("Inter", "JetBrains Mono")}`);
     expect(textFontStack("system", "JetBrains Mono")).toMatch(/^system-ui/);
     expect(textFontStack("serif", "JetBrains Mono")).toMatch(/serif$/);
   });
@@ -81,6 +83,83 @@ describe("textFontStack", () => {
   it("offers each choice once", () => {
     expect(new Set(TEXT_FONTS.map((f) => f.value)).size).toBe(TEXT_FONTS.length);
     expect(TEXT_FONTS[0].value).toBe(DEFAULT_SETTINGS.textFont);
+  });
+});
+
+describe("fallbacks and the emoji font (issue 191)", () => {
+  const order = (stack: string, ...fonts: string[]) => {
+    const places = fonts.map((font) => stack.split(", ").indexOf(font));
+    expect(places, stack).toEqual([...places].sort((a, b) => a - b));
+    expect(places, stack).not.toContain(-1);
+  };
+
+  it("changes nothing for settings without them", () => {
+    // What 4.13.0 set, letter for letter.
+    expect(codeFontStack("Fira Code")).toBe("'Fira Code', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace");
+    expect(codeFontStack("JetBrains Mono")).toBe("'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace");
+    expect(codeFontStack("SF Mono")).toBe("ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace");
+    expect(codeFontStack("monospace")).toBe("ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace");
+    expect(textFontStack("Inter", "")).toBe("'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif");
+    expect(textFontStack("system", "")).toBe("system-ui, -apple-system, 'Segoe UI', sans-serif");
+    expect(textFontStack("serif", "")).toBe("ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Noto Serif', serif");
+  });
+
+  it("tries the fallbacks in their order, before the system's fonts", () => {
+    order(textFontStack("Inter", "", ["Vazirmatn", "Noto Naskh Arabic"]), "'Inter'", "'Vazirmatn'", "'Noto Naskh Arabic'", "system-ui");
+    order(textFontStack("Lora", "", ["Vazirmatn"]), "'Lora'", "'Vazirmatn'", "'Inter'", "system-ui");
+    // The kinds that are always there come first themselves, so that a fallback is one.
+    order(textFontStack("serif", "", ["Vazirmatn"]), "Georgia", "serif", "'Vazirmatn'");
+    order(textFontStack("system", "", ["Vazirmatn"]), "system-ui", "'Vazirmatn'", "sans-serif");
+    order(codeFontStack("JetBrains Mono", ["Vazir Code"]), "'JetBrains Mono'", "'Vazir Code'", "ui-monospace");
+    order(codeFontStack("monospace", ["Vazir Code"]), "monospace", "'Vazir Code'");
+    order(textFontStack("mono", "Fira Code", ["Vazirmatn"]), "'Fira Code'", "'Vazirmatn'", "'JetBrains Mono'");
+  });
+
+  it("names no font twice", () => {
+    for (const stack of [textFontStack("Inter", "", ["Inter", "system", "serif"], "E"), codeFontStack("X", ["X", "monospace", "JetBrains Mono"], "E")]) {
+      const fonts = stack.split(", ");
+      expect(new Set(fonts).size, stack).toBe(fonts.length);
+    }
+  });
+
+  it("puts the emoji font behind one that has digits, whatever is chosen", () => {
+    for (const { value } of TEXT_FONTS) {
+      const fonts = textFontStack(value, "Fira Code", [], "Noto Color Emoji").split(", ");
+      const sure = fonts.findIndex((font) => ["'Inter'", "'JetBrains Mono'", "system-ui", "serif"].includes(font));
+      expect(sure, fonts.join()).toBeGreaterThanOrEqual(0);
+      expect(fonts.indexOf("'Noto Color Emoji'"), fonts.join()).toBeGreaterThan(sure);
+    }
+    order(textFontStack("Not Installed", "", [], "Emoji"), "'Not Installed'", "'Inter'", "'Emoji'", "system-ui");
+    order(codeFontStack("Not Installed", [], "Emoji"), "'JetBrains Mono'", "'Emoji'", "ui-monospace");
+    order(codeFontStack("monospace", [], "Emoji"), "monospace", "'Emoji'");
+  });
+});
+
+describe("printFonts", () => {
+  const print = (saved: Parameters<typeof mergeSettings>[0]) => printFonts(mergeSettings(saved));
+
+  it("adds nothing to a printed page while only the app's own fonts are chosen", () => {
+    expect(print({})).toEqual({ text: "serif", code: "monospace", names: [] });
+    expect(print({ textFont: "serif", textFontFallbacks: ["system"], editorFont: "Fira Code" })).toEqual({ text: "serif", code: "monospace", names: [] });
+  });
+
+  it("adds what was chosen, with the emoji font behind one that has digits", () => {
+    expect(print({ textFontFallbacks: ["Vazirmatn"], codeFontFallbacks: ["Vazir Code"], emojiFont: "Noto Color Emoji" })).toEqual({
+      text: "'Vazirmatn', serif, 'Noto Color Emoji'",
+      code: "'Vazir Code', monospace, 'Noto Color Emoji'",
+      names: ["Vazirmatn", "Vazir Code", "Noto Color Emoji"],
+    });
+  });
+});
+
+describe("font settings as they were saved", () => {
+  it("are kept, and anything that is not one is not", () => {
+    const merged = mergeSettings({ textFont: "Vazirmatn", textFontFallbacks: ["Inter", "", 3] as string[], codeFontFallbacks: "x" as unknown as string[], emojiFont: null as unknown as string });
+    expect(merged.textFont).toBe("Vazirmatn");
+    expect(merged.textFontFallbacks).toEqual(["Inter"]);
+    expect(merged.codeFontFallbacks).toEqual([]);
+    expect(merged.emojiFont).toBe("");
+    expect(merged.interfaceFont).toBe("Inter");
   });
 });
 

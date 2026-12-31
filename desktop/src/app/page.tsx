@@ -194,6 +194,8 @@ import PluginSidebarPanel, { PluginPanelIcon } from "@/components/PluginSidebarP
 import { applyThemeById } from "@/lib/theme-utils";
 import { followSystemScheme, onSystemSchemeChange, systemScheme, themeToShow } from "@/lib/system-theme";
 import { loadSnippets, refreshSnippets, type CSSSnippet } from "@/lib/css-snippets";
+import { useFontsOf, useNoteFont } from "@/lib/use-fonts";
+import { readVaultFonts } from "@/lib/vault-fonts";
 import { hashContent } from "@/lib/knowledge/knowledge-service";
 import { sameText, withLineEndingsOf } from "@/lib/line-endings";
 import { relativePathFromVault } from "@/lib/knowledge/path-safety";
@@ -1001,6 +1003,9 @@ function Home() {
   // too, so that the left half is the text and the right one is not.
   const previewShown = shownMode === "split" && !!currentTab && !currentTab.kind && (!splitTabState || splitTabState === currentTab);
   const sideTabState = previewShown ? null : splitTabState;
+  // The font each half is in, when its note names one (issue 191).
+  const mainFont = useNoteFont(content);
+  const sideFont = useNoteFont(previewShown ? content : splitContent);
   // Beside a map there is text to write in: the same note's, or another one's.
   const sideMode: ViewMode = viewMode === "split" ? "view" : viewMode === "mindmap" ? "live" : viewMode;
 
@@ -1273,6 +1278,8 @@ function Home() {
         // is only waited for when the theme depends on it.
         const startVault = await window.electronAPI.getActiveVault().catch(() => null);
         startVaultId = startVault?.id ?? null;
+        // Its fonts too, so that the first note is not shown in another one for long.
+        if (startVault) void readVaultFonts(startVault.path);
         startTheme = vaultThemeFrom(saved, startVaultId);
         const schemeKnown = followSystemScheme();
         if (startTheme.followSystemTheme) await schemeKnown;
@@ -1380,6 +1387,7 @@ function Home() {
   // ============================================================
 
   const openVaultPath = appState === "app" ? activeVault?.path ?? null : null;
+  useFontsOf(openVaultPath);
   useEffect(() => {
     let left = false;
     void (async () => {
@@ -4283,7 +4291,7 @@ function Home() {
       randomNote: async () => { if (activeVault) { const f = await getRandomNote(activeVault.path); if (f) openFile(f); } },
       noteComposer: () => setShowNoteComposer(true),
       fileRecovery: () => setShowFileRecovery(true),
-      exportPDF: () => { if (currentTab && !currentTab.kind) exportToPDF(content, noteTitleOf(currentTab.filePath) || "note"); },
+      exportPDF: () => { if (currentTab && !currentTab.kind) exportToPDF(content, noteTitleOf(currentTab.filePath) || "note", settingsRef.current); },
       exportVaultZip: () => { if (activeVault) void exportZip(activeVault.path, true); },
       audioRecorder: () => setShowAudioRecorder(true),
       attachments: () => setShowAttachments(true),
@@ -4864,7 +4872,7 @@ function Home() {
           ) : currentTab && !currentTab.kind ? (
             <SplitPane
               left={
-                <div className="flex flex-col h-full overflow-hidden">
+                <div className="flex flex-col h-full overflow-hidden" style={mainFont}>
                   {settings.inlineTitle && (
                     <DocumentTitle
                       filePath={currentTab.filePath}
@@ -4910,14 +4918,14 @@ function Home() {
               }
               right={
                 previewShown ? (
-                  <div className="flex flex-col h-full overflow-hidden">
+                  <div className="flex flex-col h-full overflow-hidden" style={sideFont}>
                     {propertiesEditor}
                     <div className="flex-1 overflow-hidden">
                       <ReadOnlyView content={content} onChange={handlePreviewChange} onViewReady={handleReadViewReady} notePath={currentTab.filePath} scrollLink={scrollLink.note} places={readingPlaces.preview} />
                     </div>
                   </div>
                 ) : sideTabState ? (
-                  <div ref={splitPaneRef} className="flex flex-col h-full overflow-hidden">
+                  <div ref={splitPaneRef} className="flex flex-col h-full overflow-hidden" style={sideFont}>
                     <div className="split-head">
                       <span>{fileNameOf(sideTabState.filePath)}</span>
                       <button type="button" className="bl-close" onClick={handleCloseSplit} title="Close split" aria-label="Close split">

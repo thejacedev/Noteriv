@@ -19,6 +19,7 @@ import { folding } from "@/lib/editor-extensions";
 import { notePathFacet, notePathSetting } from "@/lib/note-path";
 import { changeBetween } from "@/lib/replace-document";
 import { tabSizeSetting } from "@/lib/indent-setting";
+import { measureWithFonts } from "@/lib/use-fonts";
 import { textDirection } from "@/lib/direction-setting";
 import { checkboxSync } from "@/lib/checkbox-sync";
 import { readingSelectionExtension } from "@/lib/reading-selection";
@@ -60,6 +61,7 @@ export default function ReadOnlyView({ content, onChange, onViewReady, notePath,
     const extensions = [
       noteSetting.extension,
       tabSizeSetting(),
+      measureWithFonts(),
       checkboxSync(),
       textDirection(),
       markdown({ base: markdownLanguage, codeLanguages: languages }),

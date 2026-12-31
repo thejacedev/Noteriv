@@ -142,6 +142,12 @@
   overflow: auto;
 }
 
+/* What is written on a card is text, as in a note. */
+.canvas-node-text .canvas-node-body,
+.canvas-node-sticky .canvas-sticky-body {
+  font-family: var(--text-font);
+}
+
 .canvas-node-text .canvas-node-body textarea {
   width: 100%;
   height: 100%;

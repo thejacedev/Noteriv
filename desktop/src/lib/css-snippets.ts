@@ -1,3 +1,5 @@
+import { wantFontsOfStyles } from "./vault-fonts";
+
 export interface CSSSnippet {
   id: string;
   name: string;
@@ -99,6 +101,8 @@ export async function updateSnippetContent(vaultPath: string, snippetId: string,
 export function applySnippets(snippets: CSSSnippet[]): void {
   // Remove existing injected snippets first
   removeAllSnippets();
+  // A snippet can use a font from the vault's fonts folder by its name.
+  wantFontsOfStyles(snippets.filter((snippet) => snippet.enabled).map((snippet) => snippet.content).join("\n"));
   // Inject enabled snippets
   for (const snippet of snippets) {
     if (!snippet.enabled) continue;

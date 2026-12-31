@@ -389,7 +389,7 @@
   height: 16px;
   padding: 0 4px;
   font-size: 9px;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--editor-font);
   background: var(--bg-surface);
   border-radius: 3px;
   color: var(--text-secondary);

@@ -5,6 +5,9 @@
 import { markdownToHTML, mediaForPrint, wikiLinksForExport } from "./markdown-to-html";
 import { withoutProperties } from "./properties";
 import { noteDirection } from "./text-direction";
+import { printFonts, type FontSettings } from "./font-stacks";
+import { noteFontList, noteFonts } from "./note-font";
+import { fontsForPage } from "./vault-fonts";
 
 /**
  * Print stylesheet for PDF export.
@@ -220,12 +223,23 @@ const PRINT_STYLES = `
  *
  * @param content - Markdown content to export
  * @param title - Title for the document (displayed at the top)
+ * @param settings - The fonts chosen in the settings, for what the page's own fonts lack
  */
 export async function exportToPDF(
   content: string,
-  title: string
+  title: string,
+  settings: FontSettings
 ): Promise<void> {
   const htmlContent = mediaForPrint(wikiLinksForExport(markdownToHTML(withoutProperties(content))));
+
+  // In the note's own font when it names one (issue 191), then in the PDF's,
+  // then in the fonts from the settings for the letters these do not have.
+  const rest = printFonts(settings);
+  const font = noteFontList(content, '"Courier New", Courier, monospace');
+  const fontStyle = `
+  body { font-family: ${font ? `${font}, ` : ""}"Georgia", "Times New Roman", "Palatino Linotype", ${rest.text}; }
+  code { font-family: "Courier New", Courier, ${rest.code}; }`;
+  const fonts = await fontsForPage([...noteFonts(content), ...rest.names]);
 
   const displayTitle = title.replace(/\.(md|markdown)$/i, "");
 
@@ -235,7 +249,7 @@ export async function exportToPDF(
 <head>
   <meta charset="utf-8">
   <title>${escapeHtml(displayTitle)}</title>
-  <style>${PRINT_STYLES}</style>
+  <style>${PRINT_STYLES}${fontStyle}</style>
 </head>
 <body${noteDirection(content) === "rtl" ? ' dir="rtl"' : ""}>
   <div class="pdf-title">${escapeHtml(displayTitle)}</div>
@@ -254,6 +268,20 @@ export async function exportToPDF(
   iframe.style.border = "none";
   document.body.appendChild(iframe);
 
+  // The page is another one, with fonts of its own. They are read before it is
+  // written, so that nothing is printed while one of them is still on its way.
+  const Face = (iframe.contentWindow as (Window & typeof globalThis) | null)?.FontFace;
+  const faces = Face
+    ? await Promise.all(
+        fonts.map(({ family, bytes, descriptors }) =>
+          new Face(family, bytes, descriptors).load().catch((error) => {
+            console.warn(`[fonts] ${family}:`, error);
+            return null;
+          })
+        )
+      )
+    : [];
+
   return new Promise<void>((resolve) => {
     const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!iframeDoc) {
@@ -265,6 +293,7 @@ export async function exportToPDF(
     iframeDoc.open();
     iframeDoc.write(fullHTML);
     iframeDoc.close();
+    for (const face of faces) if (face) iframeDoc.fonts.add(face);
 
     // Wait for content to render before printing
     iframe.onload = () => {
