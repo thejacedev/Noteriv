@@ -1057,17 +1057,21 @@ function Home() {
       <SourceEditor key="html" language="html" content={tab.content} onChange={onChange} onViewReady={onViewReady} vaultPath={activeVault?.path} notePath={tab.filePath} places={places} />
     );
 
+  const hasTabs = tabs.length > 0;
+
   /** The side panels that have a button, in the ribbon or in the title bar. */
-  const panelToggles: Partial<Record<PanelWithButton, PanelToggle>> & Record<Exclude<PanelWithButton, "ai chat">, PanelToggle> = {
-    "version history": { shown: showVersionHistory, onToggle: () => setShowVersionHistory((shown) => !shown) },
-    outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
+  const panelToggles = {
+    ...(hasTabs && {
+      "version history": { shown: showVersionHistory, onToggle: () => setShowVersionHistory((shown) => !shown) },
+      outline: { shown: showOutline, onToggle: () => setShowOutline((shown) => !shown) },
+      "note properties": { shown: showNoteProperties, onToggle: () => showNotePropertiesPane(!showNoteProperties) },
+    }),
     calendar: { shown: showCalendar, onToggle: () => showCalendarPane(!showCalendar) },
     tags: { shown: showTagPane, onToggle: () => setShowTagPane((shown) => !shown) },
     bookmarks: { shown: showBookmarks, onToggle: () => showBookmarksPane(!showBookmarks) },
-    "note properties": { shown: showNoteProperties, onToggle: () => showNotePropertiesPane(!showNoteProperties) },
     // Only for those who have chosen a provider. The command is always there.
     ...((settings.aiProvider || showAiChat) && { "ai chat": { shown: showAiChat, onToggle: () => setShowAiChat((shown) => !shown) } }),
-  };
+  } satisfies Partial<Record<PanelWithButton, PanelToggle>>;
 
   /** The side panels showing now, by name. */
   const panelsShown = useMemo(() => openPanels({
@@ -4485,7 +4489,7 @@ function Home() {
           activeVault={activeVault}
           sidebarCollapsed={sidebarCollapsed}
           viewMode={shownMode}
-          showViewModes={!currentTab?.kind}
+          showViewModes={hasTabs && !currentTab?.kind}
           showLiveMode={!htmlTab}
           showNoteModes={!htmlTab && !boardTab}
           pinnedTabs={pinnedTabs}
@@ -4611,9 +4615,10 @@ function Home() {
                 </svg>
               </button>
               {/* The panes beside the note that nothing else on screen leads to (issue 56). */}
-              {!settings.panelButtonsInTitleBar && (["version history", "outline", "note properties", "tags", "bookmarks"] as const).map((panel) => (
-                <PanelButton key={panel} panel={panel} place="ribbon" {...panelToggles[panel]} />
-              ))}
+              {!settings.panelButtonsInTitleBar && (["version history", "outline", "note properties", "tags", "bookmarks"] as const).map((panel) => {
+                const toggle = panelToggles[panel];
+                return toggle && <PanelButton key={panel} panel={panel} place="ribbon" {...toggle} />;
+              })}
               {!settings.panelButtonsInTitleBar && panelToggles["ai chat"] && (
                 <PanelButton panel="ai chat" place="ribbon" {...panelToggles["ai chat"]} />
               )}
