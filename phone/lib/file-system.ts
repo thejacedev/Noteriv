@@ -311,8 +311,8 @@ export function fileExists(path: string): boolean {
   }
 }
 
-/** Move a file, or a folder with all that is in it, to the vault's trash. */
-export function trashFile(path: string, vaultPath: string): boolean {
+/** Move a file, or a folder with all that is in it, to the vault's trash. Returns its name there, or null when it could not be moved. */
+export function trashFile(path: string, vaultPath: string): string | null {
   try {
     const trashDir = new Directory(vaultPath.replace(/\/$/, ''), '.trash');
     if (!trashDir.exists) trashDir.create({ intermediates: true });
@@ -320,15 +320,17 @@ export function trashFile(path: string, vaultPath: string): boolean {
     // one by one, for a name with a "#" or a "%" in it.
     if (dirExists(path)) {
       const dir = new Directory(path);
-      dir.moveSync(new Directory(trashDir, `${Date.now()}_${dir.name}`));
-      return true;
+      const name = `${Date.now()}_${dir.name}`;
+      dir.moveSync(new Directory(trashDir, name));
+      return name;
     }
     const file = new File(path);
-    if (!file.exists) return false;
-    file.moveSync(new File(trashDir, `${Date.now()}_${file.name}`));
-    return true;
+    if (!file.exists) return null;
+    const name = `${Date.now()}_${file.name}`;
+    file.moveSync(new File(trashDir, name));
+    return name;
   } catch {
-    return false;
+    return null;
   }
 }
 

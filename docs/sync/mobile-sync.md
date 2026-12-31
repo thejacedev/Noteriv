@@ -22,7 +22,7 @@ On the desktop, Noteriv calls the system `git` binary to run standard git comman
 | List remote files | `git fetch` + local tree | `GET /repos/:owner/:repo/git/trees/:branch?recursive=1` |
 | Download a file | `git pull` | `GET /repos/:owner/:repo/contents/:path` |
 | Upload a file | `git add` + `git commit` + `git push` | `PUT /repos/:owner/:repo/contents/:path` |
-| Delete remote file | `git rm` + `git commit` + `git push` | Not supported (files persist on remote) |
+| Delete remote file | `git rm` + `git commit` + `git push` | `DELETE /repos/:owner/:repo/contents/:path`, only with **Sync deletions** on (see [Deletions](#deletions)) |
 | Authentication | `Authorization: Basic` header that git adds, set in git's environment | `Authorization: Bearer <token>` header |
 
 The trade-off is that mobile sync moves a file at a time (each file that changed takes an API request of its own, see [SHA Caching](#sha-caching)) and does not support advanced git features like branching, merging, or rebasing. It is designed for the common case: syncing a personal vault between your phone and your computer.
@@ -119,10 +119,11 @@ The pull operation downloads files from GitHub to the local vault:
 
 The push operation uploads local files to GitHub:
 
-1. **List local changes**: Scans the vault for Markdown files whose text is not what the phone and the remote last agreed on: notes made or edited on the phone. If there are none, push stops here, without a request. A note the phone has not changed is not sent even where the remote has changed it since: pull takes that change, and sending the phone's older copy would undo it.
+1. **List local changes**: Scans the vault for Markdown files whose text is not what the phone and the remote last agreed on: notes made or edited on the phone, and with **Sync deletions** on, notes deleted or renamed in the app (see [Deletions](#deletions)). If there are none, push stops here, without a request. A note the phone has not changed is not sent even where the remote has changed it since: pull takes that change, and sending the phone's older copy would undo it.
 2. **Get remote tree**: Same as pull -- fetches the full remote tree to know which files exist and their SHA hashes.
 3. **Compare with remote**: A changed note the remote still lists under the SHA it had at the last sync has the text of the last sync there, so it is uploaded over it with nothing downloaded. Any other note the remote has is downloaded and compared, and skipped if they match. If the remote has a text the phone has not had yet, because it was changed after the pull or the pull could not get it, nothing is uploaded over it: the next pull takes it, and keeps both versions.
 4. **Upload new/changed files**: For files that are new or have different content, calls `PUT /repos/:owner/:repo/contents/:path` with the base64-encoded content, the branch, the existing SHA (for updates) or no SHA (for new files), and a commit message. The SHA the remote gives the uploaded text is recorded for the next sync.
+5. **Delete what was deleted here**: With **Sync deletions** on, calls `DELETE /repos/:owner/:repo/contents/:path` for each note deleted or renamed in the app, if the remote still has the text it had here.
 
 Each `PUT` request creates an individual commit on the remote with the message "Sync from Noteriv Mobile". This means a push of 10 modified files creates 10 separate commits. While this is noisier than the desktop's single-commit approach, it ensures each file change is tracked independently.
 
@@ -134,6 +135,28 @@ The `sync()` function runs a pull followed by a push:
 2. Push all local changes to remote.
 
 This order (pull first) ensures that remote changes are downloaded before local changes are uploaded, reducing the chance of overwriting a remote file that was updated on another device. A note changed on the remote after the pull, for instance while the phone asks for dates, is left for the next pull, since push sends only what changed on the phone, and never over a text the phone has not had. Before, push sent the phone's copy over it, changed or not, and the change made elsewhere was lost from the latest version of the note. The same happened after a pull that failed: the push ran all the same.
+
+### Deletions
+
+A note deleted on the remote is deleted on the phone, unless it was edited on the phone since the last sync; then it is kept, and push sends it back.
+
+A note you delete in the app (it goes to the vault's `.trash`) is decided by **Settings > Git Sync > Sync deletions**, in versions after 1.5.0:
+
+- **Off** (the default): the note comes back from the remote on the next sync, and one you rename comes back under its old name beside the new one. The remote keeps every note the phone ever synced with it.
+- **On**: push deletes the note on the remote too, in a commit of its own. A note you rename, or that is in a folder you rename, is deleted under its old name, once the remote has it under the new one. If the upload is refused, the old name stays on the remote until one is taken.
+
+Only what is deleted or renamed in the app is sent. The app writes it down at that moment, in `.noteriv/deleted.json` in the vault, with a hash of the note's text. A note that is missing for any other reason comes back from the remote, whichever way the setting is: one the phone had no room for, one the system failed to list, one lost because the app was closed while it saved, and one removed outside the app, which the app cannot tell from a lost one.
+
+A note is deleted on the remote only if the remote still has the text it had here:
+
+- A note changed on another device comes back with the change. The request also names the version it deletes (the SHA on GitHub, Gitea and Forgejo, `last_commit_id` on GitLab), so the server refuses it when a change lands in the last moment.
+- A note you edited and then deleted before the edit was synced comes back as the remote has it. Delete it again to delete it there too.
+- A note made again under the same name, or restored from the trash, before the next sync is not deleted. A note from a folder is restored to the vault's own folder, so the one in the folder comes back beside it.
+- The server is asked once for each note. If it refuses, or the answer is lost and the note is still there, the note comes back. When the server says it got too many requests, the notes that are left wait for the next sync. So do all of them while the phone has no connection, or no room to save what it did.
+
+The setting is for the app, not for one vault, and it does not change what happens to deletions made on the remote. It counts from the moment you turn it on: notes deleted before that come back, and turning it off and on again forgets the deletions still waiting, in every vault. A [Fresh Clone](#fresh-clone) forgets them too. A note deleted on both sides is forgotten, whichever way the setting is.
+
+Syncthing has no switch of its own for this: there it is what the folder type decides. **Sync deletions** on is close to what a Send & Receive folder does, for what you delete in the app. Off is close to a Receive Only folder for deletions, except that the note comes back by itself, without **Revert Local Changes**.
 
 ## Auto-Sync
 
@@ -200,7 +223,7 @@ Before the app kept them, every sync downloaded every note twice, once to pull i
 
 ## The Last Commit
 
-`.noteriv/sync-state.json` also keeps the commit the branch was at when a pull last went through every note on the remote without an error. While the branch is still at that commit, nothing changed on the remote, and the phone still has what that pull left (unless a note was deleted on the phone: pull reads the tree then, and the note comes back from the remote, as it always has; a note deleted on both sides is forgotten there). A note the app's file list does not show, in a folder whose name starts with a dot (such as a `.trash/` committed from a desktop) or with an upper-case extension (`Plan.MD`), is looked for where pull put it, and counts as still on the phone. A pull then has nothing to get, and push has nothing to send unless a note changed on the phone, which the phone sees without asking. So a sync with nothing to do is one request, and one more for the default branch when the vault names none; before, it read the tree twice, once for pull and once for push.
+`.noteriv/sync-state.json` also keeps the commit the branch was at when a pull last went through every note on the remote without an error. While the branch is still at that commit, nothing changed on the remote, and the phone still has what that pull left (unless a note is gone from the phone: pull reads the tree then, and the note comes back from the remote; one that push is to delete there, with [Sync deletions](#deletions) on, does not count as gone, and a note deleted on both sides is forgotten). A note the app's file list does not show, in a folder whose name starts with a dot (such as a `.trash/` committed from a desktop) or with an upper-case extension (`Plan.MD`), is looked for where pull put it, and counts as still on the phone. A pull then has nothing to get, and push has nothing to send unless a note changed on the phone, which the phone sees without asking. So a sync with nothing to do is one request, and one more for the default branch when the vault names none; before, it read the tree twice, once for pull and once for push.
 
 The commit is asked for first, and the tree and the notes are then read as they are at that commit. A commit made meanwhile moves the branch on, and the next sync takes it. Every request says `Cache-Control: no-cache`: GitHub lets a client keep an answer for a minute, and Android does, so a sync would otherwise see the remote as it was up to a minute ago, take a note it had just uploaded for one deleted there, and write over a change made since. A pull with an error keeps no commit, so the next sync reads the tree again and retries the notes it could not take. A push makes commits too: the sync after one reads the tree once more, and finds nothing to download. A state saved by a version of the app that did not keep the commit has none, and a server that does not say which commit the branch is at gets its tree read on every sync, as before.
 
@@ -256,7 +279,7 @@ All other files participate in sync.
 
 The mobile app can sync a vault with a folder on a WebDAV server: Nextcloud, ownCloud, a NAS, or any other server that speaks WebDAV. It follows the same rules as the desktop app's [WebDAV Sync](./webdav-sync.md) and uses the same layout on the server, so a phone and a computer can share one remote folder.
 
-It is separate from Git sync. A vault can be connected to both, but on the phone the two do not agree about deletions: Git sync on mobile never deletes from the repository and downloads again any note that is missing on the phone. A note deleted on another device therefore comes back, and WebDAV then carries it to the other devices again. Use one of the two for a vault on the phone if deletions matter to you.
+It is separate from Git sync. A vault can be connected to both, but on the phone the two do not agree about deletions: Git sync on mobile deletes from the repository only what you delete in the app, with [Sync deletions](#deletions) on, and downloads again any other note that is missing on the phone. A note deleted on another device over WebDAV therefore comes back, and WebDAV then carries it to the other devices again. Use one of the two for a vault on the phone if deletions matter to you.
 
 ### Setting It Up
 

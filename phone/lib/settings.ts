@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tabSize: 4,
   gitSyncInterval: 0,
   gitSyncSeconds: 5,
+  gitSyncDeletions: false,
   syncOnSave: false,
   pullOnOpen: false,
   commitMessageFormat: 'Sync {date} {time}',
@@ -50,6 +51,7 @@ export async function loadSettings(): Promise<AppSettings> {
     ...saved,
     fileSortMode: normalizeFileSortMode(saved?.fileSortMode),
     gitSyncSeconds: normalizeGitSyncSeconds(saved?.gitSyncSeconds),
+    gitSyncDeletions: saved?.gitSyncDeletions === true,
   };
 }
 

@@ -4,6 +4,7 @@ import { loadSettings, saveSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import * as VaultOps from '@/lib/vault';
 import * as FS from '@/lib/file-system';
 import * as GitSync from '@/lib/provider-sync';
+import * as Deleted from '@/lib/deleted-notes';
 import { NoteSession } from '@/lib/note-session';
 import { notePaths, remainingSwipePaths, sameFileUri, sortFiles } from '@/lib/file-sort';
 import { beforeNoteSave, createdDates, dateFolder, loadCreatedDates, withCreatedDates } from '@/lib/created-dates';
@@ -50,6 +51,15 @@ interface AppContextType {
   files: FileEntry[];
   swipeNotePaths: string[];
   refreshFileEntry: (path: string) => void;
+  /**
+   * Move a note or a folder of the open vault to its trash, give it another
+   * name, or put it back from the trash: false when it could not be done.
+   * Every screen does it through these, as Git sync deletes on the remote
+   * only what was deleted here (lib/deleted-notes.ts).
+   */
+  trashEntry: (path: string) => Promise<boolean>;
+  renameEntry: (path: string, newName: string) => Promise<boolean>;
+  restoreEntry: (trashedPath: string) => Promise<boolean>;
   currentDir: string;
   setCurrentDir: (dir: string) => void;
   refreshFiles: () => void;
@@ -261,6 +271,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (result.pulled > 0 || result.dated) refreshFiles();
   }, [takeOpenNoteFromDisk, refreshFiles]);
 
+  // Whether Git syncs send deletions, read by each as it starts: turning it
+  // on or off does not restart the timer. Settings are loaded before the
+  // vault opens, so the pull when it opens reads the saved choice.
+  const sendDeletions = useRef(settings.gitSyncDeletions);
+  useEffect(() => {
+    sendDeletions.current = settings.gitSyncDeletions;
+  }, [settings.gitSyncDeletions]);
+
   // Auto-pull from the configured forge when vault opens.
   useEffect(() => {
     if (!vault?.gitRemote || vault.selfHost || hasPulledOnOpen.current) return;
@@ -278,7 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const token = await GitSync.getVaultToken(vault.id);
         if (!token) return;
         console.log('[Noteriv] Auto-pulling from remote...');
-        const result = await trackGitSync(vault.id, (onProgress) => GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.pull(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress, { sendDeletions: sendDeletions.current }));
         console.log(`[Noteriv] Pull complete: ${result.pulled} files, ${result.errors.length} errors`);
         await showGitChanges(result, vault.path);
       } catch (err) {
@@ -324,7 +342,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Sync compares what is on disk, so the open note's latest text goes
         // there first.
         flushFile();
-        const result = await trackGitSync(vault.id, (onProgress) => GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress));
+        const result = await trackGitSync(vault.id, (onProgress) => GitSync.sync(vault.path, token, vault.gitRemote!, vault.gitBranch || undefined, vault.gitProvider, onProgress, { sendDeletions: sendDeletions.current }));
         if (result.errors.length > 0) {
           console.warn('[Noteriv] Sync errors:', result.errors);
         }
@@ -583,6 +601,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [vault, refreshVaults, switchVault, setCurrentDir]);
 
   const updateSettingsFn = useCallback(async (updates: Partial<AppSettings>) => {
+    // Turned on, Sync deletions counts from then on: what is still waiting from before, in any vault, is not sent.
+    if (updates.gitSyncDeletions !== undefined && updates.gitSyncDeletions !== settings.gitSyncDeletions) {
+      for (const each of await VaultOps.getVaults()) await Deleted.clearDeletedNotes(each.path);
+    }
     const next = { ...settings, ...updates };
     setSettings(next);
     await saveSettings(next);
@@ -605,6 +627,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setCurrentFileState(path);
     if (path) {
+      // A note made again under the name of a deleted one is not to be deleted.
+      if (vaultPathRef.current) (await Deleted.loadDeletedNotes(vaultPathRef.current)).settle();
       const fileContent = await FS.readFile(path);
       note.open(path, fileContent ?? '');
       setContentState(note.content);
@@ -637,6 +661,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return ok;
   }, [note, refreshFileEntry, dateBeforeSave]);
 
+  /** Where the open vault syncs, when what is deleted in it is to be deleted there too. */
+  const sendsTo = useCallback((): Deleted.SendsTo => (
+    sendDeletions.current && vault?.gitRemote && !vault.selfHost ? { remote: vault.gitRemote, branch: vault.gitBranch || undefined } : null
+  ), [vault]);
+
+  const trashEntry = useCallback(async (path: string) => (vault ? Deleted.trashEntry(vault.path, path, sendsTo()) : false), [vault, sendsTo]);
+
+  const renameEntry = useCallback(async (path: string, newName: string): Promise<boolean> => {
+    if (!vault || !(await Deleted.renameEntry(vault.path, path, newName, sendsTo()))) return false;
+    // The created dates go with the note, or with the notes in the folder.
+    const dates = createdDates(vault.path);
+    dates?.renamed(path, newName);
+    dates?.save();
+    return true;
+  }, [vault, sendsTo]);
+
+  const restoreEntry = useCallback(async (trashedPath: string) => (vault ? Deleted.restoreEntry(vault.path, trashedPath) : false), [vault]);
+
   const completeSetup = useCallback(async () => {
     await VaultOps.setSetupComplete();
     setSetupComplete(true);
@@ -667,6 +709,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         files,
         swipeNotePaths,
         refreshFileEntry,
+        trashEntry,
+        renameEntry,
+        restoreEntry,
         currentDir,
         setCurrentDir,
         refreshFiles,

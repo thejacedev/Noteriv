@@ -88,9 +88,21 @@ export async function loadSyncState(vaultPath: string, remote: string, branch?: 
   return { files: {} };
 }
 
-export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): void {
+/** False when it could not be saved; the state saved before it is then still there. */
+export function saveSyncState(vaultPath: string, remote: string, branch: string | undefined, state: SyncState): boolean {
   // Whole or not at all: with an older state sync sees more to compare, with half of one nothing it knew.
-  writeWhole(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+  return writeWhole(vaultFileUri(vaultPath, STATE_FILE), JSON.stringify({ remote: stateKey(remote, branch), ...state }));
+}
+
+/** How a Git sync treats what was done on the phone. */
+export interface SyncOptions {
+  /**
+   * A note deleted or renamed in the app is deleted under that name on the
+   * remote too, unless the remote has another text by then
+   * (lib/deleted-notes.ts). Without it, the note comes back from the remote
+   * on the next sync.
+   */
+  sendDeletions?: boolean;
 }
 
 /**
@@ -109,9 +121,9 @@ export function notesHere(state: SyncState, listed: Iterable<string>, exists: (p
 /**
  * Whether a pull has nothing to get: the branch is at the commit `head` the
  * state recorded, and every note the server gave is still `here` (a note
- * deleted on the phone comes back from the server, as it always has). Then
- * the list of the server's files is not needed either, and a sync with
- * nothing to do is one request.
+ * deleted on the phone comes back from the server, unless push is to delete
+ * it there: that one counts as here). Then the list of the server's files is
+ * not needed either, and a sync with nothing to do is one request.
  */
 export function nothingToPull(state: SyncState, head: string | null, here: ReadonlySet<string>): boolean {
   if (head === null || state.head !== head) return false;
@@ -221,9 +233,13 @@ export async function keepConflictCopy(vaultPath: string, path: string, content:
 
 export type PullAction = 'skip' | 'take-remote' | 'keep-local' | 'conflict';
 
-/** What pull should do with a note the remote has. */
-export function pullAction(local: string | null, remote: string, base: string | undefined): PullAction {
-  if (local === null) return 'take-remote';
+/**
+ * What pull should do with a note the remote has. One that was `deleted`
+ * here, with the text the remote has, is the phone's change, kept for push
+ * to send.
+ */
+export function pullAction(local: string | null, remote: string, base: string | undefined, deleted = false): PullAction {
+  if (local === null) return deleted ? 'keep-local' : 'take-remote';
   if (local === remote) return 'skip';
   if (base !== undefined && contentHash(local) === base) return 'take-remote';
   if (base !== undefined && contentHash(remote) === base) return 'keep-local';

@@ -21,8 +21,7 @@ import { useApp } from '@/context/AppContext';
 import MarkdownEditor from '@/components/MarkdownEditor';
 import MarkdownPreview from '@/components/MarkdownPreview';
 import BoardView from '@/components/BoardView';
-import { rename as renameFile, listAllMarkdownFiles, trashFile } from '@/lib/file-system';
-import { createdDates } from '@/lib/created-dates';
+import { listAllMarkdownFiles } from '@/lib/file-system';
 import { lintMarkdown, LintWarning } from '@/lib/markdown-lint';
 import { isBoardContent, isBoardFile } from '@/lib/board-utils';
 import { sameFileUri } from '@/lib/file-sort';
@@ -48,6 +47,8 @@ export default function EditorScreen() {
     vault,
     swipeNotePaths,
     refreshFiles,
+    trashEntry,
+    renameEntry,
   } = useApp();
 
   const [menuVisible, setMenuVisible] = useState(false);
@@ -153,12 +154,12 @@ export default function EditorScreen() {
       {
         text: 'Move to Trash',
         style: 'destructive',
-        onPress: () => {
+        onPress: async () => {
           // Saved first, so the trash has the latest text, and closed before
           // the file goes: a save after that would write the note again.
           flushFile();
           setCurrentFile(null);
-          if (!trashFile(currentFile, vault.path)) {
+          if (!(await trashEntry(currentFile))) {
             Alert.alert('Not deleted', `"${name}" could not be moved to the trash.`);
           } else if (workspace.bookmarks?.some((b) => sameFileUri(b, currentFile))) {
             updateWorkspace({ bookmarks: workspace.bookmarks.filter((b) => !sameFileUri(b, currentFile)) });
@@ -168,7 +169,7 @@ export default function EditorScreen() {
         },
       },
     ]);
-  }, [currentFile, vault, workspace.bookmarks, updateWorkspace, flushFile, setCurrentFile, refreshFiles, router]);
+  }, [currentFile, vault, workspace.bookmarks, updateWorkspace, flushFile, setCurrentFile, trashEntry, refreshFiles, router]);
 
   const handleRename = useCallback(() => {
     setMenuVisible(false);
@@ -196,7 +197,7 @@ export default function EditorScreen() {
     setLintVisible(true);
   }, [content, vault]);
 
-  const confirmRename = useCallback(() => {
+  const confirmRename = useCallback(async () => {
     if (!currentFile || !renameValue.trim()) return;
     const newName = renameValue.trim().endsWith('.md')
       ? renameValue.trim()
@@ -205,17 +206,13 @@ export default function EditorScreen() {
     // again under its old name.
     flushFile();
     setCurrentFile(null);
-    if (!renameFile(currentFile, newName)) {
-      Alert.alert('Not renamed', `The note could not be renamed to "${newName}". There may be one with this name already.`);
-    } else if (vault) {
-      const dates = createdDates(vault.path);
-      dates?.renamed(currentFile, newName);
-      dates?.save();
-    }
     setRenameVisible(false);
+    if (!(await renameEntry(currentFile, newName))) {
+      Alert.alert('Not renamed', `The note could not be renamed to "${newName}". There may be one with this name already.`);
+    }
     refreshFiles();
     router.back();
-  }, [currentFile, renameValue, router, vault, flushFile, setCurrentFile, refreshFiles]);
+  }, [currentFile, renameValue, router, flushFile, setCurrentFile, renameEntry, refreshFiles]);
 
   const fileName = currentFile
     ? displayPath(currentFile.split('/').pop() ?? 'Untitled')

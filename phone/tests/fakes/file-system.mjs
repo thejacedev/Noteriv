@@ -13,6 +13,8 @@ const folders = new Set();
 const unreadable = new Set();
 /** Whether the phone has no room left for anything new. */
 let full = false;
+/** Whether the phone lists its folders as empty and finds no file in them. */
+let blind = false;
 /** Things a test wants done while a file's fingerprint is being taken: { fileUri, run }. */
 const digestHooks = [];
 
@@ -34,6 +36,7 @@ export function reset() {
   folders.clear();
   unreadable.clear();
   full = false;
+  blind = false;
   digestHooks.length = 0;
   clock.reset();
 }
@@ -67,8 +70,35 @@ export function deleteFile(filePath) {
   return true;
 }
 
+/** Every file and folder at a URI or in it, each with the URI it has once that one is `to`. */
+function moving(from, to) {
+  const [old, now] = [decoded(from).replace(/\/+$/, ''), to.replace(/\/+$/, '')];
+  const depth = old.split('/').length;
+  return [files, folders].flatMap((all) => [...all.keys()].filter((uri) => `${decoded(uri)}/`.startsWith(`${old}/`))
+    .map((uri) => [all, uri, [now, ...uri.split('/').slice(depth)].join('/')]));
+}
+
+function move(from, to) {
+  const items = moving(from, to);
+  for (const [all, uri, moved] of items) {
+    const file = files.get(uri);
+    all.delete(uri);
+    if (all === files) files.set(moved, file);
+    else folders.add(moved);
+  }
+  return items.length > 0;
+}
+
+/** Android and iOS both refuse a name that is taken. */
+export function rename(path, newName) {
+  const to = `${path.replace(/\/+$/, '').replace(/[^/]*$/, '')}${encodeURIComponent(newName)}`;
+  if (newName.includes('/') || files.has(stored(to)) || dirExists(to) || refusal(to) === 'File name too long') return false;
+  return move(path, to);
+}
+
 export async function listAllMarkdownFiles(dir) {
   const found = [];
+  if (blind) return found;
   for (const uri of files.keys()) {
     if (!uri.startsWith(dir)) continue;
     const segments = uri.slice(dir.length).split('/').map(decodeURIComponent);
@@ -102,6 +132,7 @@ export function readFileEntry(path) {
 }
 
 export function readDir(dir, includeDates = false) {
+  if (blind) return [];
   return listDir(dir).filter((item) => !item.name.startsWith('.')).map((item) => {
     const entry = { name: item.name, path: item.uri, isDirectory: item.isDirectory };
     const file = files.get(item.uri);
@@ -175,7 +206,7 @@ export async function fileDigest(fileUri) {
 }
 
 export function fileExists(path) {
-  return files.has(stored(path)) || dirExists(path);
+  return !blind && (files.has(stored(path)) || dirExists(path));
 }
 
 export function syncRecordUri(vaultId) {
@@ -183,12 +214,21 @@ export function syncRecordUri(vaultId) {
 }
 
 export function trashFile(filePath, vaultPath) {
-  const file = files.get(filePath);
-  if (!file) return false;
-  const name = filePath.split('/').pop();
-  files.delete(filePath);
-  files.set(`${asFolder(vaultPath)}.trash/${clock.tick()}_${name}`, file);
-  return true;
+  const name = `${clock.tick()}_${filePath.replace(/\/+$/, '').split('/').pop()}`;
+  return move(filePath, `${asFolder(vaultPath)}.trash/${name}`) ? decoded(name) : null;
+}
+
+/** To the vault's own folder, wherever it was before, under a name that is free. */
+export function restoreFromTrash(trashedPath, vaultPath) {
+  const name = trashedPath.replace(/\/+$/, '').split('/').pop().replace(/^\d+_/, '');
+  const [, stem, extension = ''] = name.match(/^(.+?)(\.[^.]+)?$/);
+  let free = name;
+  for (let number = 2; fileExists(`${asFolder(vaultPath)}${free}`); number++) free = `${stem}%20${number}${extension}`;
+  return move(trashedPath, `${asFolder(vaultPath)}${free}`);
+}
+
+export function listTrash(vaultPath) {
+  return listDir(`${asFolder(vaultPath)}.trash`).map((item) => ({ name: item.name.replace(/^\d+_/, ''), path: item.uri, isDirectory: item.isDirectory }));
 }
 
 // ── For tests only ──
@@ -228,6 +268,11 @@ export function duringDigest(fileUri, run) {
 /** Leave the phone with no room for anything new, or give it some again. */
 export function fillPhone(isFull = true) {
   full = isFull;
+}
+
+/** Have every folder list as empty and every file look missing, as when Android fails to read them without saying so. */
+export function goBlind(isBlind = true) {
+  blind = isBlind;
 }
 
 /** Make a folder fail to list, as one whose permissions changed would. */

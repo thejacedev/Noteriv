@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useApp } from '@/context/AppContext';
-import { listTrash, restoreFromTrash, deleteFile, deleteDir } from '@/lib/file-system';
+import { listTrash, deleteFile, deleteDir } from '@/lib/file-system';
 import { FileEntry } from '@/types';
 
 const deleteForGood = (item: FileEntry) => (item.isDirectory ? deleteDir(item.path) : deleteFile(item.path));
@@ -20,23 +20,22 @@ const deleteForGood = (item: FileEntry) => (item.isDirectory ? deleteDir(item.pa
 export default function TrashScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { vault, refreshFiles } = useApp();
+  const { vault, refreshFiles, restoreEntry } = useApp();
   const [items, setItems] = useState(() => vault ? listTrash(vault.path) : []);
 
   const refresh = useCallback(() => {
     if (vault) setItems(listTrash(vault.path));
   }, [vault]);
 
-  const handleRestore = useCallback((path: string, name: string) => {
-    if (!vault) return;
-    const ok = restoreFromTrash(path, vault.path);
+  const handleRestore = useCallback(async (path: string, name: string) => {
+    const ok = await restoreEntry(path);
     if (ok) {
       refresh();
       refreshFiles();
     } else {
       Alert.alert('Restore failed', `Could not restore "${name}".`);
     }
-  }, [vault, refresh, refreshFiles]);
+  }, [restoreEntry, refresh, refreshFiles]);
 
   const handleDelete = useCallback((item: FileEntry) => {
     Alert.alert('Delete permanently?', item.isDirectory ? `"${item.name}" and everything in it will be gone forever.` : `"${item.name}" will be gone forever.`, [

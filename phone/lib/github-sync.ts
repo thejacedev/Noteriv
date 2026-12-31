@@ -1,4 +1,5 @@
 import { CommitTimes, historyOf, NO_COMMITS, type FileHistory, type HistoryAnswer } from '@/lib/commit-times';
+import { clearDeletedNotes, deletionsToSend, sendDeletions } from '@/lib/deleted-notes';
 import * as FS from '@/lib/file-system';
 import { fetchInTime, NoAnswer, ServerReach, type Answer } from '@/lib/in-time';
 import type { OnProgress } from '@/lib/sync-progress';
@@ -14,6 +15,7 @@ import {
   readNote,
   saveSyncState,
   type PullAction,
+  type SyncOptions,
   type SyncState,
   shouldDeleteLocal,
   takeRemote,
@@ -243,6 +245,23 @@ async function putFileContent(
   return { sha: data.content?.sha ?? '' };
 }
 
+/** Deletes a file in a commit of its own, naming the text deleted by its `sha`: GitHub refuses when it has another by then. */
+async function deleteFileContent(
+  owner: string,
+  repo: string,
+  path: string,
+  token: string,
+  sha: string,
+  branch: string
+): Promise<void> {
+  const res = await ghFetch(
+    `/repos/${owner}/${repo}/contents/${encodeRepoPath(path)}`,
+    token,
+    { method: 'DELETE', body: JSON.stringify({ message: 'Sync from Noteriv Mobile', sha, branch }) }
+  );
+  if (!res.ok) throw new Error(`Failed to delete file ${path}: ${res.status} ${await res.text()}`);
+}
+
 // --- Commit dates ---
 
 interface HistoryConnection {
@@ -356,7 +375,8 @@ export async function pull(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -370,6 +390,7 @@ export async function pull(
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
     const state = await loadSyncState(vaultPath, remote, branch);
     const base = state.files;
+    const deleted = await deletionsToSend(vaultPath, state, options);
     // Asked for first: the tree and the notes are then those of this commit. A
     // commit made meanwhile moves the branch on, and the next sync looks again.
     const head = await getHead(owner, repo, branchName, token);
@@ -377,7 +398,7 @@ export async function pull(
     const localFiles = await FS.listAllMarkdownFiles(vaultPath);
     const here = notesHere(state, localFiles.map((file) => vaultRelativePath(vaultPath, file.filePath)), (path) => FS.fileExists(vaultFileUri(vaultPath, path)));
     const times = CommitTimes.of(vaultPath, state);
-    if (!times?.first && nothingToPull(state, head, here)) {
+    if (!times?.first && nothingToPull(state, head, new Set([...here, ...(deleted?.paths() ?? [])]))) {
       // Files still waiting for their dates get them all the same.
       const dated = await times?.give(
         (paths) => fileHistories(owner, repo, branchName, paths, token),
@@ -427,13 +448,16 @@ export async function pull(
         if (localContent !== null && unchangedOnServer(state, item.path, item.sha)) {
           // GitHub has the text of the last sync: the phone's copy decides, with nothing to download.
           action = contentHash(localContent) === known ? 'skip' : 'keep-local';
+        } else if (localContent === null && deleted?.has(item.path, known) && unchangedOnServer(state, item.path, item.sha)) {
+          // Deleted here, and GitHub has the text of the last sync: push deletes it there.
+          action = 'keep-local';
         } else {
           const remoteFile = await getFileContent(owner, repo, item.path, token, at);
           reach.answered();
           const remoteContent = base64Decode(remoteFile.content.replace(/\n/g, ''));
           // Read again: the editor may have saved the note during the download.
           localContent = await readNote(vaultPath, item.path);
-          action = pullAction(localContent, remoteContent, known);
+          action = pullAction(localContent, remoteContent, known, deleted?.has(item.path, contentHash(remoteContent)));
 
           switch (action) {
             case 'skip':
@@ -500,7 +524,8 @@ export async function push(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
   const result: SyncResult = { pulled: 0, pushed: 0, errors: [] };
   const parsed = parseRemote(remote);
@@ -514,6 +539,7 @@ export async function push(
     const branchName = branch ?? (await getDefaultBranch(owner, repo, token));
     const state = await loadSyncState(vaultPath, remote, branch);
     const base = state.files;
+    const deleted = await deletionsToSend(vaultPath, state, options);
 
     // Only notes new or changed on the phone since they last agreed with
     // GitHub go up. A note still as it was then has nothing to send, even
@@ -526,7 +552,8 @@ export async function push(
       const localContent = await FS.readFile(file.filePath);
       if (localContent !== null && contentHash(localContent) !== base[relPath]) changed.push({ relPath, localContent });
     }
-    if (changed.length === 0) return result;
+    const total = changed.length + (deleted?.paths().length ?? 0);
+    if (total === 0) return result;
 
     // Get the remote tree to know current shas
     const tree = await getTree(owner, repo, branchName, token);
@@ -537,7 +564,9 @@ export async function push(
 
     const reach = new ServerReach(() => getDefaultBranch(owner, repo, token));
     let done = 0;
-    onProgress?.({ stage: 'push', done, total: changed.length });
+    let stopped = false;
+    const oneDone = () => onProgress?.({ stage: 'push', done: ++done, total });
+    onProgress?.({ stage: 'push', done, total });
 
     for (const { relPath, localContent } of changed) {
       try {
@@ -580,6 +609,7 @@ export async function push(
             );
             reach.answered();
             agree(state, relPath, localContent, sha);
+            remoteFileMap.set(relPath, sha);
             result.pushed++;
           } catch (err) {
             if (err instanceof NoAnswer) throw err;
@@ -602,6 +632,7 @@ export async function push(
             );
             reach.answered();
             agree(state, relPath, localContent, sha);
+            remoteFileMap.set(relPath, sha);
             result.pushed++;
           } catch (err) {
             if (err instanceof NoAnswer) throw err;
@@ -614,15 +645,28 @@ export async function push(
         const message = err instanceof Error ? err.message : String(err);
         if (await reach.failed(err)) {
           result.errors.push(`Push failed: ${message}`);
+          stopped = true;
           break;
         }
         result.errors.push(`Push ${relPath}: ${message}`);
       } finally {
-        onProgress?.({ stage: 'push', done: ++done, total: changed.length });
+        oneDone();
       }
     }
+    const save = () => saveSyncState(vaultPath, remote, branch, state);
+    // After the uploads: a renamed note goes from its old name once GitHub has the new one.
+    if (deleted && !stopped) {
+      await sendDeletions(deleted, state, remoteFileMap, {
+        bySha: true,
+        read: async (path) => {
+          const { content, sha } = await getFileContent(owner, repo, path, token, branchName);
+          return { content: base64Decode(content.replace(/\n/g, '')), version: sha };
+        },
+        remove: (path, sha) => deleteFileContent(owner, repo, path, token, sha, branchName),
+      }, save, reach, result, oneDone);
+    }
 
-    saveSyncState(vaultPath, remote, branch, state);
+    save();
     if (reach.lost) result.unreachable = true;
   } catch (err) {
     if (err instanceof NoAnswer) result.unreachable = true;
@@ -671,6 +715,8 @@ export async function freshClone(
     // a clone that is cut off then leaves a vault that syncs as before.
     const last = await loadSyncState(vaultPath, remote, branch);
     const state: SyncState = { files: last.files, shas: last.shas };
+    // What was deleted here comes back with the rest.
+    await clearDeletedNotes(vaultPath);
     const times = CommitTimes.of(vaultPath, state);
     const reach = new ServerReach(() => getDefaultBranch(owner, repo, token));
     let done = 0;
@@ -746,12 +792,13 @@ export async function sync(
   token: string,
   remote: string,
   branch?: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  options: SyncOptions = {}
 ): Promise<SyncResult> {
-  const pullResult = await pull(vaultPath, token, remote, branch, onProgress);
+  const pullResult = await pull(vaultPath, token, remote, branch, onProgress, options);
   // A server that could not be reached would not take the changes either.
   if (pullResult.unreachable) return pullResult;
-  const pushResult = await push(vaultPath, token, remote, branch, onProgress);
+  const pushResult = await push(vaultPath, token, remote, branch, onProgress, options);
 
   return {
     pulled: pullResult.pulled,

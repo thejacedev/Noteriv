@@ -26,9 +26,15 @@
 // count of them; a path with no commits gives an empty list.
 // A file is listed in the tree under the sha of its Git blob, which a raw
 // file carries in X-Gitlab-Blob-Id (gitlab.com, 2026-12-23). The tree and a
-// raw file can be asked for by the commit the branch is at as well.
+// raw file can be asked for by the commit the branch is at as well. A raw
+// file also names the last commit that changed it, in X-Gitlab-Last-Commit-Id,
+// and a deletion that gives that as last_commit_id is refused once another
+// commit changed the file.
 import { clock } from './fakes/clock.mjs';
 import { blobSha } from './fakes/git-blob.mjs';
+
+/** The commit that last changed a file: a new one each time it is written, whatever its text. */
+const lastCommit = (project, path) => blobSha(JSON.stringify([path, project.files.get(path), project.history.get(path)?.length]));
 
 export function fakeGitLab(origin = 'https://gitlab.example') {
   const tokens = new Map();
@@ -38,6 +44,8 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
   let commitsFail = () => false;
   /** The files of the commits given out, by sha. */
   const snapshots = new Map();
+  /** Whether a raw file names the last commit that changed it. */
+  let namesCommits = true;
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const insufficient = () => json(403, { error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the access token.', scope: 'api' });
@@ -108,11 +116,21 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     if (file[2]) {
       const text = filesAt(url.searchParams.get('ref'))?.get(path);
       if (text === undefined) return json(404, { message: '404 File Not Found' });
-      return new Response(text, { status: 200, headers: { 'X-Gitlab-Blob-Id': blobSha(text) } });
+      const headers = { 'X-Gitlab-Blob-Id': blobSha(text) };
+      if (namesCommits) headers['X-Gitlab-Last-Commit-Id'] = lastCommit(project, path);
+      return new Response(text, { status: 200, headers });
     }
-    if (method !== 'POST' && method !== 'PUT') return json(405, { message: '405 Method Not Allowed' });
+    if (method !== 'POST' && method !== 'PUT' && method !== 'DELETE') return json(405, { message: '405 Method Not Allowed' });
     if (!canWrite) return insufficient();
     if (!mayPush) return json(403, { message: '403 Forbidden - You are not allowed to push into this branch' });
+    if (method === 'DELETE') {
+      if (!project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
+      const known = JSON.parse(options.body).last_commit_id;
+      if (known && known !== lastCommit(project, path)) return json(400, { message: 'You are attempting to delete a file that has been previously updated.' });
+      project.files.delete(path);
+      project.commits++;
+      return new Response(null, { status: 204 });
+    }
     if (method === 'POST' && project.files.has(path)) return json(400, { message: 'A file with this name already exists' });
     if (method === 'PUT' && !project.files.has(path)) return json(400, { message: "A file with this name doesn't exist" });
     project.files.set(path, JSON.parse(options.body).content);
@@ -154,6 +172,10 @@ export function fakeGitLab(origin = 'https://gitlab.example') {
     },
     remove(path) {
       projects.delete(path);
+    },
+    /** Leave out the last commit of a raw file, as a proxy that drops headers it does not know would. */
+    withoutLastCommits() {
+      namesCommits = false;
     },
     /** Make the requests for commits that `fails(url)` picks out fail with 500. */
     failCommits(fails) {

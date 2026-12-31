@@ -11,6 +11,8 @@ import * as Storage from './fakes/storage.mjs';
 const { default: React, act } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { AppProvider, useApp } = await import('@/context/AppContext');
+const { forgetDeletedNotes, trashEntry } = await import('@/lib/deleted-notes');
+const GitSync = await import('@/lib/provider-sync');
 const { vaultFileUri } = await import('@/lib/sync-state');
 
 const VAULT = 'file:///data/vaults/Notes/';
@@ -49,11 +51,21 @@ function desktopWrites(text) {
   project.commits++;
 }
 
+/** A note is made on another device and pushed. */
+function desktopMakes(path, text) {
+  project.files.set(path, text);
+  project.commits++;
+}
+
+/** The notes on a vault's saved list of deletions. */
+const saved = async (vault) => Object.keys(JSON.parse(await FS.readFile(`${vault}.noteriv/deleted.json`))?.notes ?? {});
+
 const notes = () => Object.fromEntries(Object.entries(FS.snapshot(VAULT)).filter(([path]) => !path.startsWith('.noteriv/')));
 
 beforeEach(async () => {
   mock.timers.enable({ apis: ['setInterval'] });
   FS.reset();
+  forgetDeletedNotes();
   gitlab = fakeGitLab();
   const token = gitlab.token('glpat-api', ['api']);
   realFetch = globalThis.fetch;
@@ -402,4 +414,126 @@ test('the chosen time is kept, and a saved one that is not on the list is 5 seco
   // As saved by a version that had no choice.
   await Storage.setItem(Storage.KEYS.SETTINGS, { gitSyncInterval: 0 });
   assert.equal((await loadSettings()).gitSyncSeconds, 5);
+});
+
+/** The vault's notes, without those in the trash. */
+const kept = () => Object.keys(notes()).filter((path) => !path.startsWith('.trash/')).sort();
+const deletions = () => gitlab.requests.filter((request) => request.startsWith('DELETE '));
+const turnDeletions = (on) => act(async () => { await app.updateSettings({ gitSyncDeletions: on }); });
+/** The app is closed, and opened again: what it knew is what it had saved. */
+async function restart() {
+  await act(async () => { root.unmount(); });
+  forgetDeletedNotes();
+  root = createRoot(container());
+  await act(async () => { root.render(React.createElement(AppProvider, null, React.createElement(Probe))); });
+  for (let i = 0; i < 50; i++) await act(async () => { await new Promise((done) => setImmediate(done)); });
+}
+
+test('with Sync deletions on, a note deleted in the app is deleted on the remote; off, it comes back', async () => {
+  desktopMakes('Other.md', 'other');
+  await sync();
+  assert.deepEqual(kept(), ['Note.md', 'Other.md']);
+
+  assert.equal(await app.trashEntry(vaultFileUri(VAULT, 'Other.md')), true);
+  assert.deepEqual(kept(), ['Note.md']);
+  await sync();
+  assert.deepEqual(kept(), ['Note.md', 'Other.md']);
+  assert.deepEqual(deletions(), []);
+
+  await turnDeletions(true);
+  assert.equal((await Storage.getItem(Storage.KEYS.SETTINGS)).gitSyncDeletions, true);
+  await app.trashEntry(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
+  assert.deepEqual(kept(), ['Note.md']);
+  assert.equal(deletions().length, 1);
+});
+
+test('with Sync deletions on, a note deleted just before the app is closed is not brought back by the pull when it opens', async () => {
+  desktopMakes('Other.md', 'other');
+  await sync();
+  await turnDeletions(true);
+  await app.trashEntry(vaultFileUri(VAULT, 'Other.md'));
+  await restart();
+  assert.deepEqual(kept(), ['Note.md']);
+  assert.equal(project.files.get('Other.md'), 'other');
+
+  await sync();
+  assert.equal(project.files.has('Other.md'), false);
+});
+
+test('with Sync deletions on, a note that is gone without being deleted in the app comes back', async () => {
+  desktopMakes('Other.md', 'other');
+  await sync();
+  await turnDeletions(true);
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.deepEqual(kept(), ['Note.md', 'Other.md']);
+  assert.equal(project.files.get('Other.md'), 'other');
+  assert.deepEqual(deletions(), []);
+});
+
+test('with Sync deletions on, a note or folder renamed in the app moves on the remote, and one restored from the trash stays', async () => {
+  desktopMakes('Ideas/Old.md', 'old');
+  desktopMakes('Ideas/Second.md', 'second');
+  desktopMakes('Lists/Third.md', 'third');
+  desktopMakes('Other.md', 'other');
+  await sync();
+  await turnDeletions(true);
+  assert.equal(await app.renameEntry(vaultFileUri(VAULT, 'Ideas/Old.md'), 'New.md'), true);
+  assert.equal(await app.renameEntry(`${vaultFileUri(VAULT, 'Ideas')}/`, 'Plans'), true);
+  assert.equal(await app.renameEntry(vaultFileUri(VAULT, 'Other.md'), 'Note.md'), false);
+  await app.trashEntry(vaultFileUri(VAULT, 'Other.md'));
+  await app.trashEntry(vaultFileUri(VAULT, 'Lists/Third.md'));
+  for (const item of FS.listTrash(VAULT)) assert.equal(await app.restoreEntry(item.path), true);
+  await sync();
+  // A note from a folder is restored to the vault's own folder, and stays where it was as well.
+  const all = { 'Lists/Third.md': 'third', 'Note.md': 'first version', 'Other.md': 'other', 'Plans/New.md': 'old', 'Plans/Second.md': 'second', 'Third.md': 'third' };
+  assert.deepEqual(Object.fromEntries([...project.files].sort()), all);
+  assert.deepEqual(kept(), Object.keys(all));
+});
+
+test('a note deleted before Sync deletions was turned off is not sent once it is on again, in this vault or another', async () => {
+  desktopMakes('Other.md', 'other');
+  await sync();
+  await turnDeletions(true);
+  // A second vault, which is not opened in between, with a deletion waiting.
+  const second = { id: 'v2', name: 'Second', path: 'file:///data/vaults/Second/', gitRemote: gitlab.url('me/second'), gitProvider: 'gitlab', gitBranch: 'main', autoSync: true, lastOpened: 0 };
+  const secondProject = gitlab.project('me/second', { 'Diary.md': 'diary', 'Keep.md': 'keep' });
+  await Storage.setItem(Storage.KEYS.VAULTS, [...await Storage.getItem(Storage.KEYS.VAULTS), second]);
+  await Storage.setItem(Storage.KEYS.GIT_TOKEN('v2'), await Storage.getItem(Storage.KEYS.GIT_TOKEN('v1')));
+  await GitSync.sync(second.path, 'glpat-api', second.gitRemote, 'main', 'gitlab', undefined, { sendDeletions: true });
+  await trashEntry(second.path, vaultFileUri(second.path, 'Diary.md'), { remote: second.gitRemote, branch: 'main' });
+  await app.trashEntry(vaultFileUri(VAULT, 'Other.md'));
+  assert.deepEqual([await saved(VAULT), await saved(second.path)], [['Other.md'], ['Diary.md']]);
+
+  await turnDeletions(false);
+  await turnDeletions(true);
+  await sync();
+  assert.deepEqual(kept(), ['Note.md', 'Other.md']);
+  await act(async () => { await app.switchVault('v2'); });
+  await waitSeconds(10);
+  assert.equal(await FS.readFile(vaultFileUri(second.path, 'Diary.md')), 'diary');
+  assert.deepEqual([project.files.get('Other.md'), secondProject.files.get('Diary.md')], ['other', 'diary']);
+  assert.deepEqual(deletions(), []);
+
+  // What is deleted from now on is sent.
+  await app.trashEntry(vaultFileUri(second.path, 'Diary.md'));
+  await sync();
+  assert.deepEqual([...secondProject.files.keys()], ['Keep.md']);
+  assert.equal(project.files.get('Other.md'), 'other');
+});
+
+test('a note made again under the name of a deleted one, opened and then lost, is not deleted on the remote', async () => {
+  desktopMakes('Other.md', 'other');
+  await sync();
+  await turnDeletions(true);
+  await app.trashEntry(vaultFileUri(VAULT, 'Other.md'));
+  FS.writeFile(vaultFileUri(VAULT, 'Other.md'), 'other');
+  await act(async () => { await app.setCurrentFile(vaultFileUri(VAULT, 'Other.md')); });
+  await act(async () => { await app.setCurrentFile(null); });
+  FS.deleteFile(vaultFileUri(VAULT, 'Other.md'));
+  await sync();
+  assert.deepEqual(kept(), ['Note.md', 'Other.md']);
+  assert.deepEqual(deletions(), []);
 });
