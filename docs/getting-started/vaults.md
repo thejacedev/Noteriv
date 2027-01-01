@@ -58,7 +58,7 @@ A vault from before 4.10.0 gets this file the next time you open it. Noteriv's o
 
 ### A vault's icon
 
-A vault can have an emoji as its icon, to tell it from the others at a glance (since 4.13.0). Click the vault name to open the vault switcher, point at a vault and click the smiley, then pick an emoji. **Remove** takes it away again. The icon is shown before the vault's name in the title bar and in the vault switcher.
+A vault can have an emoji as its icon, to tell it from the others at a glance (since 4.13.0). When you create a new vault, click the smiley beside its name to pick an emoji. The icon doesn't change the name or the folder path. To change it later, open the vault switcher, point at the vault and click the smiley. **Remove** takes it away again. The icon is shown before the vault's name in the title bar and in the vault switcher.
 
 It is saved beside the name in `.noteriv/vault.json`, so the vault has it again when you open the folder anew. Like the name, it is not synced: each of your computers can have its own.
 

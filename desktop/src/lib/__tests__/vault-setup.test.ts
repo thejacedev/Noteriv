@@ -5,10 +5,16 @@ import { nameFromFolder, newVaultFolder, setUpVault, vaultFolderName, type Vault
 function fakeApi(options: { savedAs?: (asked: string) => string; cloneFails?: boolean } = {}) {
   const calls: string[] = [];
   const savedAs = options.savedAs ?? ((asked: string) => asked);
+  let vault: Vault;
   const api: VaultSetupApi = {
     createVault: async (data) => {
       calls.push(`createVault ${data.vaultPath}`);
-      return { id: "v1", name: data.name, path: savedAs(data.vaultPath), gitRemote: data.gitRemote ?? null, gitBranch: "main", autoSync: !!data.autoSync, lastOpened: 0 };
+      vault = { id: "v1", name: data.name, path: savedAs(data.vaultPath), gitRemote: data.gitRemote ?? null, gitBranch: "main", autoSync: !!data.autoSync, lastOpened: 0 };
+      return vault;
+    },
+    updateVault: async (id, updates) => {
+      calls.push(`updateVault ${id} ${updates.icon}`);
+      return { ...vault, ...updates };
     },
     deleteVault: async (id) => { calls.push(`deleteVault ${id}`); return true; },
     keepVaultName: async (id) => { calls.push(`keepVaultName ${id}`); },
@@ -57,6 +63,32 @@ describe("where a new vault goes", () => {
 });
 
 describe("setting up a vault", () => {
+  it("sets a new vault's icon without adding it to the name or folder", async () => {
+    const { api, calls } = fakeApi();
+    const vault = await setUpVault(api, plan({ icon: "🌱", enableGit: true }));
+    expect(calls).toEqual([
+      "createVault /home/me/Noteriv/Main",
+      "keepVaultName v1",
+      "updateVault v1 🌱",
+      "gitInit /home/me/Noteriv/Main",
+    ]);
+    expect(vault).toMatchObject({ name: "Main", path: "/home/me/Noteriv/Main", icon: "🌱" });
+  });
+
+  it("keeps the new vault if its icon could not be saved", async () => {
+    const { api, calls } = fakeApi();
+    api.updateVault = async () => { calls.push("icon failed"); throw new Error("read-only"); };
+    const vault = await setUpVault(api, plan({ icon: "🌱" }));
+    expect(vault.id).toBe("v1");
+    expect(calls).toEqual(["createVault /home/me/Noteriv/Main", "keepVaultName v1", "icon failed"]);
+  });
+
+  it("does not apply a new vault's icon when opening an existing folder", async () => {
+    const { api, calls } = fakeApi();
+    await setUpVault(api, plan({ kind: "existing", chosenFolder: "/home/me/Notes", icon: "🌱" }));
+    expect(calls).toEqual(["createVault /home/me/Notes", "keepVaultName v1"]);
+  });
+
   it("clones into the folder the vault was saved with", async () => {
     // The app may write the path otherwise than it was asked (it fills in a
     // ~ when there is one); git has to get what was saved.

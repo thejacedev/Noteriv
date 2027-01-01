@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import EmojiPicker from "./EmojiPicker";
 import { nameFromFolder, newVaultFolder, setUpVault } from "@/lib/vault-setup";
 
 interface SetupWizardProps {
@@ -14,6 +15,8 @@ type Step = "welcome" | "name" | "location" | "github-auth" | "github-repo" | "c
 export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) {
   const [step, setStep] = useState<Step>("welcome");
   const [vaultName, setVaultName] = useState("");
+  const [vaultIcon, setVaultIcon] = useState<string | null>(null);
+  const [pickerAt, setPickerAt] = useState<{ x: number; y: number } | null>(null);
   const [vaultPath, setVaultPath] = useState("");
   const [setupType, setSetupType] = useState<"new" | "existing" | "clone">("new");
   // The name the picked folder already has, from when it was a vault before.
@@ -100,6 +103,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
       const vault = await setUpVault(window.electronAPI, {
         kind: setupType,
         name: vaultName,
+        icon: setupType === "new" ? vaultIcon : null,
         chosenFolder: vaultPath,
         homeFolder,
         gitRemote,
@@ -246,9 +250,33 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                   <h2 style={S.h2}>Name your vault</h2>
                   <p style={S.p}>Something like &ldquo;Personal&rdquo;, &ldquo;Work&rdquo;, or &ldquo;Research&rdquo;.</p>
                 </div>
-                <input type="text" value={vaultName} onChange={(e) => setVaultName(e.target.value)} placeholder="My Notes" autoFocus
-                  style={S.input} onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; }} onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
-                  onKeyDown={(e) => { if (e.key === "Enter" && canProceedFromName) afterName(); }} />
+                <div style={{ display: "flex", gap: 8 }}>
+                  {setupType === "new" && (
+                    <button type="button" title="Choose vault icon" aria-label="Choose vault icon"
+                      aria-haspopup="dialog" aria-expanded={!!pickerAt}
+                      style={{ ...S.input, width: 48, flexShrink: 0, padding: 0, fontSize: 21, cursor: "pointer", outline: "revert" }}
+                      onClick={(e) => {
+                        const box = e.currentTarget.getBoundingClientRect();
+                        setPickerAt({ x: box.left, y: box.bottom + 4 });
+                      }}>
+                      {vaultIcon || (
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="none">
+                          <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.3" />
+                          <path d="M5.4 9.6a3.2 3.2 0 005.2 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                          <circle cx="5.9" cy="6.4" r="0.9" fill="currentColor" />
+                          <circle cx="10.1" cy="6.4" r="0.9" fill="currentColor" />
+                        </svg>
+                      )}
+                    </button>
+                  )}
+                  <input type="text" value={vaultName} onChange={(e) => setVaultName(e.target.value)} placeholder="My Notes" autoFocus
+                    style={{ ...S.input, minWidth: 0 }} onFocus={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; }} onBlur={(e) => { e.currentTarget.style.borderColor = "var(--border)"; }}
+                    onKeyDown={(e) => { if (e.key === "Enter" && canProceedFromName) afterName(); }} />
+                </div>
+                {setupType === "new" && pickerAt && (
+                  <EmojiPicker at={pickerAt} title="Vault icon" current={vaultIcon} removable={!!vaultIcon}
+                    onPick={setVaultIcon} onClose={() => setPickerAt(null)} />
+                )}
                 <div style={S.nav}>
                   <button style={S.back} onClick={() => setStep(folderFirst ? "location" : "welcome")}>Back</button>
                   <button style={{ ...S.next, ...(canProceedFromName ? {} : S.nextDisabled) }} onClick={afterName} disabled={!canProceedFromName}>Continue</button>
