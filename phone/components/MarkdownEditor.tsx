@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
 import {
   View,
   TextInput,
@@ -106,9 +106,13 @@ const toolbarActions: ToolbarAction[] = [
     label: 'Link',
     action: (t, s) => {
       const selected = t.substring(s.start, s.end);
-      if (s.start === s.end) return insertText(t, s, '[title](url)', 1);
+      if (s.start === s.end) {
+        const inserted = insertText(t, s, '[title](url)', 1);
+        const { start } = inserted.selection;
+        return { text: inserted.text, selection: { start, end: start + 'title'.length } };
+      }
       const newText = t.substring(0, s.start) + '[' + selected + '](url)' + t.substring(s.end);
-      return { text: newText, selection: { start: s.end + 2, end: s.end + 5 } };
+      return { text: newText, selection: { start: s.end + 3, end: s.end + 6 } };
     },
   },
   { icon: 'list', label: 'List', action: (t, s) => insertAtLineStart(t, s, '- ') },
@@ -139,6 +143,15 @@ export default function MarkdownEditor({ content, onChange, fontSize, focusMode,
   const { colors } = useTheme();
   const inputRef = useRef<TextInputInstance>(null);
   const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
+  // What a toolbar button wants selected, kept until its text is in the field.
+  const wanted = useRef<{ text: string; selection: Selection } | null>(null);
+
+  useEffect(() => {
+    const next = wanted.current;
+    if (!next || next.text !== content) return;
+    wanted.current = null;
+    inputRef.current?.setSelection(next.selection.start, next.selection.end);
+  }, [content]);
 
   const handleSelectionChange = useCallback(
     (e: TextInputSelectionChangeEvent) => {
@@ -150,11 +163,9 @@ export default function MarkdownEditor({ content, onChange, fontSize, focusMode,
   const handleToolbarPress = useCallback(
     (action: ToolbarAction['action']) => {
       const result = action(content, selection);
+      wanted.current = result;
       onChange(result.text);
-      setTimeout(() => {
-        inputRef.current?.setNativeProps({ selection: result.selection });
-        setSelection(result.selection);
-      }, 10);
+      setSelection(result.selection);
     },
     [content, selection, onChange]
   );

@@ -10,10 +10,13 @@ import {
   Alert,
   ActivityIndicator,
   Modal,
+  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/context/ThemeContext';
+import KeyboardSpace from '@/components/KeyboardSpace';
 import {
   CSSSnippet,
   CommunitySnippetEntry,
@@ -31,6 +34,7 @@ type Tab = 'installed' | 'community';
 export default function SnippetsScreen() {
   const { vault } = useApp();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState<Tab>('installed');
   const [snippets, setSnippets] = useState<CSSSnippet[]>([]);
@@ -361,7 +365,15 @@ export default function SnippetsScreen() {
         onRequestClose={() => setEditingSnippet(null)}
       >
         <View style={[styles.editorModal, { backgroundColor: colors.bgPrimary }]}>
-          <View style={[styles.editorHeader, { backgroundColor: colors.bgSecondary, borderBottomColor: colors.border }]}>
+          <KeyboardSpace toEdge>
+          <View
+            style={[
+              styles.editorHeader,
+              { backgroundColor: colors.bgSecondary, borderBottomColor: colors.border },
+              // On Android this window reaches behind the status bar; on the iPhone it is a sheet below it.
+              Platform.OS === 'android' && { paddingTop: insets.top + 14 },
+            ]}
+          >
             <TouchableOpacity onPress={() => setEditingSnippet(null)}>
               <Text style={{ color: colors.textSecondary, fontSize: 16 }}>Cancel</Text>
             </TouchableOpacity>
@@ -390,6 +402,7 @@ export default function SnippetsScreen() {
             placeholder="/* Write your CSS here */"
             placeholderTextColor={colors.textMuted}
           />
+          </KeyboardSpace>
         </View>
       </Modal>
 

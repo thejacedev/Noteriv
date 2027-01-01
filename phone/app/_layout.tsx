@@ -4,6 +4,7 @@ import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { ThemeDefinition } from '@/constants/theme';
 import { loadCustomThemes } from '@/lib/community';
 import { themeToShow } from '@/lib/system-theme';
+import KeyboardSpace from '@/components/KeyboardSpace';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, useColorScheme } from 'react-native';
@@ -49,6 +50,16 @@ function SaveOnBackground() {
   return null;
 }
 
+/**
+ * Every page ends above the keyboard. Not the list of notes: what is typed there
+ * is typed in windows of their own, and its + button would jump up behind them.
+ * Settings is the one page with text fields that reaches behind the navigation bar.
+ */
+function pageLayout({ children, route }: { children: React.ReactElement; route: { name: string } }) {
+  if (route.name === 'index') return children;
+  return <KeyboardSpace toEdge={route.name === 'settings'}>{children}</KeyboardSpace>;
+}
+
 function ThemedNavigation() {
   const { colors, isDark } = useTheme();
 
@@ -68,6 +79,7 @@ function ThemedNavigation() {
   return (
     <NavigationThemeProvider value={navigationTheme}>
       <Stack
+        screenLayout={pageLayout}
         screenOptions={{
           headerStyle: { backgroundColor: colors.bgSecondary },
           headerTintColor: colors.textPrimary,

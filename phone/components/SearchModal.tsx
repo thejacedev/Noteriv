@@ -13,10 +13,12 @@ import {
   KeyboardAvoidingView,
   type TextInputInstance,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { listAllMarkdownFiles, searchInFiles } from '@/lib/file-system';
 import { displayPath } from '@/lib/display-path';
+import KeyboardSpace from '@/components/KeyboardSpace';
 import { SearchResult } from '@/types';
 
 interface SearchModalProps {
@@ -77,6 +79,7 @@ export default function SearchModal({
   onFileSelect,
 }: SearchModalProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabId>('quickOpen');
   const [query, setQuery] = useState('');
   const [allFiles, setAllFiles] = useState<FileInfo[]>([]);
@@ -223,8 +226,9 @@ export default function SearchModal({
         style={[styles.container, { backgroundColor: colors.bgPrimary }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        <KeyboardSpace toEdge>
         {/* Header */}
-        <View style={[styles.header, { backgroundColor: colors.bgSecondary }]}>
+        <View style={[styles.header, { backgroundColor: colors.bgSecondary, paddingTop: Platform.OS === 'ios' ? 60 : insets.top + 16 }]}>
           <TouchableOpacity
             onPress={onClose}
             style={styles.closeButton}
@@ -358,6 +362,7 @@ export default function SearchModal({
             }
           />
         )}
+        </KeyboardSpace>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -371,7 +376,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 60 : 16,
     paddingBottom: 12,
   },
   closeButton: {
