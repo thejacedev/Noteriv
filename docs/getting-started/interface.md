@@ -138,7 +138,7 @@ On Linux the desktop decides whether there is a tray. KDE Plasma, Cinnamon, XFCE
 
 ## Sidebar
 
-The sidebar occupies the left side of the window. Toggle it with `Ctrl+B`. When collapsed, the full width is given to the editor area.
+The sidebar occupies the left side of the window. Drag its right edge to change its width (double-click the edge to go back to 250px). Toggle it with `Ctrl+B`. When collapsed, the full width is given to the editor area. The panels on the right of the note have a draggable left edge too.
 
 ### File tree
 
@@ -291,7 +291,7 @@ You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 - **Show inline title** (Appearance) -- The note's name above its text. On by default, since 4.6.0. See [Inline title](#inline-title).
 - **Hide properties in notes** (Appearance) -- Whether the properties above a note's text are shown: hidden while the Note properties panel shows them (the default), always hidden, or never hidden. Since 4.7.0. See [Hiding the Properties in Notes](../features/properties.md#hiding-the-properties-in-notes).
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
-- **Font size** (Editor) -- The editor's font size from 11px to 24px. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead, and the font size is set here.
+- **Font size** (Editor) -- The editor's font size from 11px to 24px. `Ctrl+Shift+.` makes it larger, `Ctrl+Shift+,` smaller and `Ctrl+Shift+0` goes back to 15px (`Cmd` on macOS), or set it here. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead.
 - **Line height** -- From 1.2 to 2.0.
 - **Interface font** -- The font of everything around the notes: Inter (the default), the system font, or a serif. Since 4.14.0.
 - **Text font** -- The font for note text in Live and Preview: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.

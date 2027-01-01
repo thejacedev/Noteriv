@@ -34,6 +34,7 @@ import PluginMount from "@/components/PluginMount";
 import { UNIQUE_NOTE_FORMAT, uniqueNoteName } from "@/lib/file-list";
 import type { SettingsTab } from "@/lib/plugin-api";
 import { DEFAULT_ZOOM, ZOOM_STEPS, usableZoom } from "@/lib/interface-zoom";
+import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN } from "@/lib/font-size";
 import { canShowCalendar, secondCalendarOf, SECOND_CALENDARS } from "@/lib/second-calendar";
 import { weekStartChoices, weekStartOf } from "@/lib/week-start";
 import { toolbarPlaceOf } from "@/lib/toolbar-place";
@@ -688,11 +689,11 @@ export default function SettingsModal({
 
   const renderEditor = () => (
     <div className="st-section">
-      <Row label="Font size" desc="Base font size for the editor (px).">
+      <Row label="Font size" desc={`Base font size for the editor (px). Ctrl+Shift+. and Ctrl+Shift+, make it larger or smaller, Ctrl+Shift+0 goes back to ${FONT_SIZE_DEFAULT}px.`}>
         <Stepper
           value={settings.fontSize}
-          min={11}
-          max={24}
+          min={FONT_SIZE_MIN}
+          max={FONT_SIZE_MAX}
           onChange={(v) => update({ fontSize: v })}
         />
       </Row>

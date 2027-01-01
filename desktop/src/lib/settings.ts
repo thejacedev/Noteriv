@@ -10,6 +10,7 @@ import { setHoverPreviews } from "./hover-previews";
 import { setToolbarPlace, toolbarPlaceOf, type ToolbarPlace } from "./toolbar-place";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
+import { FONT_SIZE_DEFAULT } from "./font-size";
 import { modifiedPropertyOf, type ModifiedProperty } from "./date-properties";
 import { weekStartOf, type WeekStart } from "./week-start";
 
@@ -164,7 +165,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSaveInterval: 30,
   spellCheck: false,
   accentColor: "#89b4fa",
-  fontSize: 15,
+  fontSize: FONT_SIZE_DEFAULT,
   lineHeight: 1.75,
   ...DEFAULT_FONTS,
   tabSize: 4,
