@@ -2,7 +2,7 @@ import { setLanguage } from "../i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCodeBlockProcessor } from "../markdown-code-block-registry";
 import packageInfo from "../../../package.json";
-import { needsLaterApp, PluginHost, PluginManager, type EditorState, type PluginAPI } from "../plugin-api";
+import { installCommunityPlugin, needsLaterApp, PluginHost, PluginManager, type EditorState, type PluginAPI } from "../plugin-api";
 
 /** The files on disk, by full path. */
 let files: Map<string, string>;
@@ -410,6 +410,33 @@ describe("plugin translations", () => {
     await m.close();
     setLanguage("fr");
     expect(log).toHaveLength(5);
+  });
+
+  it("gets the translations of a plugin from the Community list", async () => {
+    const online: Record<string, string> = {
+      "plugins/greet/manifest.json": JSON.stringify({ id: "greet", name: "Greet", main: "main.js", locales: ["fr", "de", "../x"] }),
+      "plugins/greet/main.js": entry,
+      "plugins/greet/locales/fr.json": '{"Greet {who}": "Bonjour {who}"}',
+    };
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = url.split("/NoterivPlugins/master/")[1];
+      asked.push(path);
+      return { ok: path in online, text: async () => online[path] };
+    });
+    const entryInList = { id: "greet", name: "Greet", description: "", author: "", version: "1.0.0", dir: "plugins/greet" };
+    const root = "/v/.noteriv/plugins/greet";
+    // German from an older version of the plugin, which the new one no longer has.
+    files.set(root + "/locales/de.json", '{"Greet {who}": "Hallo {who}"}');
+    expect(await installCommunityPlugin("/v", entryInList)).toBe(true);
+    expect(asked.sort()).toEqual(["locales/de.json", "locales/fr.json", "main.js", "manifest.json"].map((f) => "plugins/greet/" + f));
+    const m = manager();
+    setLanguage("fr");
+    await m.loadPlugin("greet");
+    expect(log).toEqual(["fr/Bonjour Ada/Paramètres"]);
+    setLanguage("de");
+    expect(log.at(-1)).toBe("de/Greet Ada/Einstellungen");
+    await m.close();
   });
 
   it("loads old plugins without a catalog and falls back on missing or malformed files", async () => {

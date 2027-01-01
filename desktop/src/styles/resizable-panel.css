@@ -3,9 +3,11 @@
 .resizable-panel {
   position: relative;
   display: flex;
-  flex-shrink: 0;
+  /* In a small window a wide panel gives way, so that its close button and the note stay in sight. */
+  flex-shrink: 1;
   height: 100%;
-  min-width: 0;
+  min-width: 180px;
+  max-width: 60vw;
 }
 
 /* The panel inside keeps its own look, but takes the width the drag gives it. */

@@ -11,7 +11,7 @@ import { setHoverPreviews } from "./hover-previews";
 import { setToolbarPlace, toolbarPlaceOf, type ToolbarPlace } from "./toolbar-place";
 import { setDefaultDirection, textDirectionOf, type TextDirection } from "./text-direction";
 import { showZoom } from "@/lib/interface-zoom";
-import { FONT_SIZE_DEFAULT } from "./font-size";
+import { FONT_SIZE_DEFAULT, showFontSize } from "./font-size";
 import { modifiedPropertyOf, type ModifiedProperty } from "./date-properties";
 import { weekStartOf, type WeekStart } from "./week-start";
 
@@ -272,7 +272,7 @@ export function applySettings(s: AppSettings) {
   setLanguage(s.language);
   const root = document.documentElement.style;
   root.setProperty("--accent", s.accentColor);
-  root.setProperty("--editor-font-size", `${s.fontSize}px`);
+  showFontSize(s.fontSize);
   root.setProperty("--editor-line-height", String(s.lineHeight));
   const fonts = fontStacks(s);
   root.setProperty("--font-sans", fonts.interface);

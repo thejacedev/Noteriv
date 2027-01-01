@@ -14,7 +14,7 @@
   "The current tab": "当前标签页",
   "Language": "语言",
   "System": "跟随系统",
-  "{percent}% of {count} catalog entries translated. Other text stays in English.": "词表共 {count} 条，已翻译 {percent}%。词表外的内容仍显示英文。",
+  "Only part of the app is translated so far. The rest stays in English.": "目前只翻译了应用的一部分，其余内容以英文显示。",
   "Settings": "设置",
   "Close settings": "关闭设置",
   "General": "常规",

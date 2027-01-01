@@ -3,7 +3,7 @@
 import { useTranslation } from "@/lib/use-translation";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { coverage, currentLanguage, interfaceKeys, languageOf, LANGUAGES } from "@/lib/i18n";
+import { languageOf, LANGUAGES } from "@/lib/i18n";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import {
   HotkeyBinding,
@@ -223,10 +223,7 @@ export default function SettingsModal({
     <div className="st-section">
       <Row
         label={t("Language")}
-        desc={t("{percent}% of {count} catalog entries translated. Other text stays in English.", {
-          count: interfaceKeys.length,
-          percent: Math.round(coverage(currentLanguage(), interfaceKeys) * 100),
-        })}
+        desc={t("Only part of the app is translated so far. The rest stays in English.")}
       >
         <select
           className="st-select"

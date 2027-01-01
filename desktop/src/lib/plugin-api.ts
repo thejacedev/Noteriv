@@ -187,6 +187,19 @@ async function readLocales(dir: string, manifest: PluginManifest): Promise<Plugi
   return tables;
 }
 
+/** Puts the translations a plugin declares beside its code. `read` gets one by its path in the plugin's folder. */
+async function copyLocales(manifest: PluginManifest, pluginDir: string, read: (path: string) => Promise<string | null>): Promise<void> {
+  const codes = localeCodes(manifest);
+  if (!codes.length) return;
+  await window.electronAPI.createDir(`${pluginDir}/locales`);
+  await Promise.all(codes.map(async (code) => {
+    const path = `locales/${code}.json`;
+    const text = await read(path).catch(() => null);
+    // An empty one in place of a missing one, so that none of an older version stays.
+    await window.electronAPI.writeFile(`${pluginDir}/${path}`, text ?? "{}");
+  }));
+}
+
 const APP_VERSION: string = packageInfo.version;
 
 /** Whether a version such as "4.8" or "v5.0.0" is later than this app's. What is no version is not. */
@@ -544,15 +557,7 @@ export class PluginManager {
     }
 
     // The install above copies top-level files only. Keep declared translations with the plugin.
-    const codes = localeCodes(manifest);
-    if (codes.length) {
-      await window.electronAPI.createDir(`${destDir}/locales`);
-      for (const code of codes) {
-        const path = `locales/${code}.json`;
-        const text = await window.electronAPI.readFile(`${sourcePath}/${path}`).catch(() => null);
-        await window.electronAPI.writeFile(`${destDir}/${path}`, text ?? "{}");
-      }
-    }
+    await copyLocales(manifest, destDir, (path) => window.electronAPI.readFile(`${sourcePath}/${path}`));
 
     // A newer version of a plugin that is running takes its place at once.
     if (this.plugins.get(manifest.id)?.loaded) await this.loadPlugin(manifest.id);
@@ -963,5 +968,12 @@ export async function installCommunityPlugin(
   await window.electronAPI.writeFile(`${pluginDir}/manifest.json`, manifestContent);
   await window.electronAPI.writeFile(`${pluginDir}/main.js`, mainContent);
 
+  let manifest: PluginManifest;
+  try {
+    manifest = JSON.parse(manifestContent);
+  } catch {
+    return true; // Loading the plugin says what is wrong with it.
+  }
+  await copyLocales(manifest, pluginDir, (path) => fetchCommunityPluginFile(`${entry.dir}/${path}`));
   return true;
 }

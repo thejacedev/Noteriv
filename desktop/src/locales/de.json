@@ -14,7 +14,7 @@
   "The current tab": "Dem aktuellen Tab",
   "Language": "Sprache",
   "System": "System",
-  "{percent}% of {count} catalog entries translated. Other text stays in English.": "{percent} % von {count} Einträgen sind übersetzt. Andere Texte bleiben auf Englisch.",
+  "Only part of the app is translated so far. The rest stays in English.": "Bisher ist nur ein Teil der App übersetzt. Der Rest bleibt auf Englisch.",
   "Settings": "Einstellungen",
   "Close settings": "Einstellungen schließen",
   "General": "Allgemein",

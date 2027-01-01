@@ -14,7 +14,7 @@
   "The current tab": "現在のタブ",
   "Language": "言語",
   "System": "システム",
-  "{percent}% of {count} catalog entries translated. Other text stays in English.": "翻訳対象 {count} 件のうち {percent}% が翻訳済みです。その他は英語で表示されます。",
+  "Only part of the app is translated so far. The rest stays in English.": "翻訳されているのは、今のところアプリの一部だけです。残りは英語で表示されます。",
   "Settings": "設定",
   "Close settings": "設定を閉じる",
   "General": "一般",

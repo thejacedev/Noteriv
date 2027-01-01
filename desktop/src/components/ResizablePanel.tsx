@@ -39,6 +39,8 @@ export default function ResizablePanel({
 
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    // An HTML page beside the panel is a document of its own, which would take the pointer.
+    e.currentTarget.setPointerCapture(e.pointerId);
     const startX = e.clientX;
     const startWidth = widthRef.current;
     const handleMove = (event: PointerEvent) => {

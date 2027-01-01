@@ -1177,6 +1177,8 @@ export default function Sidebar({
 
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    // An HTML page beside the sidebar is a document of its own, which would take the pointer.
+    e.currentTarget.setPointerCapture(e.pointerId);
     const startX = e.clientX;
     const startWidth = width;
     const handleMove = (event: PointerEvent) => {

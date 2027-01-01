@@ -14,7 +14,7 @@
   "The current tab": "La pestaña actual",
   "Language": "Idioma",
   "System": "Sistema",
-  "{percent}% of {count} catalog entries translated. Other text stays in English.": "Se ha traducido el {percent}% de las {count} entradas del catálogo. El resto se muestra en inglés.",
+  "Only part of the app is translated so far. The rest stays in English.": "Por ahora solo está traducida una parte de la aplicación. El resto aparece en inglés.",
   "Settings": "Ajustes",
   "Close settings": "Cerrar ajustes",
   "General": "General",

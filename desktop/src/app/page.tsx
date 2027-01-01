@@ -134,6 +134,7 @@ import {
   vaultNumberOf,
   mergeHotkeys,
   hotkeysToPersist,
+  isAppHotkey,
   EDITOR_NATIVE_ACTIONS,
   setActiveHotkeys,
 } from "@/lib/hotkeys";
@@ -209,7 +210,7 @@ import { copySelection, deleteSelection, pasteText, selectWholeNote, writeClipbo
 import { readingSelection, type ReadingSelection } from "@/lib/reading-selection";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "@/lib/daily-note";
 import { DEFAULT_ZOOM, showZoom, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
-import { fontSizeKeyDirection, stepFontSize } from "@/lib/font-size";
+import { fontSizeKeyDirection, showFontSize, stepFontSize } from "@/lib/font-size";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
 const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
@@ -4498,7 +4499,8 @@ function Home() {
     const nextSettings = { ...currentSettings, fontSize };
     settingsRef.current = nextSettings;
     setSettings(nextSettings);
-    applySettings(nextSettings);
+    // Only the size: all settings would put the accent color over the theme's.
+    showFontSize(fontSize);
 
     if (fontSizeSaveRef.current) clearTimeout(fontSizeSaveRef.current);
     fontSizeSaveRef.current = setTimeout(async () => {
@@ -4518,7 +4520,8 @@ function Home() {
       // resets its own view on Ctrl+0, and Settings records a shortcut.
       if (e.defaultPrevented) return;
       const fontDirection = fontSizeKeyDirection(e);
-      if (fontDirection !== null) {
+      // A shortcut someone has set to these keys goes first.
+      if (fontDirection !== null && !isAppHotkey(e)) {
         e.preventDefault();
         adjustFontSize(fontDirection);
         return;
@@ -4551,9 +4554,9 @@ function Home() {
     if (showSettings || showKnowledgeIngest) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The zoom and font size keys are their own; a shortcut set to them
-      // does not also run.
-      if (zoomKeyDirection(e) !== null || fontSizeKeyDirection(e) !== null) return;
+      // The zoom keys are the zoom's alone, as they were before they had a
+      // listener of their own; a shortcut set to them does not also run.
+      if (zoomKeyDirection(e) !== null) return;
 
       // The same handlers the command palette runs, so a shortcut and its
       // command cannot drift apart. Only the palette itself differs: it is
@@ -5094,7 +5097,7 @@ function Home() {
           </ResizablePanel>
         )}
         {showNoteProperties && currentTab && (
-          <ResizablePanel id="note-properties" defaultWidth={260}>
+          <ResizablePanel id="note-properties" defaultWidth={300}>
             <NotePropertiesPanel
               note={
                 currentTab.kind
@@ -5141,7 +5144,7 @@ function Home() {
         {pluginUI.sidebarPanels
           .filter((panel) => openPluginPanels.includes(panel.id))
           .map((panel) => (
-            <ResizablePanel key={panel.id} id={`plugin-${panel.id}`} defaultWidth={220}>
+            <ResizablePanel key={panel.id} id={`plugin-${panel.id}`} defaultWidth={260}>
               <PluginSidebarPanel
                 panel={panel}
                 onClose={() => togglePluginPanel(panel.id)}

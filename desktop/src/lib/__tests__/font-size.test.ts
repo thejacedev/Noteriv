@@ -33,6 +33,22 @@ describe("fontSizeKeyDirection", () => {
     expect(press(")", { ctrlKey: false, metaKey: true, code: "Digit0" })).toBe(0);
   });
 
+  it("finds the comma on a French keyboard", () => {
+    expect(press("?", { code: "KeyM" })).toBe(-1);
+    expect(press(".", { code: "Comma" })).toBe(1);
+    expect(press("0", { code: "Digit0" })).toBe(0);
+  });
+
+  it("leaves letters in these places to their own shortcuts", () => {
+    // Ctrl+Shift+V and Ctrl+Shift+W on a Dvorak keyboard.
+    expect(press("V", { code: "Period" })).toBeNull();
+    expect(press("W", { code: "Comma" })).toBeNull();
+    // A Russian keyboard has no Latin letter there.
+    expect(press("Ю", { code: "Period" })).toBe(1);
+    // Ctrl+Shift+9 on a German keyboard.
+    expect(press(")", { code: "Digit9" })).toBeNull();
+  });
+
   it("leaves the app zoom and other keys alone", () => {
     expect(press(">", { shiftKey: false })).toBeNull();
     expect(press("+", { ctrlKey: false, metaKey: false })).toBeNull();

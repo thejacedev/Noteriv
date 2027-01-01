@@ -254,7 +254,7 @@ export default function SetupWizard({ onComplete, onCancel }: SetupWizardProps) 
                   {setupType === "new" && (
                     <button type="button" title="Choose vault icon" aria-label="Choose vault icon"
                       aria-haspopup="dialog" aria-expanded={!!pickerAt}
-                      style={{ ...S.input, width: 48, flexShrink: 0, padding: 0, fontSize: 21, cursor: "pointer", outline: "revert" }}
+                      style={{ ...S.input, width: 48, flexShrink: 0, padding: 0, display: "grid", placeItems: "center", fontSize: 21, cursor: "pointer", outline: "revert" }}
                       onClick={(e) => {
                         const box = e.currentTarget.getBoundingClientRect();
                         setPickerAt({ x: box.left, y: box.bottom + 4 });
