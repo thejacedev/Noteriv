@@ -101,8 +101,8 @@ If you rebind a shortcut, the command palette and this documentation will reflec
 | `F11` | Toggle fullscreen |
 | `Ctrl+=` / `Ctrl+-` | Zoom the whole app in or out (since 4.0.0; up to 3.4.0 they changed the editor's font size) |
 | `Ctrl+0` | Zoom back to 100% |
-| `Ctrl+Shift+.` / `Ctrl+Shift+,` | Make the editor font larger or smaller |
-| `Ctrl+Shift+0` | Reset the editor font to 15px |
+| `Ctrl+Shift+.` / `Ctrl+Shift+,` | Make the editor font larger or smaller (since 4.14.0) |
+| `Ctrl+Shift+0` | Reset the editor font to 15px (since 4.14.0) |
 | `Ctrl+,` | Open Settings |
 
 ### View mode details

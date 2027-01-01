@@ -138,7 +138,7 @@ On Linux the desktop decides whether there is a tray. KDE Plasma, Cinnamon, XFCE
 
 ## Sidebar
 
-The sidebar occupies the left side of the window. Drag its right edge to change its width (double-click the edge to go back to 250px). Toggle it with `Ctrl+B`. When collapsed, the full width is given to the editor area. The panels on the right of the note have a draggable left edge too.
+The sidebar occupies the left side of the window. Drag its right edge to change its width (double-click the edge to go back to 250px). Toggle it with `Ctrl+B`. When collapsed, the full width is given to the editor area. The panels on the right of the note have a left edge to drag too (since 4.14.0): double-click it for the panel's first width, or press Tab to reach it and use the arrow keys. Each panel keeps its own width.
 
 ### File tree
 
@@ -286,12 +286,13 @@ Since 4.4.0, `F11` asks the window manager for full screen, as **View > Toggle F
 
 You can adjust many aspects of the interface from Settings (`Ctrl+,`):
 
+- **Language** (General) -- English (the default), German, Spanish, French, Japanese, Brazilian Portuguese, Simplified Chinese, or the system's. Only part of the app is translated so far; the rest stays in English. Plugins can have their own translations. Since 4.14.0. To help, see [Translate the desktop interface](../contributing.md#translate-the-desktop-interface).
 - **Interface zoom** (Appearance) -- The size of the whole app: sidebar, tabs, notes and dialogs, from 50% to 300%. A pop-out window takes the zoom the app has when it opens. `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out and `Ctrl+0` goes back to 100% (`Cmd` on macOS); the status bar shows the new level. The level is saved and comes back at the next start. Use it when the app is too small on a large or high-resolution screen. Since 4.0.0.
 - **Hide the tab bar with one tab** (Appearance) -- Leave the tab bar out until a second tab opens. Off by default. See [Tab bar](#tab-bar).
 - **Show inline title** (Appearance) -- The note's name above its text. On by default, since 4.6.0. See [Inline title](#inline-title).
 - **Hide properties in notes** (Appearance) -- Whether the properties above a note's text are shown: hidden while the Note properties panel shows them (the default), always hidden, or never hidden. Since 4.7.0. See [Hiding the Properties in Notes](../features/properties.md#hiding-the-properties-in-notes).
 - **Open notes in** (General) -- A new tab, or the current tab. A new tab by default. See [Opening notes in the current tab](#opening-notes-in-the-current-tab).
-- **Font size** (Editor) -- The editor's font size from 11px to 24px. `Ctrl+Shift+.` makes it larger, `Ctrl+Shift+,` smaller and `Ctrl+Shift+0` goes back to 15px (`Cmd` on macOS), or set it here. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead.
+- **Font size** (Editor) -- The editor's font size from 11px to 24px. `Ctrl+Shift+.` makes it larger, `Ctrl+Shift+,` smaller and `Ctrl+Shift+0` goes back to 15px (`Cmd` on macOS, since 4.14.0), or set it here. Up to 3.4.0 `Ctrl++` and `Ctrl+-` changed this font size; since 4.0.0 they zoom the whole app instead.
 - **Line height** -- From 1.2 to 2.0.
 - **Interface font** -- The font of everything around the notes: Inter (the default), the system font, or a serif. Since 4.14.0.
 - **Text font** -- The font for note text in Live and Preview: Inter (the default), the system font, a serif, or the code font if you prefer monospace throughout.

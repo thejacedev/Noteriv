@@ -76,7 +76,7 @@ The API object passed to `onLoad` has six namespaces: `vault`, `ui`, `events`, `
 
 ### api.i18n (desktop)
 
-The plugin follows **Settings → General → Language**. The read-only
+Since 4.14.0. The plugin follows **Settings → General → Language**. The read-only
 `api.i18n.language` is the resolved code, even when **System** is selected.
 List your supported codes in the manifest's `locales` array and put a UTF-8 JSON
 file in `locales/<code>.json` beside `main.js`. For example, `locales/fr.json`
@@ -91,8 +91,8 @@ could contain the following entries.
 
 Use `api.i18n.t("Hello, {name}!", { name: "Ada" })` to get the translated text.
 A missing entry falls back to the desktop translation, then the original English.
-Your strings are private to your plugin. The installer copies declared files for
-supported languages. Reload the plugin after editing its files.
+Your strings are private to your plugin. Installing the plugin, from a folder or
+from the Community list, brings the declared files for supported languages along. Reload the plugin after editing its files.
 
 Register commands and settings tabs again with the same IDs on `language-change`
 to update their labels. The example in `desktop/examples/plugins/local-greeting`
