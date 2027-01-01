@@ -20,7 +20,9 @@ import zhCN from "@/locales/zh-CN.json";
 
 export type LanguageCode = "en" | "de" | "es" | "fr" | "ja" | "pt-BR" | "zh-CN";
 
-type Table = Record<string, string>;
+export type LanguageSetting = LanguageCode | "system";
+export type Table = Record<string, string>;
+type Values = Record<string, string | number>;
 
 const TABLES: Record<Exclude<LanguageCode, "en">, Table> = {
   de,
@@ -42,8 +44,15 @@ export const LANGUAGES: { code: LanguageCode; name: string }[] = [
   { code: "zh-CN", name: "简体中文" },
 ];
 
+/** Only strings in the catalogs, not a claim about the entire application. */
+export const interfaceKeys = [...new Set(Object.values(TABLES).flatMap((table) => Object.keys(table)))];
+
+export function languageOf(saved: unknown): LanguageSetting {
+  if (saved === "system") return saved;
+  return LANGUAGES.find(({ code }) => code === saved)?.code ?? "en";
+}
+
 let current: LanguageCode = "en";
-let table: Table = {};
 const listeners = new Set<() => void>();
 
 /**
@@ -67,12 +76,11 @@ export function resolveLanguage(setting: string | undefined, system?: readonly s
   return "en";
 }
 
-/** Switch the interface to a language. Everything that reads `useLanguage` draws again. */
+/** Switch the interface to a language. Components using `useTranslation` update automatically. */
 export function setLanguage(setting: string | undefined): void {
   const next = resolveLanguage(setting);
   if (next === current) return;
   current = next;
-  table = next === "en" ? {} : TABLES[next];
   if (typeof document !== "undefined") document.documentElement.lang = next;
   listeners.forEach((listener) => listener());
 }
@@ -91,11 +99,23 @@ export function subscribeLanguage(listener: () => void): () => void {
  * The text in the interface's language. `values` fill the {braces}; a
  * brace with no value is left as written.
  */
-export function t(text: string, values?: Record<string, string | number>): string {
-  const translated = table[text] ?? text;
+export function t(text: string, values?: Values): string {
+  return translate(current, text, values);
+}
+
+function entry(table: Table | undefined, key: string): string | undefined {
+  if (!table || !Object.hasOwn(table, key)) return;
+  const value = table[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+/** A plugin can supply its own wording without changing the window or other plugins. */
+export function translate(code: LanguageCode, text: string, values?: Values, local?: Table): string {
+  const core = code === "en" ? undefined : TABLES[code];
+  const translated = entry(local, text) ?? entry(core, text) ?? text;
   if (!values) return translated;
   return translated.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in values ? String(values[name]) : whole
+    Object.hasOwn(values, name) ? String(values[name]) : whole
   );
 }
 
@@ -103,5 +123,5 @@ export function t(text: string, values?: Record<string, string | number>): strin
 export function coverage(code: LanguageCode, strings: string[]): number {
   if (code === "en" || strings.length === 0) return 1;
   const translations = TABLES[code];
-  return strings.filter((s) => typeof translations[s] === "string" && translations[s] !== "").length / strings.length;
+  return strings.filter((s) => entry(translations, s) !== undefined).length / strings.length;
 }

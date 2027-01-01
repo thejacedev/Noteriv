@@ -51,6 +51,30 @@ Build useful CSS snippets and share them via the [NoterivSnippets](https://githu
 
 Documentation improvements are valuable contributions. Fix typos, add missing details, improve examples, or write new guides. The documentation source files are in the `docs/` directory of this repository, which is the canonical source for the [documentation site](https://thejacedev.github.io/Noteriv/). Every page has an "Edit this page on GitHub" link at the bottom. Do not add documentation content to the website project. See [Documentation Site](#documentation-site) below to preview your changes locally.
 
+### Translate the desktop interface
+
+Choose **Settings → General → Language** to try a language or follow the
+system. English is the default. The number shown there measures translated
+keys in the desktop catalogs, not the proportion of the entire app translated.
+The first set covers navigation in Settings, selected controls and commands,
+the command palette and default confirmation buttons.
+
+- Add translations in `desktop/src/locales/<code>.json`. Use the exact English
+  text as the key and preserve named placeholders like `{count}`. Missing
+  strings display in English. Do not translate file paths, IDs or user text.
+- In a component, get `const t = useTranslation()` from `@/lib/use-translation`.
+  Use `t("Cancel")` or pass values as the second argument. Keep the original
+  keys in search too, so that instructions in English still work.
+- For a new language, add its code to `LanguageCode`, import its JSON into
+  `TABLES` and add its native name to `LANGUAGES` in `desktop/src/lib/i18n.ts`.
+  The catalog keys are the union of the supported tables. Keep French and
+  German complete. Other languages can start with a partial translation.
+- From `desktop`, run `npm test -- src/lib/__tests__/i18n.test.ts src/lib/__tests__/plugin-api.test.ts`
+  and `npm run typecheck`. Check **System**, fallback strings, and a restart.
+
+See [Creating plugins](./plugins/creating-plugins.md#api-i18n-desktop) for
+plugin-specific translations and the language change event.
+
 ## Development Setup
 
 ### Prerequisites

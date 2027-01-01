@@ -1,0 +1,12 @@
+{
+  "id": "local-greeting",
+  "name": "Local Greeting",
+  "version": "1.0.0",
+  "description": "A command and a settings tab that follow the desktop language.",
+  "author": "Noteriv contributors",
+  "main": "main.js",
+  "locales": [
+    "fr",
+    "de"
+  ]
+}

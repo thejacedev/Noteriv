@@ -46,6 +46,7 @@ The `manifest.json` file describes your plugin to Noteriv:
 | `author` | string | Yes | Your name or handle. |
 | `minAppVersion` | string | No | Minimum Noteriv version required. If set, the plugin is not started on an older version, and the Plugin Manager says why (since 4.8.0; ignored before). |
 | `main` | string | Yes | Path to the entry JavaScript file, relative to the plugin folder. |
+| `locales` | string[] | No | Desktop language codes for this plugin's translation files, e.g. `["fr", "de"]`. |
 
 ## Entry File
 
@@ -72,6 +73,31 @@ A plugin belongs to one vault. When the user opens another vault, `onUnload` is 
 ## Plugin API Reference
 
 The API object passed to `onLoad` has six namespaces: `vault`, `ui`, `events`, `editor`, `markdown`, and `app`.
+
+### api.i18n (desktop)
+
+The plugin follows **Settings → General → Language**. The read-only
+`api.i18n.language` is the resolved code, even when **System** is selected.
+List your supported codes in the manifest's `locales` array and put a UTF-8 JSON
+file in `locales/<code>.json` beside `main.js`. For example, `locales/fr.json`
+could contain the following entries.
+
+```json
+{
+  "Say hello": "Dire bonjour",
+  "Hello, {name}!": "Bonjour, {name} !"
+}
+```
+
+Use `api.i18n.t("Hello, {name}!", { name: "Ada" })` to get the translated text.
+A missing entry falls back to the desktop translation, then the original English.
+Your strings are private to your plugin. The installer copies declared files for
+supported languages. Reload the plugin after editing its files.
+
+Register commands and settings tabs again with the same IDs on `language-change`
+to update their labels. The example in `desktop/examples/plugins/local-greeting`
+shows both. Enable it, switch to French, and search for **Dire bonjour** in the
+command palette. Switching back to English restores **Say hello**.
 
 ### api.vault
 
@@ -187,6 +213,7 @@ Subscribe to application events.
 | `file-save` | The file's path |
 | `editor-change` | Nothing; ask `api.editor.getContent()`. It comes with every key pressed, so wait a moment before doing anything slow |
 | `plugin-loaded`, `plugin-unloaded` | The plugin's ID |
+| `language-change` | The new resolved desktop language code |
 
 A plugin that has just started is not sent `file-open` for a note that is open already: read `api.app.currentFile` in `onLoad` for that one.
 

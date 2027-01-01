@@ -1,3 +1,4 @@
+import { languageOf, setLanguage, type LanguageSetting } from "./i18n";
 import { setTabSize } from "./tab-size";
 import { DEFAULT_FONTS, fontSettingsOf, fontStacks, fontsNamed, type FontSettings } from "./font-stacks";
 import { fontListsChanged, wantFonts } from "./vault-fonts";
@@ -159,6 +160,7 @@ export interface AppSettings extends FontSettings {
   secondCalendar: string;
   /** The day the calendar panel's weeks start on (issue 161). */
   weekStart: WeekStart;
+  language: LanguageSetting;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -236,6 +238,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   folderNoteTemplate: "",
   secondCalendar: "",
   weekStart: "sunday",
+  language: "en",
 };
 
 export const ACCENT_COLORS = [
@@ -266,6 +269,7 @@ export const SYNC_OPTIONS = [
 ];
 
 export function applySettings(s: AppSettings) {
+  setLanguage(s.language);
   const root = document.documentElement.style;
   root.setProperty("--accent", s.accentColor);
   root.setProperty("--editor-font-size", `${s.fontSize}px`);
@@ -297,6 +301,7 @@ export function mergeSettings(saved: Partial<AppSettings>): AppSettings {
     textDirection: textDirectionOf(saved.textDirection),
     modifiedProperty: modifiedPropertyOf(saved),
     weekStart: weekStartOf(saved.weekStart),
+    language: languageOf(saved.language),
     formattingToolbar: toolbarPlaceOf(saved.formattingToolbar),
     // A value this version does not know is as good as none.
     hideProperties: saved.hideProperties === "always" || saved.hideProperties === "never" ? saved.hideProperties : "auto",

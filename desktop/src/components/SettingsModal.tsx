@@ -1,6 +1,9 @@
 "use client";
 
+import { useTranslation } from "@/lib/use-translation";
+
 import { useState, useEffect, useRef, useCallback } from "react";
+import { coverage, currentLanguage, interfaceKeys, languageOf, LANGUAGES } from "@/lib/i18n";
 import { confirmDialog } from "@/components/ConfirmDialog";
 import {
   HotkeyBinding,
@@ -131,6 +134,7 @@ export default function SettingsModal({
   initialSection = "general",
   onClose,
 }: SettingsModalProps) {
+  const t = useTranslation();
   const [active, setActive] = useState<Section>(initialSection);
   const [activePluginTab, setActivePluginTab] = useState<string | null>(null);
   // Falls back to the built-in section if the plugin's tab goes away
@@ -209,7 +213,7 @@ export default function SettingsModal({
   const normalizedShortcutQuery = shortcutQuery.trim().toLowerCase();
   const filteredHotkeys = normalizedShortcutQuery
     ? hotkeys.filter((h) =>
-        [h.label, h.action, h.category, h.keys, formatHotkey(h.keys, platform)]
+        [h.label, t(h.label), h.action, h.category, t(h.category), h.keys, formatHotkey(h.keys, platform)]
           .some((value) => value.toLowerCase().includes(normalizedShortcutQuery))
       )
     : hotkeys;
@@ -217,48 +221,65 @@ export default function SettingsModal({
   // Render sections
   const renderGeneral = () => (
     <div className="st-section">
-      <Row label="Auto-save" desc="Automatically save files at a regular interval.">
+      <Row
+        label={t("Language")}
+        desc={t("{percent}% of {count} catalog entries translated. Other text stays in English.", {
+          count: interfaceKeys.length,
+          percent: Math.round(coverage(currentLanguage(), interfaceKeys) * 100),
+        })}
+      >
+        <select
+          className="st-select"
+          aria-label={t("Language")}
+          value={settings.language}
+          onChange={(e) => update({ language: languageOf(e.target.value) })}
+        >
+          <option value="system">{t("System")}</option>
+          {LANGUAGES.map(({ code, name }) => <option key={code} value={code} lang={code}>{name}</option>)}
+        </select>
+      </Row>
+      <Row label={t("Auto-save")} desc={t("Automatically save files at a regular interval.")}>
         <select
           className="st-select"
           value={settings.autoSaveInterval}
           onChange={(e) => update({ autoSaveInterval: Number(e.target.value) })}
         >
           {AUTO_SAVE_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
+            <option key={o.value} value={o.value}>{t(o.label)}</option>
           ))}
         </select>
       </Row>
-      <Row label="Spell check" desc="Underline misspelled words in the editor.">
+      <Row label={t("Spell check")} desc={t("Underline misspelled words in the editor.")}>
         <Toggle checked={settings.spellCheck} onChange={(v) => update({ spellCheck: v })} />
       </Row>
-      <Row label="Update links on rename" desc="When a note, attachment or folder is renamed or moved, rewrite the links that point to it in every note.">
+      <Row label={t("Update links on rename")} desc={t("When a note, attachment or folder is renamed or moved, rewrite the links that point to it in every note.")}>
         <Toggle checked={settings.updateLinksOnRename} onChange={(v) => update({ updateLinksOnRename: v })} />
       </Row>
-      <Row label="New link format" desc="How the path is written in a link the app adds for you. Links you already have are not changed.">
+      <Row label={t("New link format")} desc={t("How the path is written in a link the app adds for you. Links you already have are not changed.")}>
         <select
           className="st-select"
           value={settings.linkFormat}
           onChange={(e) => update({ linkFormat: e.target.value as AppSettings["linkFormat"] })}
         >
-          <option value="shortest">Shortest path when possible</option>
-          <option value="relative">Relative path to file</option>
-          <option value="absolute">Absolute path in vault</option>
+          <option value="shortest">{t("Shortest path when possible")}</option>
+          <option value="relative">{t("Relative path to file")}</option>
+          <option value="absolute">{t("Absolute path in vault")}</option>
         </select>
       </Row>
-      <Row label="Use [[Wikilinks]]" desc="Turn off to write new links as [text](path.md), which other markdown apps read too.">
+      <Row label={t("Use [[Wikilinks]]")} desc={t("Turn off to write new links as [text](path.md), which other markdown apps read too.")}>
         <Toggle checked={settings.useWikilinks} onChange={(v) => update({ useWikilinks: v })} />
       </Row>
       <Row
-        label="Open notes in"
-        desc="Where a note opens when you click it, follow a link or make a new one. A pinned tab is never replaced. A middle click always opens a new tab."
+        label={t("Open notes in")}
+        desc={t("Where a note opens when you click it, follow a link or make a new one. A pinned tab is never replaced. A middle click always opens a new tab.")}
       >
         <select
           className="st-select"
           value={settings.openNotesIn}
           onChange={(e) => update({ openNotesIn: e.target.value as AppSettings["openNotesIn"] })}
         >
-          <option value="newTab">A new tab</option>
-          <option value="currentTab">The current tab</option>
+          <option value="newTab">{t("A new tab")}</option>
+          <option value="currentTab">{t("The current tab")}</option>
         </select>
       </Row>
       <Row label="New notes go" desc="Where a new note is created.">
@@ -801,29 +822,29 @@ export default function SettingsModal({
           type="search"
           value={shortcutQuery}
           onChange={(e) => setShortcutQuery(e.target.value)}
-          placeholder="Search commands or keys"
-          aria-label="Search shortcuts"
+          placeholder={t("Search commands or keys")}
+          aria-label={t("Search shortcuts")}
         />
         {shortcutQuery && (
           <button
             type="button"
             className="st-shortcut-search-clear"
             onClick={() => setShortcutQuery("")}
-            aria-label="Clear shortcut search"
+            aria-label={t("Clear shortcut search")}
           >
-            Clear
+            {t("Clear")}
           </button>
         )}
       </div>
       {normalizedShortcutQuery && (
         <div className="st-shortcut-results">
-          {filteredHotkeys.length} {filteredHotkeys.length === 1 ? "shortcut" : "shortcuts"}
+          {t(filteredHotkeys.length === 1 ? "{count} shortcut" : "{count} shortcuts", { count: filteredHotkeys.length })}
         </div>
       )}
       {categories.map((cat) => (
         filteredHotkeys.some((h) => h.category === cat) && (
           <div key={cat} className="st-shortcut-group">
-            <div className="st-shortcut-cat">{cat}</div>
+            <div className="st-shortcut-cat">{t(cat)}</div>
             {filteredHotkeys
               .filter((h) => h.category === cat)
             .map((h) => {
@@ -833,7 +854,7 @@ export default function SettingsModal({
 
               return (
                 <div key={h.action} className="st-shortcut-row">
-                  <span className="st-shortcut-label">{h.label}</span>
+                  <span className="st-shortcut-label">{t(h.label)}</span>
                   <div className="st-shortcut-keys">
                     <button
                       onClick={() => setRecording(isRec ? null : h.action)}
@@ -1532,7 +1553,7 @@ export default function SettingsModal({
       <div className="settings-modal">
         {/* Sidebar navigation */}
         <div className="st-nav">
-          <div className="st-nav-title">Settings</div>
+          <div className="st-nav-title">{t("Settings")}</div>
           {SECTIONS.map((s) => (
             <button
               key={s.id}
@@ -1540,12 +1561,12 @@ export default function SettingsModal({
               onClick={() => { setActive(s.id); setActivePluginTab(null); }}
             >
               <SectionIcon section={s.id} />
-              <span>{s.label}</span>
+              <span>{t(s.label)}</span>
             </button>
           ))}
           {pluginTabs.length > 0 && (
             <>
-              <div className="st-nav-title st-nav-subtitle">Plugins</div>
+              <div className="st-nav-title st-nav-subtitle">{t("Plugins")}</div>
               {pluginTabs.map((tab) => (
                 <button
                   key={tab.id}
@@ -1567,9 +1588,9 @@ export default function SettingsModal({
         <div className="st-main">
           <div className="st-header">
             <h2 className="st-title">
-              {pluginTab ? pluginTab.name : SECTIONS.find((s) => s.id === active)?.label}
+              {pluginTab ? pluginTab.name : t(SECTIONS.find((s) => s.id === active)?.label ?? "")}
             </h2>
-            <button onClick={onClose} className="settings-close-btn">
+            <button onClick={onClose} className="settings-close-btn" aria-label={t("Close settings")}>
               <svg width="14" height="14" viewBox="0 0 14 14">
                 <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
               </svg>

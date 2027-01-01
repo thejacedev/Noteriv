@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/lib/use-translation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface ConfirmOptions {
@@ -59,6 +61,7 @@ export function choiceDialog(options: ChoiceOptions): Promise<DialogChoice> {
 }
 
 export default function ConfirmDialogHost() {
+  const t = useTranslation();
   const [queue, setQueue] = useState<PendingConfirm[]>([]);
   const current = queue[0] ?? null;
   const currentRef = useRef<PendingConfirm | null>(null);
@@ -138,7 +141,7 @@ export default function ConfirmDialogHost() {
         )}
         <div className="confirm-actions">
           <button ref={cancelRef} className="confirm-btn" onClick={() => settle("cancel")}>
-            {current.cancelLabel ?? "Cancel"}
+            {current.cancelLabel ?? t("Cancel")}
           </button>
           <button
             ref={confirmRef}
@@ -149,7 +152,7 @@ export default function ConfirmDialogHost() {
             }`}
             onClick={() => settle("confirm")}
           >
-            {current.confirmLabel ?? "Confirm"}
+            {current.confirmLabel ?? t("Confirm")}
           </button>
           {current.extraLabel && (
             <button ref={extraRef} className="confirm-btn confirm-btn-primary" onClick={() => settle("extra")}>
