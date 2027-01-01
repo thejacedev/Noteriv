@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/lib/use-translation";
+
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { HotkeyBinding, HotkeyAction, formatHotkey } from "@/lib/hotkeys";
 import type { PluginCommand } from "@/lib/plugin-api";
@@ -38,6 +40,7 @@ function loadPinned(): string[] {
 }
 
 export default function CommandPalette({ hotkeys, platform, recentActions = [], pluginCommands = [], onExecute, onRecent, onRunPluginCommand, onClose }: CommandPaletteProps) {
+  const t = useTranslation();
   const [query, setQuery] = useState("");
   // Commands the user keeps at the top of the list, by id.
   const [pinned, setPinned] = useState<string[]>(loadPinned);
@@ -67,10 +70,12 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
     return items.filter(
       (item) =>
         item.label.toLowerCase().includes(lower) ||
+        (!item.plugin && t(item.label).toLowerCase().includes(lower)) ||
         item.category.toLowerCase().includes(lower) ||
+        t(item.category).toLowerCase().includes(lower) ||
         item.id.toLowerCase().includes(lower)
     );
-  }, [query, items]);
+  }, [query, items, t]);
 
   // Pinned commands, in the order they were pinned (only shown when query is empty)
   const pinnedItems = useMemo(() => {
@@ -165,6 +170,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
     const idx = flatIdx++;
     const isActive = idx === selectedIdx;
     const isPinned = pinned.includes(item.id);
+    const command = item.plugin ? item.label : t(item.label);
     return (
       <div
         key={`${keyPrefix}-${item.id}`}
@@ -175,7 +181,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
         onClick={() => executeCommand(item)}
         onMouseEnter={() => setSelectedIdx(idx)}
       >
-        <span className="palette-item-name">{item.label}</span>
+        <span className="palette-item-name">{command}</span>
         {item.keys && <span className="cmd-keys">{formatHotkey(item.keys, platform)}</span>}
         <button
           type="button"
@@ -184,8 +190,8 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
             e.stopPropagation();
             togglePin(item.id);
           }}
-          title={isPinned ? "Unpin" : "Pin to the top"}
-          aria-label={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to the top`}
+          title={t(isPinned ? "Unpin" : "Pin to the top")}
+          aria-label={t(isPinned ? "Unpin {command}" : "Pin {command} to the top", { command })}
           aria-pressed={isPinned}
         >
           <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
@@ -215,7 +221,7 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command..."
+            placeholder={t("Type a command...")}
             className="palette-input"
           />
         </div>
@@ -223,25 +229,25 @@ export default function CommandPalette({ hotkeys, platform, recentActions = [], 
         <div className="palette-list" ref={listRef}>
           {pinnedItems.length > 0 && (
             <div>
-              <div className="cmd-category cmd-category-recent">Pinned</div>
+              <div className="cmd-category cmd-category-recent">{t("Pinned")}</div>
               {pinnedItems.map((item) => renderRow(item, "pinned"))}
             </div>
           )}
           {/* Recent commands section (only when query is empty) */}
           {recentItems.length > 0 && (
             <div>
-              <div className="cmd-category cmd-category-recent">Recent</div>
+              <div className="cmd-category cmd-category-recent">{t("Recent")}</div>
               {recentItems.map((item) => renderRow(item, "recent"))}
             </div>
           )}
           {grouped.map((group) => (
             <div key={group.category}>
-              <div className="cmd-category">{group.category}</div>
+              <div className="cmd-category">{t(group.category)}</div>
               {group.items.map((item) => renderRow(item, "all"))}
             </div>
           ))}
           {flatItems.length === 0 && (
-            <div className="palette-empty">No commands found</div>
+            <div className="palette-empty">{t("No commands found")}</div>
           )}
         </div>
       </div>

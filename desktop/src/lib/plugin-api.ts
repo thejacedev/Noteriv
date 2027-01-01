@@ -3,6 +3,7 @@
 // Each plugin has a manifest.json and a main.js entry file.
 // Plugin config (enabled/disabled) stored in {vaultPath}/.noteriv/plugin-config.json
 
+import { currentLanguage, LANGUAGES, subscribeLanguage, translate, type LanguageCode, type Table } from "./i18n";
 import packageInfo from "../../package.json";
 import {
   registerCodeBlockProcessor,
@@ -23,6 +24,8 @@ export interface PluginManifest {
   description: string;  // what the plugin does
   author: string;
   minAppVersion?: string;
+  /** Desktop translations in locales/<code>.json. English keys are the fallback. */
+  locales?: LanguageCode[];
   main: string;         // entry JS file relative to plugin dir
   // Fenced code-block languages this plugin renders (e.g. ["chessboard"]).
   // Not read by desktop (which registers languages dynamically at runtime via
@@ -42,6 +45,10 @@ export interface PluginInstance {
 }
 
 export interface PluginAPI {
+  i18n: {
+    readonly language: LanguageCode;
+    t: (text: string, values?: Record<string, string | number>) => string;
+  };
   vault: {
     read: (path: string) => Promise<string | null>;
     write: (path: string, content: string) => Promise<boolean>;
@@ -124,6 +131,7 @@ export type PluginEvent =
   | "editor-change"
   | "vault-change"
   | "layout-change"
+  | "language-change"
   | "plugin-loaded"
   | "plugin-unloaded";
 
@@ -153,6 +161,30 @@ interface PluginReach {
   app: boolean;
   /** The vault's files. Kept a little longer, until `onUnload` is through, so that it can save. */
   files: boolean;
+}
+
+type PluginTables = Partial<Record<LanguageCode, Table>>;
+
+/** Derive paths only from desktop's known languages, and read each at most once. */
+function localeCodes(manifest: PluginManifest): LanguageCode[] {
+  const wanted = manifest.locales;
+  if (!Array.isArray(wanted)) return [];
+  return LANGUAGES.map((l) => l.code).filter((code) => code !== "en" && wanted.includes(code));
+}
+
+async function readLocales(dir: string, manifest: PluginManifest): Promise<PluginTables> {
+  const tables: PluginTables = {};
+  await Promise.all(localeCodes(manifest).map(async (code) => {
+    try {
+      const text = await window.electronAPI.readFile(`${dir}/locales/${code}.json`);
+      if (!text) return;
+      const value: unknown = JSON.parse(text);
+      if (value && typeof value === "object" && !Array.isArray(value)) tables[code] = value as Table;
+    } catch {
+      // An absent or malformed translation must not stop the plugin.
+    }
+  }));
+  return tables;
 }
 
 const APP_VERSION: string = packageInfo.version;
@@ -190,6 +222,7 @@ export class PluginManager {
   private noticeHandler: ((msg: string, dur?: number) => void) | null = null;
   private uiChangeHandler: (() => void) | null = null;
   private closed = false;
+  private stopLanguage?: () => void;
   /** Of each plugin whose code has run and that was not stopped since. */
   private reaches: Map<string, PluginReach> = new Map();
   /** How often each plugin was asked to load or to stop: a load that is still reading files sees that it is out of date. */
@@ -333,12 +366,14 @@ export class PluginManager {
       }
 
       if (outdated()) return;
+      const tables = manifest.locales ? await readLocales(pluginDir, manifest) : {};
+      if (outdated()) return;
       if (this.reaches.has(id)) await this.stopPlugin(id);
       if (outdated()) return;
 
       // Create the API for this plugin
       const reach: PluginReach = { app: true, files: true };
-      const api = this.createAPI(id, reach);
+      const api = this.createAPI(id, reach, tables);
 
       // Execute in sandboxed context using Function constructor.
       // The plugin code should assign onLoad and onUnload to module.exports or exports.
@@ -508,6 +543,17 @@ export class PluginManager {
       }
     }
 
+    // The install above copies top-level files only. Keep declared translations with the plugin.
+    const codes = localeCodes(manifest);
+    if (codes.length) {
+      await window.electronAPI.createDir(`${destDir}/locales`);
+      for (const code of codes) {
+        const path = `locales/${code}.json`;
+        const text = await window.electronAPI.readFile(`${sourcePath}/${path}`).catch(() => null);
+        await window.electronAPI.writeFile(`${destDir}/${path}`, text ?? "{}");
+      }
+    }
+
     // A newer version of a plugin that is running takes its place at once.
     if (this.plugins.get(manifest.id)?.loaded) await this.loadPlugin(manifest.id);
     return manifest;
@@ -536,7 +582,7 @@ export class PluginManager {
 
   // ── Create Plugin API ──
 
-  private createAPI(pluginId: string, reach: PluginReach): PluginAPI {
+  private createAPI(pluginId: string, reach: PluginReach, tables: PluginTables): PluginAPI {
     const manager = this;
     const prefix = `${pluginId}:`;
     const files = () => (reach.files ? window.electronAPI : undefined);
@@ -546,6 +592,13 @@ export class PluginManager {
     };
 
     return {
+      i18n: {
+        get language() { return currentLanguage(); },
+        t: (text, values) => {
+          const code = currentLanguage();
+          return translate(code, text, values, tables[code]);
+        },
+      },
       vault: {
         read: async (path: string): Promise<string | null> => {
           const api = files();
@@ -635,6 +688,9 @@ export class PluginManager {
 
       events: {
         on: whileRunning((event: PluginEvent, handler: (...args: any[]) => void) => {
+          if (event === "language-change" && !manager.stopLanguage) {
+            manager.stopLanguage = subscribeLanguage(() => manager.emit("language-change", currentLanguage()));
+          }
           const key = `${prefix}${event}`;
           if (!manager.eventHandlers.has(event)) {
             manager.eventHandlers.set(event, new Set());
@@ -786,6 +842,7 @@ export class PluginManager {
   /** Stops every plugin, for good: a closed manager loads nothing any more. */
   async close(): Promise<void> {
     this.closed = true;
+    this.stopLanguage?.();
     this.uiChangeHandler = null;
     this.noticeHandler = null;
     await Promise.all(Array.from(this.plugins.keys(), (id) => this.unloadPlugin(id)));

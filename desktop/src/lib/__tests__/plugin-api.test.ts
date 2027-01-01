@@ -1,3 +1,4 @@
+import { setLanguage } from "../i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCodeBlockProcessor } from "../markdown-code-block-registry";
 import packageInfo from "../../../package.json";
@@ -363,5 +364,87 @@ describe("api.editor", () => {
     editor.insertAtCursor = (text) => { typed.push(text); };
     await host.openVault("/A");
     expect(typed).toEqual(["a", "b"]);
+  });
+});
+
+describe("plugin translations", () => {
+  afterEach(() => setLanguage("en"));
+
+  const manager = () => new PluginManager("/v", () => null);
+  const entry = `
+    const log = globalThis.__log;
+    exports.onLoad = (api) => {
+      const refresh = () => {
+        const name = api.i18n.t("Greet {who}", { who: "Ada" });
+        api.ui.addCommand({ id: "greet", name, callback() {} });
+        log.push(api.i18n.language + "/" + name + "/" + api.i18n.t("Settings"));
+      };
+      refresh();
+      api.events.on("language-change", refresh);
+    };
+  `;
+
+  it("copies requested locale files, isolates plugins and updates running commands", async () => {
+    const m = manager();
+    for (const id of ["first", "second"]) {
+      files.set("/src/" + id + "/manifest.json", JSON.stringify({
+        id, name: id, main: "main.js", locales: ["fr", "fr", "de", "zz"],
+      }));
+      files.set("/src/" + id + "/main.js", entry);
+      files.set("/src/" + id + "/locales/fr.json", JSON.stringify({
+        "Greet {who}": id === "first" ? "Bonjour {who}" : "Salut {who}",
+      }));
+      files.set("/src/" + id + "/locales/de.json", "{invalid");
+      files.set("/src/" + id + "/locales/zz.json", "{}");
+      await m.installPlugin("/src/" + id);
+      expect(files.has("/v/.noteriv/plugins/" + id + "/locales/zz.json")).toBe(false);
+      await m.loadPlugin(id);
+    }
+    expect(log).toEqual(["en/Greet Ada/Settings", "en/Greet Ada/Settings"]);
+    setLanguage("fr");
+    expect(log.slice(-2)).toEqual(["fr/Bonjour Ada/Paramètres", "fr/Salut Ada/Paramètres"]);
+    expect(m.getCommands().map((c) => c.name)).toEqual(["Bonjour Ada", "Salut Ada"]);
+    await m.unloadPlugin("first");
+    setLanguage("de");
+    expect(log.slice(4)).toEqual(["de/Greet Ada/Einstellungen"]);
+    await m.close();
+    setLanguage("fr");
+    expect(log).toHaveLength(5);
+  });
+
+  it("loads old plugins without a catalog and falls back on missing or malformed files", async () => {
+    const m = manager();
+    const root = "/v/.noteriv/plugins/legacy";
+    plugin("/v", "legacy", "");
+    files.set(root + "/main.js", entry);
+    setLanguage("fr");
+    await m.loadPlugin("legacy");
+    expect(log).toEqual(["fr/Greet Ada/Paramètres"]);
+    files.set(root + "/manifest.json", JSON.stringify({ id: "legacy", name: "Old", main: "main.js", locales: ["fr"] }));
+    for (const bad of [undefined, "null", "[1]", "false", "oops", '{"Greet {who}": 99}']) {
+      if (bad === undefined) files.delete(root + "/locales/fr.json");
+      else files.set(root + "/locales/fr.json", bad);
+      await m.loadPlugin("legacy");
+      expect(log.at(-1)).toBe("fr/Greet Ada/Paramètres");
+    }
+    expect(log).toHaveLength(7);
+    await m.close();
+  });
+
+  it("does not activate a plugin stopped while its catalog was being read", async () => {
+    const m = manager();
+    const root = "/v/.noteriv/plugins/slow";
+    files.set(root + "/manifest.json", JSON.stringify({ id: "slow", name: "Slow", main: "main.js", locales: ["fr"] }));
+    files.set(root + "/main.js", entry);
+    const pending = gate();
+    held.set("/locales/fr.json", pending.promise);
+    const reads = vi.spyOn(window.electronAPI, "readFile");
+    const loading = m.loadPlugin("slow");
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledWith(root + "/locales/fr.json"));
+    await m.unloadPlugin("slow");
+    pending.open();
+    await loading;
+    expect(log).toEqual([]);
+    await m.close();
   });
 });

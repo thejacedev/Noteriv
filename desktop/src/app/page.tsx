@@ -157,6 +157,7 @@ import {
 } from "@/lib/vault-sync-settings";
 import { vaultRelative } from "@/lib/vault-links";
 import { nameFromFolder } from "@/lib/vault-setup";
+import { setLanguage } from "@/lib/i18n";
 import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
 import { pickVaultUniqueNotes, vaultUniqueNotesFrom, type VaultUniqueNotes } from "@/lib/vault-unique-notes";
 import { takeSpoilerClicks } from "@/lib/spoiler-clicks";
@@ -742,6 +743,12 @@ function Home() {
   // the open vault's sync settings in it, and "no sync" until those are read.
   // See `vault-sync-settings.ts`.
   const [appSettings, setSettings] = useState<AppSettings>({ ...DEFAULT_SETTINGS });
+  useEffect(() => {
+    if (appSettings.language !== "system") return;
+    const followSystem = () => setLanguage("system");
+    window.addEventListener("languagechange", followSystem);
+    return () => window.removeEventListener("languagechange", followSystem);
+  }, [appSettings.language]);
   // The open vault's own theme (issue 94) and unique note settings (issue 160)
   // are read with them, at the same time.
   const [vaultSync, setVaultSync] = useState<{
