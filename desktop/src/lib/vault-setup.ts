@@ -18,6 +18,8 @@ export interface VaultSetupPlan {
   kind: "new" | "existing" | "clone";
   /** The vault's name, as typed. */
   name: string;
+  /** An optional emoji for a new vault, separate from the folder name. */
+  icon?: string | null;
   /** The folder the person picked, or "" for the default place. */
   chosenFolder: string;
   /** The user's home folder, or null when the system does not say. */
@@ -33,7 +35,7 @@ export interface VaultSetupPlan {
 /** The calls this step makes, so that a test can stand in for the app. */
 export type VaultSetupApi = Pick<
   ElectronAPI,
-  "createVault" | "deleteVault" | "keepVaultName" | "authSaveToken" | "authRemoveToken" | "gitClone" | "gitInit" | "gitSetRemote" | "gitSync"
+  "createVault" | "updateVault" | "deleteVault" | "keepVaultName" | "authSaveToken" | "authRemoveToken" | "gitClone" | "gitInit" | "gitSetRemote" | "gitSync"
 >;
 
 /** The name of a new vault's folder: letters, digits, `-`, `_`, spaces as `-`. */
@@ -92,8 +94,12 @@ export async function setUpVault(api: VaultSetupApi, plan: VaultSetupPlan): Prom
   }
 
   const gitRemote = plan.enableGit ? plan.gitRemote : undefined;
-  const vault = await api.createVault({ name: plan.name, vaultPath: folder, gitRemote, autoSync: plan.enableGit ? plan.autoSync : false });
+  let vault = await api.createVault({ name: plan.name, vaultPath: folder, gitRemote, autoSync: plan.enableGit ? plan.autoSync : false });
   await keepName(api, vault);
+  if (plan.kind === "new" && plan.icon) {
+    // The vault already exists. A failed icon write must not restart setup.
+    vault = await api.updateVault(vault.id, { icon: plan.icon }).catch(() => null) ?? vault;
+  }
   if (plan.enableGit && token) await api.authSaveToken(vault.id, token);
   if (plan.enableGit) {
     await api.gitInit(vault.path);
