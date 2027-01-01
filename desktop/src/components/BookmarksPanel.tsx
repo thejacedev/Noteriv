@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import "../styles/bookmarks.css";
+import ResizablePanel from "@/components/ResizablePanel";
 import {
   addGroup,
   bookmarkLabel,
@@ -123,6 +124,7 @@ export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, 
   };
 
   return (
+    <ResizablePanel id="bookmarks" defaultWidth={260}>
     <div className="bm-panel">
       <div className="bm-header">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="bm-header-icon" aria-hidden="true">
@@ -203,5 +205,6 @@ export default function BookmarksPanel({ store, vaultPath, currentFile, onOpen, 
         )}
       </div>
     </div>
+    </ResizablePanel>
   );
 }

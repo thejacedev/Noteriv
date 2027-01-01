@@ -8,6 +8,7 @@ import SetupWizard from "@/components/SetupWizard";
 import DocumentTitle from "@/components/DocumentTitle";
 import FormattingToolbar from "@/components/FormattingToolbar";
 import SplitPane from "@/components/SplitPane";
+import ResizablePanel from "@/components/ResizablePanel";
 import ContextMenu, { ContextMenuItem } from "@/components/ContextMenu";
 import SettingsModal, { type Section as SettingsSection } from "@/components/SettingsModal";
 import AiChatPanel from "@/components/AiChatPanel";
@@ -207,6 +208,7 @@ import { copySelection, deleteSelection, pasteText, selectWholeNote, writeClipbo
 import { readingSelection, type ReadingSelection } from "@/lib/reading-selection";
 import { dailyNoteFolder, dailyNoteText, dailyTemplateName } from "@/lib/daily-note";
 import { DEFAULT_ZOOM, showZoom, stepZoom, zoomKeyDirection } from "@/lib/interface-zoom";
+import { fontSizeKeyDirection, stepFontSize } from "@/lib/font-size";
 
 /** Where the app keeps whether the bookmarks pane was opened or closed by hand. */
 const BOOKMARKS_PANE_KEY = "noteriv-bookmarks-pane";
@@ -4459,8 +4461,7 @@ function Home() {
     setActiveVault((prev) => (prev?.id === updated.id ? updated : prev));
   }, [showStatusNote]);
 
-  // Ctrl+= / Ctrl+- / Ctrl+0: zoom the whole app (issue 78). Up to 3.4.0
-  // Ctrl+= and Ctrl+- changed the editor's font size.
+  // Ctrl+= / Ctrl+- / Ctrl+0: zoom the whole app (issue 78).
   const adjustInterfaceZoom = useCallback((direction: 1 | -1 | 0) => {
     const currentSettings = settingsRef.current;
     const interfaceZoom = direction === 0 ? DEFAULT_ZOOM : stepZoom(currentSettings.interfaceZoom, direction);
@@ -4480,22 +4481,49 @@ function Home() {
     }, 250);
   }, [showStatusNote]);
 
-  // Zoom the whole app, from the main keyboard or the numpad. Its own
-  // listener, so the keys also work while Settings is open, where the
-  // Interface zoom row names them.
+  // Ctrl+Shift+. / Ctrl+Shift+, change the editor's font size; Ctrl+Shift+0
+  // puts it back. Up to 3.4.0 Ctrl+= and Ctrl+- did this instead of zoom.
+  const adjustFontSize = useCallback((direction: 1 | -1 | 0) => {
+    const currentSettings = settingsRef.current;
+    const fontSize = stepFontSize(currentSettings.fontSize, direction);
+    showStatusNote(`Editor font ${fontSize}px`);
+    if (fontSize === currentSettings.fontSize) return;
+    const nextSettings = { ...currentSettings, fontSize };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    applySettings(nextSettings);
+
+    if (fontSizeSaveRef.current) clearTimeout(fontSizeSaveRef.current);
+    fontSizeSaveRef.current = setTimeout(async () => {
+      if (!window.electronAPI) return;
+      const stored = await window.electronAPI.loadSettings();
+      await window.electronAPI.saveSettings(settingsToStore(stored, nextSettings, syncVaultIdRef.current));
+    }, 250);
+  }, [showStatusNote]);
+
+  // Zoom and font size keys from the main keyboard or the numpad. Their own
+  // listener, so the keys also work while Settings is open, where the rows
+  // name them.
   useEffect(() => {
     if (appState !== "app") return;
     const handleZoomKey = (e: KeyboardEvent) => {
-      const direction = zoomKeyDirection(e);
       // A view that already took the keys keeps them: the drawing editor
       // resets its own view on Ctrl+0, and Settings records a shortcut.
-      if (direction === null || e.defaultPrevented) return;
+      if (e.defaultPrevented) return;
+      const fontDirection = fontSizeKeyDirection(e);
+      if (fontDirection !== null) {
+        e.preventDefault();
+        adjustFontSize(fontDirection);
+        return;
+      }
+      const direction = zoomKeyDirection(e);
+      if (direction === null) return;
       e.preventDefault();
       adjustInterfaceZoom(direction);
     };
     window.addEventListener("keydown", handleZoomKey);
     return () => window.removeEventListener("keydown", handleZoomKey);
-  }, [appState, adjustInterfaceZoom]);
+  }, [appState, adjustFontSize, adjustInterfaceZoom]);
 
   // ============================================================
   // Keyboard shortcuts (driven by configurable hotkeys)
@@ -4516,9 +4544,9 @@ function Home() {
     if (showSettings || showKnowledgeIngest) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The zoom keys are the zoom's alone, as they were before they had a
-      // listener of their own; a shortcut set to them does not also run.
-      if (zoomKeyDirection(e) !== null) return;
+      // The zoom and font size keys are their own; a shortcut set to them
+      // does not also run.
+      if (zoomKeyDirection(e) !== null || fontSizeKeyDirection(e) !== null) return;
 
       // The same handlers the command palette runs, so a shortcut and its
       // command cannot drift apart. Only the palette itself differs: it is
@@ -5025,80 +5053,93 @@ function Home() {
 
         {/* Right side panels */}
         {showVersionHistory && currentTab && (
-          <VersionHistoryPanel
-            note={
-              currentTab.kind
-                ? { notice: "Only notes and HTML files have a version history." }
-                : !activeVault || !inVault(activeVault, currentTab.filePath)
-                  ? { notice: "Versions are kept of the files in the vault only." }
-                  : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
-            }
-            onRestore={restoreText}
-            onClose={() => setShowVersionHistory(false)}
-          />
+          <ResizablePanel id="version-history" defaultWidth={260}>
+            <VersionHistoryPanel
+              note={
+                currentTab.kind
+                  ? { notice: "Only notes and HTML files have a version history." }
+                  : !activeVault || !inVault(activeVault, currentTab.filePath)
+                    ? { notice: "Versions are kept of the files in the vault only." }
+                    : { filePath: currentTab.filePath, vaultPath: activeVault.path, saved: currentTab.savedContent, content }
+              }
+              onRestore={restoreText}
+              onClose={() => setShowVersionHistory(false)}
+            />
+          </ResizablePanel>
         )}
         {showOutline && currentTab && (
-          <OutlinePanel
-            note={currentTab.kind || htmlTab ? { notice: "Only notes have an outline." } : { content }}
-            position={linePosition}
-            onHeadingClick={handleHeadingClick}
-            onClose={() => setShowOutline(false)}
-          />
+          <ResizablePanel id="outline" defaultWidth={220}>
+            <OutlinePanel
+              note={currentTab.kind || htmlTab ? { notice: "Only notes have an outline." } : { content }}
+              position={linePosition}
+              onHeadingClick={handleHeadingClick}
+              onClose={() => setShowOutline(false)}
+            />
+          </ResizablePanel>
         )}
         {showFootnotes && currentTab && !currentTab.kind && (
-          <FootnotesPanel
-            content={content}
-            onLineClick={handleLineClick}
-            onClose={() => setShowFootnotes(false)}
-          />
+          <ResizablePanel id="footnotes" defaultWidth={260}>
+            <FootnotesPanel
+              content={content}
+              onLineClick={handleLineClick}
+              onClose={() => setShowFootnotes(false)}
+            />
+          </ResizablePanel>
         )}
         {showNoteProperties && currentTab && (
-          <NotePropertiesPanel
-            note={
-              currentTab.kind
-                ? { notice: "Only notes and HTML files have properties." }
-                : htmlTab
-                  ? { filePath: currentTab.filePath, html: content }
-                  : isBoardFile(currentTab.filePath) || isBoardContent(content)
-                    ? { notice: "A board's properties are not shown here." }
-                    : { filePath: currentTab.filePath, content }
-            }
-            onChange={applyTextEdit}
-            types={propertyTypes}
-            onTypeChange={changePropertyType}
-            vaultPath={activeVault?.path ?? null}
-            addRequested={addPropertyIn !== null && addPropertyIn === currentTab.filePath}
-            onAddStarted={addPropertyStarted}
-            onClose={() => showNotePropertiesPane(false)}
-          />
+          <ResizablePanel id="note-properties" defaultWidth={260}>
+            <NotePropertiesPanel
+              note={
+                currentTab.kind
+                  ? { notice: "Only notes and HTML files have properties." }
+                  : htmlTab
+                    ? { filePath: currentTab.filePath, html: content }
+                    : isBoardFile(currentTab.filePath) || isBoardContent(content)
+                      ? { notice: "A board's properties are not shown here." }
+                      : { filePath: currentTab.filePath, content }
+              }
+              onChange={applyTextEdit}
+              types={propertyTypes}
+              onTypeChange={changePropertyType}
+              vaultPath={activeVault?.path ?? null}
+              addRequested={addPropertyIn !== null && addPropertyIn === currentTab.filePath}
+              onAddStarted={addPropertyStarted}
+              onClose={() => showNotePropertiesPane(false)}
+            />
+          </ResizablePanel>
         )}
         {showAllProperties && activeVault && (
-          <AllPropertiesPanel
-            vaultPath={activeVault.path}
-            types={propertyTypes}
-            onTypeChange={changePropertyType}
-            onSearch={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
-            onClose={() => setShowAllProperties(false)}
-          />
+          <ResizablePanel id="all-properties" defaultWidth={260}>
+            <AllPropertiesPanel
+              vaultPath={activeVault.path}
+              types={propertyTypes}
+              onTypeChange={changePropertyType}
+              onSearch={(query) => { setVaultSearchQuery(query); setShowVaultSearch(true); }}
+              onClose={() => setShowAllProperties(false)}
+            />
+          </ResizablePanel>
         )}
         {showBacklinks && activeVault && currentTab && (
-          <BacklinksPanel
-            filePath={currentTab.filePath}
-            vaultPath={activeVault.path}
-            content={currentTab.content}
-            onContentChange={applyTextEdit}
-            onFileOpen={openFileAtLine}
-            onClose={() => setShowBacklinks(false)}
-          />
+          <ResizablePanel id="backlinks" defaultWidth={260}>
+            <BacklinksPanel
+              filePath={currentTab.filePath}
+              vaultPath={activeVault.path}
+              content={currentTab.content}
+              onContentChange={applyTextEdit}
+              onFileOpen={openFileAtLine}
+              onClose={() => setShowBacklinks(false)}
+            />
+          </ResizablePanel>
         )}
         {pluginUI.sidebarPanels
           .filter((panel) => openPluginPanels.includes(panel.id))
           .map((panel) => (
-            <PluginSidebarPanel
-              key={panel.id}
-              panel={panel}
-              onClose={() => togglePluginPanel(panel.id)}
-            />
+            <ResizablePanel key={panel.id} id={`plugin-${panel.id}`} defaultWidth={220}>
+              <PluginSidebarPanel
+                panel={panel}
+                onClose={() => togglePluginPanel(panel.id)}
+              />
+            </ResizablePanel>
           ))}
         <TagPane
           vaultPath={activeVault?.path || ""}
@@ -5118,49 +5159,57 @@ function Home() {
           onClose={() => showBookmarksPane(false)}
         />
         {showLintPanel && currentTab && activeVault && (
-          <LintPanel
-            content={content}
-            vaultPath={activeVault.path}
-            filePath={currentTab.filePath}
-            onLineClick={handleLineClick}
-            onClose={() => setShowLintPanel(false)}
-          />
+          <ResizablePanel id="lint" defaultWidth={250}>
+            <LintPanel
+              content={content}
+              vaultPath={activeVault.path}
+              filePath={currentTab.filePath}
+              onLineClick={handleLineClick}
+              onClose={() => setShowLintPanel(false)}
+            />
+          </ResizablePanel>
         )}
         {showCalendar && activeVault && (
-          <CalendarPanel
-            key={activeVault.path}
-            vaultPath={activeVault.path}
-            caseless={platform === "win32"}
-            activeFile={activeTab}
-            onOpenFile={openFileAtLine}
-            onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
-            onClose={() => showCalendarPane(false)}
-            secondCalendar={secondCalendarOf(settings.secondCalendar)}
-            weekStart={weekStartDay(settings.weekStart)}
-          />
+          <ResizablePanel id="calendar" defaultWidth={272}>
+            <CalendarPanel
+              key={activeVault.path}
+              vaultPath={activeVault.path}
+              caseless={platform === "win32"}
+              activeFile={activeTab}
+              onOpenFile={openFileAtLine}
+              onCreateDailyNote={(date) => { void handleCreateDailyNote(date); }}
+              onClose={() => showCalendarPane(false)}
+              secondCalendar={secondCalendarOf(settings.secondCalendar)}
+              weekStart={weekStartDay(settings.weekStart)}
+            />
+          </ResizablePanel>
         )}
         {showTrash && activeVault && (
-          <TrashPanel
-            key={`trash:${activeVault.path}`}
-            vaultPath={activeVault.path}
-            changes={sidebarRefresh + vaultFilesTick}
-            toSystem={settings.deletedFiles === "system"}
-            onRestored={() => setSidebarRefresh((k) => k + 1)}
-            onNotice={showStatusNote}
-            onClose={() => setShowTrash(false)}
-          />
+          <ResizablePanel id="trash" defaultWidth={260}>
+            <TrashPanel
+              key={`trash:${activeVault.path}`}
+              vaultPath={activeVault.path}
+              changes={sidebarRefresh + vaultFilesTick}
+              toSystem={settings.deletedFiles === "system"}
+              onRestored={() => setSidebarRefresh((k) => k + 1)}
+              onNotice={showStatusNote}
+              onClose={() => setShowTrash(false)}
+            />
+          </ResizablePanel>
         )}
         {showAiChat && (
-          <AiChatPanel
-            settings={settings}
-            note={currentTab && !currentTab.kind ? { name: noteTitleOf(currentTab.filePath), text: content } : null}
-            onOpenSettings={() => {
-              setSettingsSection("ai");
-              setShowSettings(true);
-            }}
-            onSaveNote={activeVault ? saveAiAnswer : undefined}
-            onClose={() => setShowAiChat(false)}
-          />
+          <ResizablePanel id="ai-chat" defaultWidth={320}>
+            <AiChatPanel
+              settings={settings}
+              note={currentTab && !currentTab.kind ? { name: noteTitleOf(currentTab.filePath), text: content } : null}
+              onOpenSettings={() => {
+                setSettingsSection("ai");
+                setShowSettings(true);
+              }}
+              onSaveNote={activeVault ? saveAiAnswer : undefined}
+              onClose={() => setShowAiChat(false)}
+            />
+          </ResizablePanel>
         )}
       </div>
 

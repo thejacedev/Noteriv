@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { getAllTags, rowsToOpen } from "@/lib/tag-utils";
 import { noteTitleOf } from "@/lib/file-path";
+import ResizablePanel from "@/components/ResizablePanel";
 
 interface TagPaneProps {
   vaultPath: string;
@@ -334,6 +335,7 @@ export default function TagPane({
   const totalTagCount = tags.length;
 
   return (
+    <ResizablePanel id="tags" defaultWidth={260}>
     <div className="tag-pane">
       {/* Header */}
       <div className="tag-pane-header">
@@ -461,5 +463,6 @@ export default function TagPane({
         )}
       </div>
     </div>
+    </ResizablePanel>
   );
 }
