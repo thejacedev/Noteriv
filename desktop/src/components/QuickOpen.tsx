@@ -6,6 +6,7 @@ import { isExcludedPath } from "@/lib/file-list";
 import { excludedPatterns } from "@/lib/vault-prefs";
 import { noteTitleOf } from "@/lib/file-path";
 import { fromVaultRelative } from "@/lib/vault-paths";
+import { useTranslation } from "@/lib/use-translation";
 import { useReturnFocus } from "@/lib/return-focus";
 
 interface QuickOpenFile {
@@ -27,6 +28,7 @@ interface QuickOpenProps {
 }
 
 export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, recent, initialQuery = "" }: QuickOpenProps) {
+  const t = useTranslation();
   const [query, setQuery] = useState(initialQuery);
   const [files, setFiles] = useState<QuickOpenFile[]>([]);
   const [filtered, setFiltered] = useState<QuickOpenFile[]>([]);
@@ -85,12 +87,13 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
     setSelectedIdx(0);
   }, [query, files, aliases]);
 
-  /** The alias that matched, when the name and path did not. */
-  const matchedAlias = (f: QuickOpenFile): string | null => {
+  /** Show an alias only when the name and path did not match. */
+  const aliasLabel = (f: QuickOpenFile): string | null => {
     const lower = query.trim().toLowerCase();
     if (!lower) return null;
     if (f.fileName.toLowerCase().includes(lower) || f.relativePath.toLowerCase().includes(lower)) return null;
-    return (aliases.get(f.filePath) ?? []).find((a) => a.toLowerCase().includes(lower)) ?? null;
+    const alias = (aliases.get(f.filePath) ?? []).find((a) => a.toLowerCase().includes(lower));
+    return alias ? `${t("also called {alias}", { alias })} · ` : null;
   };
 
   // Focus input
@@ -163,7 +166,7 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={recent ? "Find a note you opened lately..." : "Find a note by its name..."}
+            placeholder={recent ? t("Find a note you opened lately...") : t("Find a note by its name...")}
             className="palette-input"
           />
         </div>
@@ -178,25 +181,27 @@ export default function QuickOpen({ vaultPath, onSelect, onClose, onSearchText, 
             >
               <span className="palette-item-name">{f.fileName}</span>
               <span className="palette-item-path">
-                {matchedAlias(f) ? `also called ${matchedAlias(f)} · ` : ""}
+                {aliasLabel(f)}
                 {f.relativePath.replace(/\.(md|markdown)$/i, "")}
               </span>
             </button>
           ))}
           {searchQuery && (
             <button
-              className={`palette-item ${selectedIdx === searchRow ? "palette-item-active" : ""}`}
+              className={`palette-item quick-open-search ${selectedIdx === searchRow ? "palette-item-active" : ""}`}
               onClick={searchText}
               onMouseMove={(e) => pointAt(e, searchRow)}
             >
               <span className="palette-item-name">
-                {filtered.length === 0 ? "No note has this name. Search the text of all notes" : "Search the text of all notes"}
+                {filtered.length === 0
+                  ? t("No note has this name. Search the text of all notes")
+                  : t("Search the text of all notes")}
               </span>
               <span className="palette-item-path">&ldquo;{searchQuery}&rdquo;</span>
             </button>
           )}
           {filtered.length === 0 && !searchQuery && (
-            <div className="palette-empty">{recent ? "No other notes were opened yet" : "No files found"}</div>
+            <div className="palette-empty">{recent ? t("No other notes were opened yet") : t("No files found")}</div>
           )}
         </div>
       </div>

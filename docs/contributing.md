@@ -55,8 +55,9 @@ Documentation improvements are valuable contributions. Fix typos, add missing de
 
 Choose **Settings → General → Language** to try a language or follow the
 system. English is the default. Only part of the app can be translated so far
-(since 4.14.0). The first set covers navigation in Settings, selected controls and commands,
-the command palette and default confirmation buttons.
+(since 4.14.0). This includes navigation in Settings, selected controls and
+commands, the command palette, Quick Open, Recent Notes, the vault switcher
+and default confirmation buttons.
 
 - Add translations in `desktop/src/locales/<code>.json`. Use the exact English
   text as the key and preserve named placeholders like `{count}`. Missing

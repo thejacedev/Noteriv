@@ -79,6 +79,23 @@ describe("interface language", () => {
     expect(root.lang).toBe("en");
   });
 
+  it("keeps vault names and aliases verbatim in translated navigation", () => {
+    const name = "Notes {name} $&";
+    const alias = "{alias} & Docs";
+    expect(translate("fr", "Change the icon of {name}", { name })).toContain(name);
+    expect(translate("zh-CN", 'Remove vault "{name}"?', { name })).toBe(`移除笔记库“${name}”吗？`);
+    expect(translate("de", "also called {alias}", { alias })).toBe(`auch bekannt als ${alias}`);
+  });
+
+  it("updates Quick Open and Recent Notes when the language changes", () => {
+    setLanguage("fr");
+    expect(t("Quick Open")).toBe("Ouverture rapide");
+    expect(t("Recent Notes")).toBe("Notes récentes");
+    setLanguage("en");
+    expect(t("Quick Open")).toBe("Quick Open");
+    expect(t("Recent Notes")).toBe("Recent Notes");
+  });
+
   it("covers the German and French catalogs and keeps placeholders in every language", () => {
     const slots = (s: string) => s.match(/\{\w+\}/g)?.sort() ?? [];
     expect(interfaceKeys).toContain("Language");

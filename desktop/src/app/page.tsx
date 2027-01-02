@@ -160,6 +160,7 @@ import {
 import { vaultRelative } from "@/lib/vault-links";
 import { nameFromFolder } from "@/lib/vault-setup";
 import { setLanguage } from "@/lib/i18n";
+import { useTranslation } from "@/lib/use-translation";
 import { pickVaultTheme, vaultThemeFrom, withVaultTheme, type VaultThemeSettings } from "@/lib/vault-theme-settings";
 import { pickVaultUniqueNotes, vaultUniqueNotesFrom, type VaultUniqueNotes } from "@/lib/vault-unique-notes";
 import { takeSpoilerClicks } from "@/lib/spoiler-clicks";
@@ -430,6 +431,7 @@ export default function Page() {
 }
 
 function Home() {
+  const t = useTranslation();
   const [appState, setAppState] = useState<AppState>("loading");
   const [showSetupWizard, setShowSetupWizard] = useState(false);
 
@@ -4747,7 +4749,7 @@ function Home() {
             <div className="ribbon-top">
               {/* A list with a small glass: Quick Open finds a note in the list of names. The plain
                   magnifying glass, which people read as "search everything", is Search in vault (issue 56). */}
-              <button className="ribbon-btn" title="Quick Open" onClick={() => setShowQuickOpen(true)}>
+              <button className="ribbon-btn" title={t("Quick Open")} onClick={() => setShowQuickOpen(true)}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <path d="M3 4h10M3 8h7M3 12h5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                   <circle cx="12" cy="11" r="2.5" stroke="currentColor" strokeWidth="1.2" />

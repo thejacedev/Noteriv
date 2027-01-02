@@ -2217,6 +2217,14 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
   flex-shrink: 0;
 }
 
+.quick-open-search .palette-item-name {
+  white-space: normal;
+}
+
+.quick-open-search .palette-item-path {
+  max-width: 40%;
+}
+
 .palette-search-item {
   flex-direction: column;
   align-items: flex-start;
