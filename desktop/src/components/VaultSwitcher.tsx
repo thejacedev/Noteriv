@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "@/lib/use-translation";
 import { noteIcon } from "@/lib/note-icon";
 import { confirmDialog } from "./ConfirmDialog";
 
@@ -24,6 +25,7 @@ export default function VaultSwitcher({
   onManageGit,
   onChangeIcon,
 }: VaultSwitcherProps) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -45,7 +47,7 @@ export default function VaultSwitcher({
     };
   }, [open]);
 
-  const displayName = activeVault?.name || "No Vault";
+  const displayName = activeVault?.name || t("No Vault");
   const activeIcon = noteIcon(activeVault?.icon);
   // With an icon on one vault, the names of the others are in line with its name.
   const anyIcon = vaults.some((vault) => noteIcon(vault.icon));
@@ -65,7 +67,7 @@ export default function VaultSwitcher({
 
       {open && (
         <div className="vault-dropdown">
-          <div className="vault-dropdown-header">Vaults</div>
+          <div className="vault-dropdown-header">{t("Vaults")}</div>
 
           <div className="vault-list">
             {vaults.map((vault) => {
@@ -92,8 +94,8 @@ export default function VaultSwitcher({
                           onChangeIcon(vault, { x: box.left, y: box.bottom + 4 });
                         }}
                         className="vault-action-btn"
-                        title="Change icon"
-                        aria-label={`Change the icon of ${vault.name}`}
+                        title={t("Change icon")}
+                        aria-label={t("Change the icon of {name}", { name: vault.name })}
                       >
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
                           <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.3" />
@@ -107,7 +109,7 @@ export default function VaultSwitcher({
                       <button
                         onClick={(e) => { e.stopPropagation(); onManageGit(vault); }}
                         className="vault-action-btn"
-                        title="Git settings"
+                        title={t("Git settings")}
                       >
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
                           <circle cx="5" cy="5" r="2" stroke="currentColor" strokeWidth="1.3" />
@@ -121,15 +123,15 @@ export default function VaultSwitcher({
                         onClick={async (e) => {
                           e.stopPropagation();
                           const confirmed = await confirmDialog({
-                            title: `Remove vault "${vault.name}"?`,
-                            message: "It will be removed from Noteriv. The files on disk are not deleted.",
-                            confirmLabel: "Remove",
+                            title: t('Remove vault "{name}"?', { name: vault.name }),
+                            message: t("It will be removed from Noteriv. The files on disk are not deleted."),
+                            confirmLabel: t("Remove"),
                             danger: true,
                           });
                           if (confirmed) onDelete(vault.id);
                         }}
                         className="vault-action-btn vault-delete"
-                        title="Remove vault"
+                        title={t("Remove vault")}
                       >
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
                           <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -147,7 +149,7 @@ export default function VaultSwitcher({
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                 <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
-              New vault
+              {t("New vault")}
             </button>
           </div>
         </div>
