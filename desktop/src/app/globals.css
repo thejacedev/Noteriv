@@ -1437,8 +1437,8 @@ mark.md-highlight :is(.md-link, .md-wikilink, a) {
 }
 
 .settings-modal {
-  width: 680px;
-  max-height: 82vh;
+  width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: row;
   background: var(--bg-secondary);

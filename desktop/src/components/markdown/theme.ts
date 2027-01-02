@@ -653,8 +653,7 @@ export const editorTheme = EditorView.theme({
   },
   ".cm-content": {
     caretColor: "var(--accent)",
-    maxWidth: "800px",
-    margin: "0 auto",
+    maxWidth: "100%",
   },
   ".cm-cursor": {
     borderLeftColor: "var(--accent) !important",
